@@ -14,6 +14,9 @@ const quoted = (text: string) => JSON.stringify(text);
 /** Commits that hold work: not jj's empty, undescribed working copies. */
 const working = (head: string, base: string) => `(::(${head}) ~ ::(${base})) ~ (empty() & description(exact:""))`;
 const bookmarkAt = (name: string) => `bookmarks(exact:${quoted(name)})`;
+/** The revset `base` and the commits named by `landed`; one the repository doesn't have adds nothing. */
+export const withLanded = (base: string, landed: readonly string[]) =>
+	[base, ...landed.filter((id) => /^[0-9a-f]{40}$/.test(id)).map((id) => `present(${id})`)].join(" | ");
 
 async function log(env: ExecutionEnv, dir: string, revset: string, context: Context): Promise<string[]> {
 	const template =
@@ -112,13 +115,14 @@ export async function undoRepo(
 	await jj(env, repo.source, ["bookmark", "delete", `exact:${quoted(repo.bookmark)}`], context);
 }
 
-/** What finishing would leave behind in `repo`. */
+/** What finishing would leave behind in `repo`, whose work at `landed` is on the default branch already. */
 export async function stateOf(
 	env: ExecutionEnv,
 	folder: string,
 	workspace: string,
 	{ name }: TaskRepo,
 	context: Context,
+	landed: readonly string[] = [],
 ): Promise<RepoState> {
 	const dir = `${folder}/${name}`;
 	const head = `${quoted(workspace)}@`;
@@ -130,7 +134,7 @@ export async function stateOf(
 		const status = lines(await jj(env, dir, ["status"], context));
 		const conflicts = await log(env, dir, `(::(${head}) ~ ::trunk()) & conflicts()`, context);
 		if (conflicts.length > 0) return { name, state: "conflicts", details: conflicts };
-		const unpushed = await log(env, dir, working(head, "remote_bookmarks()"), context);
+		const unpushed = await log(env, dir, working(head, withLanded("remote_bookmarks()", landed)), context);
 		const start = status.indexOf("Untracked paths:");
 		const untracked = start < 0 ? [] : status.slice(start + 1).filter((line) => line.startsWith("? "));
 		// Untracked files first: they are what is really lost.
@@ -152,11 +156,12 @@ export async function finishRepo(
 	workspace: string,
 	repo: TaskRepo,
 	context: Context,
+	landed: readonly string[] = [],
 ): Promise<void> {
 	const { source, bookmark } = repo;
 	await forget(env, folder, workspace, repo, context);
 	const known = await log(env, source, bookmarkAt(bookmark), context);
-	const left = await log(env, source, working(bookmarkAt(bookmark), "trunk()"), context);
+	const left = await log(env, source, working(bookmarkAt(bookmark), withLanded("trunk()", landed)), context);
 	if (known.length > 0 && left.length === 0) {
 		await jj(env, source, ["bookmark", "delete", `exact:${quoted(bookmark)}`], context);
 	}

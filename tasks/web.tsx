@@ -20,6 +20,7 @@ import {
 	useHeld,
 	useLinks,
 	useMessages,
+	useRegistry,
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
@@ -38,6 +39,7 @@ import {
 	TasksHome,
 	TasksKind,
 } from "./contract.ts";
+import { TaskParts } from "./contract.web.ts";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
@@ -45,7 +47,8 @@ const READ = ["tasks", "settings"] as const;
 const HOME_READ = ["thing"] as const;
 const NOTHING = [] as const;
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	host.serve(TaskParts, { compose: (table) => table.flatMap(({ value }) => value) });
 	thingPage(self, TasksKind, {
 		title: messages.message("title"),
 		icon: BuildIcon,
@@ -312,6 +315,7 @@ function TaskRow({ held, task }: { readonly held: HeldTasks; readonly task: Task
 	const links = useLinks();
 	const checking = useAction(held);
 	const finishing = useAction(held);
+	const parts = useRegistry(TaskParts);
 	const [report, setReport] = useState<FinishReport>();
 	const { session } = task;
 	const check = async () => {
@@ -342,6 +346,9 @@ function TaskRow({ held, task }: { readonly held: HeldTasks; readonly task: Task
 					</Button>
 				)}
 			</div>
+			{parts?.map(({ part, component: Part }) => (
+				<Part key={part} session={session} />
+			))}
 			{checking.pending ? <Text>{t("checking")}</Text> : null}
 			{report === undefined ? null : (
 				<Left onCancel={() => setReport(undefined)} onFinish={finish} pending={finishing.pending} report={report} />

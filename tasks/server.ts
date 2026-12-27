@@ -36,6 +36,7 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { type VcsBackend, VcsBackends, vcsBackend } from "@earendil-works/pi-roam/v1/server/vcs";
 import { type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { taskBackend } from "./backend.ts";
+import { MergedWorkSources } from "./contract.server.ts";
 import {
 	AddRequest,
 	type FinishReport,
@@ -84,6 +85,7 @@ export default defineFacet((host, self) => {
 		taskBackend(() => backends()),
 	);
 	serveRequestTypes(self, [AddRequest, FinishRequest, StartRequest]);
+	host.serve(MergedWorkSources, { compose: (table) => table.flatMap(({ value }) => value) });
 
 	thingServer(host, TasksKind, {
 		values: [TasksValue, SettingsValue, ProjectValue],
@@ -93,6 +95,7 @@ export default defineFacet((host, self) => {
 			const project = ProjectValue.at(self, thing);
 			const machines = self.registry(MachineConnections);
 			const runtime = self.registry(ServerRuntime);
+			const mergedWork = self.registry(MergedWorkSources);
 
 			/** Runs `change` to its end as the server, whether or not the page that asked is still there. */
 			const whole = <T>(change: (ctx: ServerCtx) => Promise<T>): Promise<T> =>
@@ -104,6 +107,18 @@ export default defineFacet((host, self) => {
 				const at = await reachMachine(things, machines.value, await things.pi({}, ctx), machine, ctx);
 				if (at === undefined) throw refused("this device can't be reached");
 				return { machine, env: at.env };
+			};
+			/** What has landed of `repo` by ways jj can't see; a source that fails adds nothing. */
+			const landedOf = async (env: ExecutionEnv, repo: TaskRepo, ctx: ServerCtx): Promise<string[]> => {
+				const heads = await Promise.all(
+					mergedWork.value.map((source) =>
+						source.heads(env, repo, ctx).catch(() => {
+							ctx.abortSignal?.throwIfAborted();
+							return [];
+						}),
+					),
+				);
+				return heads.flat();
 			};
 			const taskOf = (session: SessionId): Task => {
 				const task = tasks.value.value.find((each) => each.session === session);
@@ -197,7 +212,9 @@ export default defineFacet((host, self) => {
 			const reportOf = async (env: ExecutionEnv, task: Task, ctx: ServerCtx): Promise<FinishReport> => {
 				const { folder, slug, repos } = task;
 				return {
-					repos: await Promise.all(repos.map((repo) => stateOf(env, folder, slug, repo, ctx))),
+					repos: await Promise.all(
+						repos.map(async (repo) => stateOf(env, folder, slug, repo, ctx, await landedOf(env, repo, ctx))),
+					),
 					others: await othersIn(env, folder, repos, ctx),
 				};
 			};
@@ -271,7 +288,7 @@ export default defineFacet((host, self) => {
 						.catch(() => undefined);
 					await check();
 					for (const repo of task.repos) {
-						await finishRepo(env, task.folder, task.slug, repo, ctx);
+						await finishRepo(env, task.folder, task.slug, repo, ctx, await landedOf(env, repo, ctx));
 						// A finish that fails here goes on with the rest the next time.
 						await tasks.update(
 							(now) =>

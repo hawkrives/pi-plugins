@@ -6,6 +6,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`ideas/`](ideas/README.md): a list of proposed work that agents add to and only you start, as tasks.
 - [`ios-keyboard/`](ios-keyboard/README.md): keeps the page above the on-screen keyboard on iOS Safari (experimental).
 - [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
+- [`mr-watch/`](mr-watch/README.md): tells a task's agent when its merge or pull requests need it, on GitLab and GitHub.
 - [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used.
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
@@ -28,7 +29,7 @@ npm run check
 npm test
 ```
 
-The Tasks page's browser test runs only with `CHROMIUM_BIN` set to a Chromium.
+The browser tests run only with `CHROMIUM_BIN` set to a Chromium.
 
 Without Nix you need Node 26.15.1 or newer, and `jj` for the jj tests.
 

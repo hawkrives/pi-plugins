@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Other plugins can add a part to each task on the Tasks page, and say what has landed by a squash merge, which the
+  finish report and finishing then count as on the default branch.
+
 ## [0.2.0]
 
 - An agent can ask to finish its own task.
