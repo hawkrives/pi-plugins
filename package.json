@@ -12,6 +12,7 @@
 		"plugins": [
 			"tailscale-sign-in",
 			"jj",
+			"ios-keyboard",
 			"quota"
 		]
 	},

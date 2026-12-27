@@ -2,6 +2,7 @@
 
 Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 
+- [`ios-keyboard/`](ios-keyboard/README.md): keeps the page above the on-screen keyboard on iOS Safari (experimental).
 - [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
 - [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.

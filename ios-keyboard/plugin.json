@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.ios-keyboard",
+	"version": "0.1.0",
+	"title": "iOS keyboard fit",
+	"description": "On a touch screen, sizes Pi Roam's page to the visible area while the on-screen keyboard is up, for browsers that lay the keyboard over the page (iOS Safari)."
+}
