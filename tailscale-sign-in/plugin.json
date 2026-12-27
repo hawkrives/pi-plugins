@@ -1,8 +1,8 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.tailscale-sign-in",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Tailscale sign-in",
-	"description": "Signs the owner in by the tailnet login that tsnsrv names.",
+	"description": "Signs the owner in on chosen devices of theirs, by the tailnet login that tsnsrv names.",
 	"requires": ["pi.sign-in"]
 }

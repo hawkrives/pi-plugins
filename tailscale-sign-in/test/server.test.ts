@@ -20,8 +20,9 @@ async function installed(): Promise<string> {
 	return dir;
 }
 
-test("only a request tsnsrv says is the owner's signs in", { timeout: 60_000 }, async () => {
+test("only the owner on a listed device signs in", { timeout: 60_000 }, async () => {
 	process.env.PI_TAILSCALE_OWNER = OWNER;
+	process.env.PI_TAILSCALE_DEVICES = "17,42";
 	const k = await testServer(
 		{
 			plugins: [await installed()],
@@ -45,18 +46,22 @@ test("only a request tsnsrv says is the owner's signs in", { timeout: 60_000 }, 
 		});
 	const route = "/_pi-roam/sign-in/tailscale/";
 	const login = "x-tailscale-user-loginname";
+	const node = "x-tailscale-node";
+	const ann = { host: HOST, [login]: OWNER, [node]: "nodeid:42" };
 	const local = `127.0.0.1:${k.port}`;
 	try {
 		for (const method of ["GET", "POST"]) {
 			assert.equal((await ask(method, route, { host: HOST })).status, 403, "no login");
-			assert.equal((await ask(method, route, { host: HOST, [login]: "bob@example.com" })).status, 403, "another's");
-			assert.equal((await ask(method, route, { host: local, [login]: OWNER })).status, 403, "not through tsnsrv");
+			assert.equal((await ask(method, route, { ...ann, [login]: "bob@example.com" })).status, 403, "another's");
+			assert.equal((await ask(method, route, { host: HOST, [login]: OWNER })).status, 403, "no device");
+			assert.equal((await ask(method, route, { ...ann, [node]: "nodeid:4" })).status, 403, "another device");
+			assert.equal((await ask(method, route, { ...ann, host: local })).status, 403, "not through tsnsrv");
 		}
-		const foreign = { host: HOST, [login]: OWNER, origin: "https://evil.example", "sec-fetch-site": "cross-site" };
+		const foreign = { ...ann, origin: "https://evil.example", "sec-fetch-site": "cross-site" };
 		assert.equal((await ask("POST", route, foreign)).status, 403, "another site's page");
 
-		assert.equal((await ask("GET", route, { host: HOST, [login]: OWNER })).status, 200);
-		const signedIn = await ask("POST", route, { host: HOST, [login]: OWNER });
+		assert.equal((await ask("GET", route, ann)).status, 200);
+		const signedIn = await ask("POST", route, ann);
 		assert.equal(signedIn.status, 200);
 		const { token } = JSON.parse(signedIn.body) as { token: string };
 		// Signing out takes a sign-in: the token is one.

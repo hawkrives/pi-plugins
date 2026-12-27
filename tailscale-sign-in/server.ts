@@ -15,10 +15,17 @@ const REFUSED = { kind: "error", status: 403 } as const;
 
 export default defineFacet((host) => {
 	const owner = process.env.PI_TAILSCALE_OWNER;
-	if (owner === undefined || owner === "") return;
-	/** Whether tsnsrv says the owner is asking. Its requests name the public host, never localhost. */
-	const isOwner = (request: HttpRequest) =>
-		request.provenance.kind === "remote" && request.headers.get("x-tailscale-user-loginname") === owner;
+	// As tsnsrv writes a device's id.
+	const devices = new Set((process.env.PI_TAILSCALE_DEVICES?.match(/\d+/g) ?? []).map((id) => `nodeid:${id}`));
+	if (owner === undefined || owner === "" || devices.size === 0) return;
+	/**
+	 * Whether tsnsrv says the owner is asking, on a device of theirs that is let in. The login alone is not enough: every
+	 * program on every machine logged in as the owner has it. Its requests name the public host, never localhost.
+	 */
+	const isOwner = ({ provenance, headers }: HttpRequest) =>
+		provenance.kind === "remote" &&
+		headers.get("x-tailscale-user-loginname") === owner &&
+		devices.has(headers.get("x-tailscale-node") ?? "");
 	contribute(host, tailscalePlugin.id("provider"), (self) => {
 		self.contribute(PageHeadScripts, { source: signedOutScript(messages("signIn")), when: "signedOut" });
 		self.contribute(SignInProviders, {

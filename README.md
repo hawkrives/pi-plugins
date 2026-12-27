@@ -4,7 +4,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 
 - [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
 - [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used.
-- [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in by their tailnet login, behind tsnsrv.
+- [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
 
 ## Install
 
