@@ -1,0 +1,165 @@
+// The tasks of a Pi (one thing, seeded), the request an agent raises to add repositories, and the object that tells an
+// owner's page where the tasks are.
+
+import {
+	admin,
+	agentTool,
+	arr,
+	bool,
+	method,
+	obj,
+	oneOf,
+	participant,
+	Server,
+	SessionId,
+	type Static,
+	str,
+	viewer,
+} from "@earendil-works/pi-roam/v1";
+import { messages } from "./messages.ts";
+import { tasksPlugin } from "./plugin.ts";
+
+export { messages };
+
+const Path = str({ min: 1, max: 4096 });
+
+/** A repository in a task: its folder's name there, the clone it comes from, the bookmark its work goes on. */
+export const TaskRepo = obj({ name: str({ max: 100 }), source: Path, bookmark: str({ max: 200 }) });
+export type TaskRepo = Static<typeof TaskRepo>;
+
+/** A task: its session, its name, its folder's name (also its jj workspaces'), its folder, its repositories. */
+export const Task = obj({
+	session: SessionId,
+	name: str({ max: 200 }),
+	slug: str({ max: 60 }),
+	folder: Path,
+	repos: arr(TaskRepo, { max: 20 }),
+});
+export type Task = Static<typeof Task>;
+
+/** A clone a task can use. */
+export const FoundRepo = obj({ name: str(), path: Path });
+export type FoundRepo = Static<typeof FoundRepo>;
+
+export const Settings = obj({
+	roots: arr(Path, { max: 20 }),
+	folder: Path,
+	bookmark: str({ min: 1, max: 100, pattern: "^[A-Za-z0-9._/{}-]*\\{task\\}[A-Za-z0-9._/{}-]*$" }),
+});
+export type Settings = Static<typeof Settings>;
+
+/** What finishing would leave behind in one repository. */
+export const RepoState = obj({
+	name: str(),
+	state: oneOf("clean", "unpushed", "conflicts", "untracked", "broken"),
+	details: arr(str()),
+});
+export type RepoState = Static<typeof RepoState>;
+
+export const FinishReport = obj({ repos: arr(RepoState), others: arr(str()) });
+export type FinishReport = Static<typeof FinishReport>;
+
+/** What a person must accept to finish with work left: each blocked repository's name and state, and each other entry. */
+export function leftBy({ repos, others }: FinishReport): string[] {
+	return [
+		...repos.flatMap(({ name, state }) => (state === "clean" ? [] : [`${name}:${state}`])),
+		...others.map((name) => `/${name}`),
+	];
+}
+
+const Sources = arr(Path, { min: 1, max: 20 });
+
+/** A task an agent proposes: short enough that a person can read all of it. */
+export const StartInput = obj({
+	name: str({ min: 1, max: 200 }),
+	prompt: str({ min: 1, max: 20_000 }),
+	sources: Sources,
+});
+export type StartInput = Static<typeof StartInput>;
+
+export const TasksApp = tasksPlugin.view("app");
+
+export const TasksKind = tasksPlugin.thing("tasks", {
+	version: 1,
+	state: { tasks: arr(Task), settings: Settings },
+	methods: {
+		/** The clones on this device, under the settings' roots. */
+		repos: method(obj({}), arr(FoundRepo)),
+		/** Makes the task's folder with a workspace of each clone, then its session, and sends it `prompt`. */
+		create: method(
+			obj({ name: str({ min: 1, max: 200 }), prompt: str({ max: 100_000 }), sources: Sources }),
+			obj({ session: SessionId }),
+		),
+		/** As `create`, for the calling agents, once a person said yes to `request`: the task is that person's. */
+		start: method(obj({ request: str(), task: StartInput }), obj({ session: SessionId })),
+		/** What finishing `session`'s task would leave behind now. */
+		report: method(obj({ session: SessionId }), FinishReport),
+		/** Finishes a task: refused while anything is left that `accepted` doesn't name (`leftBy`). */
+		finish: method(obj({ session: SessionId, accepted: arr(str()) })),
+		configure: method(Settings),
+		/** The calling agents' own task; none: an empty list. */
+		mine: method(obj({}), arr(Task, { max: 1 })),
+		/** Adds clones to the calling agents' own task. Its tool asks a person first. */
+		add: method(obj({ sources: Sources }), Task),
+	},
+	ticks: {
+		manage: {
+			label: messages.message("tickManage"),
+			for: "people",
+			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure"],
+			atLeast: admin,
+		},
+		work: {
+			label: messages.message("tickWork"),
+			for: "agents",
+			gives: ["repos", "mine", "add", "start"],
+			atLeast: viewer,
+		},
+	},
+	seed: { name: "Tasks", input: {} },
+});
+
+/** The adding tool's installed name: the gate's key. */
+export const ADD_TOOL = agentTool(TasksKind.name, "add-repos");
+
+/** Add these clones to the session's task? */
+export const AddRequest = tasksPlugin.request("add-repos", {
+	version: 1,
+	input: obj({ sources: Sources }),
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: participant },
+	raisedBy: "agents",
+	workerRaise: true,
+	// The parked call learns the answer itself.
+	notice: false,
+	title: messages.message("requestTitle"),
+	describe: ({ sources }) => `Add to this task: ${sources.join(", ")}`,
+	waiting: "Waiting for a person to allow the repositories",
+});
+
+/** The starting tool's installed name. */
+export const START_TOOL = agentTool(TasksKind.name, "start");
+
+/** Start this task? */
+export const StartRequest = tasksPlugin.request("start", {
+	version: 1,
+	input: StartInput,
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("startTitle"),
+	describe: ({ name, sources }) => `Start the task ${JSON.stringify(name)} in ${sources.join(", ")}`,
+	waiting: "Waiting for a person to allow the task",
+});
+
+/** Owners only: the tasks thing's id (`""` until it is made). */
+export const TasksHome = tasksPlugin.remote("home", {
+	version: 1,
+	params: {},
+	hostAddress: () => Server(),
+	admission: obj({}),
+	state: { thing: str() },
+	methods: {},
+});

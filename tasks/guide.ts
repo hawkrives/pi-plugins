@@ -1,0 +1,106 @@
+// What a task's agent reads in its prompt: how the folder is laid out, and each repository's own instructions and
+// skills. Pi reads those from the working folder and the ones above it, so it finds none that lie in the repositories.
+
+import type { Context } from "@earendil-works/pi-roam/v1";
+import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { ADD_TOOL } from "./contract.ts";
+import { type Marked, readMarker } from "./marker.ts";
+
+/** The names Pi takes, the first there is. */
+const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
+const SKILL_FOLDERS = [".pi/skills", ".agents/skills"];
+const FILE_MAX = 64 * 1024;
+
+type Files = Pick<ExecutionEnv, "readTextFile" | "listDir" | "cwd">;
+
+/** The prompt's text for the task whose folder `env` works in; none elsewhere. */
+export async function guide(env: Files, context: Context): Promise<string | undefined> {
+	const marked = await readMarker(env, env.cwd, context);
+	if (marked === undefined) return undefined;
+	const repos = await Promise.all(
+		marked.repos.map(async ({ name }) => {
+			const dir = `${env.cwd}/${name}`;
+			return { text: await instructions(env, dir, context), skills: await skillsIn(env, dir, context) };
+		}),
+	);
+	const texts = repos.flatMap(({ text }) => (text === undefined ? [] : [text]));
+	const skills = repos.flatMap((repo) => repo.skills);
+	return [
+		layout(marked, env.cwd),
+		...(texts.length === 0
+			? []
+			: ["Each repository's own instructions. They hold for work in that repository only:", ...texts]),
+		...(skills.length === 0
+			? []
+			: [
+					"The repositories' skills. When one fits the work in its repository, read its file first:",
+					skills.join("\n"),
+				]),
+	].join("\n\n");
+}
+
+function layout({ task, repos }: Marked, folder: string): string {
+	return [
+		`You work on the task ${JSON.stringify(task)}, in ${folder}. It holds a separate checkout (a jj workspace) of each repository:`,
+		...repos.map(
+			({ name, source, bookmark }) => `- ${name}/ (of the person's clone ${source}; its bookmark: ${bookmark})`,
+		),
+		"",
+		"- Change files only in these checkouts, never in the person's clones.",
+		"- Run jj, git, gh and builds inside a repository's folder: the task's folder is no repository.",
+		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
+		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
+		`- To work on another repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
+		"- A person finishes the task from the Tasks page, which removes this folder. Push what should be kept.",
+	].join("\n");
+}
+
+async function instructions(env: Files, dir: string, context: Context): Promise<string | undefined> {
+	for (const name of NAMES) {
+		const path = `${dir}/${name}`;
+		const text = await env.readTextFile(path, context);
+		if (!text.ok) continue;
+		const shown =
+			text.value.length > FILE_MAX
+				? `${text.value.slice(0, FILE_MAX)}\n[Cut: read the file for the rest.]`
+				: text.value;
+		return `<project_instructions path="${path}">\n${shown}\n</project_instructions>`;
+	}
+	return undefined;
+}
+
+async function skillsIn(env: Files, dir: string, context: Context): Promise<string[]> {
+	const found: string[] = [];
+	for (const folder of SKILL_FOLDERS) {
+		const listed = await env.listDir(`${dir}/${folder}`, context);
+		if (!listed.ok) continue;
+		const names = listed.value.map(({ name }) => name).sort();
+		for (const name of names) {
+			const path = `${dir}/${folder}/${name}/SKILL.md`;
+			const text = await env.readTextFile(path, context);
+			const skill = text.ok ? frontmatter(text.value) : undefined;
+			if (skill?.description === undefined || skill["disable-model-invocation"] === "true") continue;
+			found.push(`- ${skill.name ?? name}: ${skill.description.slice(0, 1024)} (${path})`);
+		}
+	}
+	return found;
+}
+
+/** The top-level texts of a file's YAML head: plain, quoted, or a block on the lines below. */
+export function frontmatter(text: string): Record<string, string> | undefined {
+	const head = /^---\r?\n([\s\S]*?)\r?\n---/.exec(text)?.[1];
+	if (head === undefined) return undefined;
+	const fields: Record<string, string> = {};
+	let key: string | undefined;
+	for (const line of head.split(/\r?\n/)) {
+		const field = /^([A-Za-z][\w-]*):\s*(.*)$/.exec(line);
+		if (field !== null) {
+			key = field[1]!;
+			const value = field[2]!.trim();
+			fields[key] = /^[>|][+-]?$/.test(value) ? "" : value.replace(/^(["'])(.*)\1$/, "$2");
+		} else if (key !== undefined && /^\s+\S/.test(line)) {
+			fields[key] = `${fields[key]} ${line.trim()}`.trim();
+		}
+	}
+	return Object.fromEntries(Object.entries(fields).filter(([, value]) => value !== ""));
+}

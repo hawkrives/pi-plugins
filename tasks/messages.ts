@@ -1,0 +1,43 @@
+// The texts people read.
+
+import { tasksPlugin } from "./plugin.ts";
+
+export const messages = tasksPlugin.messages({
+	en: {
+		title: "Tasks",
+		tickManage: "Start and finish tasks",
+		tickWork: "Ask to start tasks and to add repositories to its own",
+		newTask: "New task",
+		name: "Name",
+		prompt: "What should the agent do?",
+		repos: "Repositories",
+		filter: "Filter repositories",
+		noRepos: "No repositories found. Check where to look, below.",
+		start: "Start task",
+		starting: "Fetching the repositories and making workspaces…",
+		current: "Current tasks",
+		open: "Open",
+		finish: "Finish…",
+		checking: "Checking for work that isn't pushed…",
+		safe: "Everything is pushed. Finishing removes the task's folder and archives its session.",
+		unsafe: "Finishing now would leave work behind:",
+		unpushed: (name: string) => `${name}: commits that aren't pushed. They stay in your own clone.`,
+		conflicts: (name: string) => `${name}: commits with conflicts. They stay in your own clone.`,
+		untracked: (name: string) => `${name}: files jj doesn't track. They will be deleted.`,
+		broken: (name: string) => `${name}: couldn't be checked, so its files may be lost.`,
+		others: "Files outside the repositories. They will be deleted.",
+		finishNow: "Finish task",
+		discard: "Finish anyway",
+		cancel: "Cancel",
+		settings: "Settings",
+		roots: "Look for repositories in (separated by commas)",
+		folder: "Folder for tasks",
+		bookmark: "Bookmark name ({task} is the task's name)",
+		save: "Save",
+		failed: (words: string) => words,
+		startTitle: "Start a task",
+		allow: "Start task",
+		decline: "Don't start",
+		requestTitle: "Add repositories to this task",
+	},
+});
