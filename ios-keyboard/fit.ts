@@ -4,9 +4,6 @@
 /** Less room lost than this is a browser's bars coming and going, not a keyboard. */
 const KEYBOARD_MIN = 150;
 
-/** TEMPORARY: a readout of the numbers, to check the fit on the phone from a screenshot. */
-const DEBUG = true;
-
 /** Starts fitting; returns what stops it and puts the page back. */
 export function fitToKeyboard(): () => void {
 	const viewport = window.visualViewport;
@@ -15,9 +12,6 @@ export function fitToKeyboard(): () => void {
 	if (!viewport) return () => {};
 
 	const style = document.createElement("style");
-	const readout = document.createElement("div");
-	readout.style.cssText =
-		"position:fixed;z-index:2147483647;pointer-events:none;right:4px;padding:2px 4px;font:10px monospace;background:#000c;color:#fff;white-space:pre";
 	let width = 0;
 	let tallest = 0;
 	let applied = "";
@@ -50,12 +44,6 @@ export function fitToKeyboard(): () => void {
 			style.textContent = css;
 			if (up && resized) focused?.scrollIntoView({ block: "nearest" });
 		}
-		if (DEBUG && editing && touch.matches) {
-			const main = document.querySelector("#root [data-area] > main, #root [data-area]");
-			readout.textContent = `up ${up} inner ${window.innerHeight} tallest ${Math.round(tallest)}\nvv h ${size} top ${Math.round(viewport.offsetTop)} page ${top}\nmain bottom ${Math.round(main?.getBoundingClientRect().bottom ?? -1)}`;
-			readout.style.top = `${Math.round(viewport.offsetTop) + 4}px`;
-			document.body.append(readout);
-		} else readout.remove();
 	};
 	const schedule = () => {
 		frame ||= requestAnimationFrame(measure);
@@ -74,6 +62,5 @@ export function fitToKeyboard(): () => void {
 		document.removeEventListener("focusin", schedule);
 		document.removeEventListener("focusout", schedule);
 		style.remove();
-		readout.remove();
 	};
 }
