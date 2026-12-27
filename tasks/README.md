@@ -24,7 +24,7 @@ the device Pi runs on.
 - A clone that only has git becomes a colocated jj repository the first time a task uses it.
 - A partial clone is made whole, since jj can't download what it lacks.
 - Each task adds a workspace and a bookmark. Finishing removes the workspace, and the bookmark once the default branch
-  has all of its work. After a squash merge the bookmark can stay.
+  has all of its work. After a squash merge the bookmark can stay, unless [MR watch](../mr-watch/README.md) is on.
 
 A repository needs a remote with a default branch.
 
