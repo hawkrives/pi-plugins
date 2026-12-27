@@ -1,26 +1,8 @@
-// The package under test and clones whose remotes read as a forge's.
+// Clones whose remotes read as a forge's.
 
 import { mkdirSync, symlinkSync, writeFileSync } from "node:fs";
-import { cp, readFile } from "node:fs/promises";
 import { join } from "node:path";
-import { fileURLToPath } from "node:url";
 import { clone, sh } from "../../tasks/test/clones.ts";
-
-const ROOT = fileURLToPath(new URL("../../", import.meta.url));
-
-/** The package with only the plugins the test needs. */
-export async function packageIn(dir: string): Promise<string> {
-	const to = join(dir, "package");
-	const manifest = JSON.parse(await readFile(join(ROOT, "package.json"), "utf8"));
-	const plugins = ["jj", "tasks", "mr-watch"];
-	manifest.chord.plugins = plugins;
-	manifest.exports = Object.fromEntries(
-		Object.entries(manifest.exports).filter(([key]) => plugins.includes(key.split("/")[1]!)),
-	);
-	for (const name of plugins) await cp(join(ROOT, name), join(to, name), { recursive: true });
-	writeFileSync(join(to, "package.json"), JSON.stringify(manifest));
-	return to;
-}
 
 /** A clone whose remote reads as `project` on `host`, reached through an `ssh` that stays on this device. */
 export function forgeClone(dir: string, host: string, project: string): string {

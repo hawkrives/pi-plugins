@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.mr-watch",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "MR watch",
 	"description": "Watches a task's merge and pull requests on GitLab and GitHub, and tells its agent when one needs it.",
-	"icon": "visibility",
-	"requires": ["natsume.tasks", "pi.environments", "pi.sessions"]
+	"icon": "published_with_changes",
+	"requires": ["natsume.tasks", "pi.environments", "pi.sessions", "pi.transcript"]
 }

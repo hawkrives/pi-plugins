@@ -6,6 +6,8 @@ export const messages = mrWatchPlugin.messages({
 	en: {
 		title: "MR watch",
 		tickManage: "See watched merge requests",
+		loading: "Loading merge requests…",
+		cannotLoad: (why: string) => `Merge requests can't be shown: ${why}`,
 		ready: "Ready to finish: all of the work has merged.",
 		open: "open",
 		merged: "merged",

@@ -1,18 +1,18 @@
 // The Ideas page: the open ideas by clone, one read in full in a sheet, and the person's own changes to them. A tile on
 // Home and a button in the coding app's sidebar lead to it.
 
-import { Button, Input, Text, TextArea } from "@earendil-works/elanor-react";
+import { Button, Field, Heading, Input, Stack, TextArea } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	appView,
-	BuildIcon,
-	CheckRow,
 	ErrorLine,
 	homePath,
 	navigate,
+	RowList,
 	SheetFrame,
 	type ThingViewProps,
+	TitleRow,
 	thingPage,
 	useAction,
 	useHeld,
@@ -20,12 +20,15 @@ import {
 	useMessages,
 	useSheet,
 	useThing,
+	ValueRow,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
-import { type CSSProperties, useEffect, useEffectEvent, useId, useLayoutEffect, useState } from "react";
+import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import { type FoundRepo, TasksHome, TasksKind } from "../tasks/contract.ts";
 import { type Idea, IdeasApp, IdeasHome, IdeasKind, TEXT_MAX, TITLE_MAX } from "./contract.ts";
+import { IdeasIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { problem, promptOf, revealed, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
@@ -43,11 +46,11 @@ const ARM_AFTER = 500;
 export default defineFacet((_host, self) => {
 	thingPage(self, IdeasKind, {
 		title: messages.message("title"),
-		icon: BuildIcon,
+		icon: IdeasIcon,
 		views: [],
 		configuration: true,
 	});
-	appView(self, { id: IdeasApp, title: messages.message("title"), icon: BuildIcon, component: IdeasPage });
+	appView(self, { id: IdeasApp, title: messages.message("title"), icon: IdeasIcon, component: IdeasPage });
 	homePart(self, { slot: "tile", part: ideasPlugin.id("tile"), component: IdeasTile });
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: ideasPlugin.id("rail"), order: 4, component: RailButton },
@@ -93,6 +96,7 @@ function RailButton() {
 		<Button
 			data-ideas-open
 			hierarchy="tertiary"
+			iconStart={<IdeasIcon />}
 			onClick={() => navigate(homePath([], IdeasApp))}
 			style={{ justifyContent: "start", width: "100%" }}
 		>
@@ -101,10 +105,6 @@ function RailButton() {
 	);
 }
 
-const COLUMN: CSSProperties = { display: "flex", flexDirection: "column", gap: "0.75rem" };
-const ROW: CSSProperties = { display: "flex", flexWrap: "wrap", alignItems: "center", gap: "0.5rem" };
-const PROSE: CSSProperties = { overflowWrap: "anywhere", whiteSpace: "pre-wrap" };
-
 /** A session opens in the coding app: a move alone would stay in this one. */
 const IN_CODING = { kind: "app", app: CodingApp } as const;
 
@@ -112,6 +112,7 @@ type Held = ThingViewProps<typeof IdeasKind, typeof READ>["held"];
 type Tasks = ThingViewProps<typeof TasksKind, typeof TASKS_READ>["held"];
 
 function IdeasPage() {
+	const { t } = useMessages(messages);
 	const home = useHeld(IdeasHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.thing : "";
 	const ideas = useThing(IdeasKind, PI_WORKSPACE, id === "" ? undefined : (id as IdOf<typeof IdeasKind>), READ);
@@ -124,18 +125,21 @@ function IdeasPage() {
 		TASKS_READ,
 	);
 	if (ideas.kind !== "ready" || tasks.kind !== "ready") {
-		const error =
-			ideas.kind === "failed"
-				? ideas.error
-				: tasks.kind === "failed"
-					? tasks.error
-					: home.kind === "failed"
-						? home.error
-						: undefined;
-		return <ErrorLine text={error} />;
+		return <NotReady holds={[home, tasksHome, ideas, tasks]} loading={t("loading")} />;
 	}
 	return <Ideas held={ideas.held} tasks={tasks.held} />;
 }
+
+/** What a person is writing. */
+type Draft = {
+	readonly title: string;
+	readonly text: string;
+	readonly picked: readonly string[];
+	/** The idea's revision it began from; 0 for a new idea. */
+	readonly revision: number;
+};
+const BLANK: Draft = { title: "", text: "", picked: [], revision: 0 };
+const draftOf = ({ title, text, sources, revision }: Idea): Draft => ({ title, text, picked: sources, revision });
 
 /** `"new"`, or the idea shown and whether it is being edited. */
 type Shown = "new" | { readonly idea: string; readonly editing: boolean };
@@ -144,6 +148,10 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const [shown, setShown] = useState<Shown>("new");
+	/** Kept here, not in the sheet: a window that changes its width draws the sheet anew. */
+	const [added, setAdded] = useState(BLANK);
+	const [edited, setEdited] = useState(BLANK);
+	const heading = useRef<HTMLDivElement>(null);
 	const { open, ended } = held.data;
 	const show = (next: Shown) => {
 		setShown(next);
@@ -157,45 +165,60 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 		<Grouped ideas={ideas} onShow={(each) => show({ idea: each.idea, editing: false })} />
 	);
 	return (
-		<div style={{ height: "100%", overflowY: "auto" }}>
-			<div style={{ ...COLUMN, gap: "1.5rem", maxWidth: "42rem", margin: "0 auto", padding: "1rem" }}>
-				<div style={{ ...ROW, justifyContent: "space-between" }}>
-					<h2>{t("title")}</h2>
-					<Button data-ideas-add onClick={() => show("new")}>
-						{t("add")}
-					</Button>
-				</div>
-				{open.length === 0 ? <Text>{t("none")}</Text> : null}
-				{rows(recent)}
-				{old.length === 0 ? null : (
-					<details>
-						<summary>{t("old", old.length)}</summary>
-						{rows(old)}
-					</details>
-				)}
-				{ended.length === 0 ? null : (
-					<details data-ideas-ended>
-						<summary>{t("ended", ended.length)}</summary>
-						<div style={{ ...COLUMN, paddingBlock: "0.75rem" }}>
-							{ended.map((each) => (
-								<Row idea={each} key={each.idea} onShow={() => show({ idea: each.idea, editing: false })} />
-							))}
-						</div>
-					</details>
-				)}
+		<PageColumn>
+			<div ref={heading} tabIndex={-1}>
+				<TitleRow
+					actions={
+						<Button data-ideas-add onClick={() => show("new")}>
+							{t("add")}
+						</Button>
+					}
+					level={1}
+					name={t("title")}
+				/>
 			</div>
+			{open.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
+			{rows(recent)}
+			{old.length === 0 ? null : (
+				<details>
+					<summary>{t("old", old.length)}</summary>
+					{rows(old)}
+				</details>
+			)}
+			{ended.length === 0 ? null : (
+				<details data-ideas-ended>
+					<summary>{t("ended", ended.length)}</summary>
+					<RowList>
+						{ended.map((each) => (
+							<Row idea={each} key={each.idea} onShow={() => show({ idea: each.idea, editing: false })} />
+						))}
+					</RowList>
+				</details>
+			)}
 			{sheet.isOpen("idea") ? (
 				<SheetFrame onClose={sheet.close} title={shown === "new" ? t("add") : revealed(idea?.title ?? "")}>
 					{shown === "new" ? (
-						<Form held={held} key="new" onDone={sheet.close} tasks={tasks} />
+						<Form
+							draft={added}
+							held={held}
+							key="new"
+							onDone={() => {
+								setAdded(BLANK);
+								sheet.close();
+							}}
+							onDraft={setAdded}
+							tasks={tasks}
+						/>
 					) : idea === undefined ? (
-						<Text>{t("gone")}</Text>
+						<Secondary>{t("gone")}</Secondary>
 					) : shown.editing ? (
 						<Form
+							draft={edited}
 							held={held}
 							idea={idea}
 							key={idea.idea}
 							onDone={() => setShown({ idea: idea.idea, editing: false })}
+							onDraft={setEdited}
 							tasks={tasks}
 						/>
 					) : (
@@ -203,13 +226,20 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 							held={held}
 							idea={idea}
 							key={idea.idea}
-							onClose={sheet.close}
-							onEdit={() => setShown({ idea: idea.idea, editing: true })}
+							onGone={() => {
+								sheet.close();
+								// Its row is gone: the focus goes to the list's name.
+								heading.current?.focus();
+							}}
+							onEdit={() => {
+								setEdited(draftOf(idea));
+								setShown({ idea: idea.idea, editing: true });
+							}}
 						/>
 					)}
 				</SheetFrame>
 			) : null}
-		</div>
+		</PageColumn>
 	);
 }
 
@@ -231,16 +261,20 @@ function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly 
 		groups.set(heading, [...(groups.get(heading) ?? []), idea]);
 	}
 	return (
-		<div style={{ ...COLUMN, gap: "1.5rem" }}>
+		<Stack align="stretch" gap="large">
 			{[...groups].map(([heading, each]) => (
-				<section data-ideas-group={heading} key={heading} style={COLUMN}>
-					<h3 style={{ overflowWrap: "anywhere" }}>{heading}</h3>
-					{each.map((idea) => (
-						<Row idea={idea} key={idea.idea} onShow={() => onShow(idea)} />
-					))}
-				</section>
+				<Stack align="stretch" data-ideas-group={heading} gap="xSmall" key={heading}>
+					<Heading level={2} style={{ overflowWrap: "anywhere" }}>
+						{heading}
+					</Heading>
+					<RowList>
+						{each.map((idea) => (
+							<Row idea={idea} key={idea.idea} onShow={() => onShow(idea)} />
+						))}
+					</RowList>
+				</Stack>
 			))}
-		</div>
+		</Stack>
 	);
 }
 
@@ -249,17 +283,12 @@ function Row({ idea, onShow }: { readonly idea: Idea; readonly onShow: () => voi
 	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
 	const state = idea.state === "open" ? "" : ` · ${t(idea.state)}`;
 	return (
-		<Button
-			data-ideas-row={idea.title}
-			hierarchy="secondary"
-			onClick={onShow}
-			style={{ height: "auto", justifyContent: "start", textAlign: "start", paddingBlock: "0.5rem" }}
-		>
-			<span style={{ display: "flex", flexDirection: "column", overflowWrap: "anywhere", whiteSpace: "normal" }}>
-				<span>{revealed(idea.title)}</span>
-				<Text>{`${who} · ${day(idea.createdAt, locale)}${state}`}</Text>
-			</span>
-		</Button>
+		<ValueRow
+			data={{ "data-ideas-row": idea.title }}
+			description={`${who} · ${day(idea.createdAt, locale)}${state}`}
+			label={revealed(idea.title)}
+			onChoose={onShow}
+		/>
 	);
 }
 
@@ -268,12 +297,13 @@ function One({
 	held,
 	idea,
 	onEdit,
-	onClose,
+	onGone,
 }: {
 	readonly held: Held;
 	readonly idea: Idea;
 	readonly onEdit: () => void;
-	readonly onClose: () => void;
+	/** It left the list. */
+	readonly onGone: () => void;
 }) {
 	const { t, locale } = useMessages(messages);
 	const manage = held.can.manage;
@@ -282,6 +312,7 @@ function One({
 	/** The revision the person has read: Start sends it, so nothing else can start. */
 	const [seen, setSeen] = useState(idea.revision);
 	const [armed, setArmed] = useState(false);
+	const [starting, setStarting] = useState(false);
 	useEffect(() => {
 		const timer = setTimeout(() => setArmed(true), ARM_AFTER);
 		return () => clearTimeout(timer);
@@ -290,36 +321,38 @@ function One({
 	const start = async () => {
 		// The first tap on a changed idea only says that the new one has been read.
 		if (changed) return setSeen(idea.revision);
+		setStarting(true);
 		const result = await action.run((ctx) => manage!.start({ idea: idea.idea, revision: seen }, ctx));
+		setStarting(false);
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
 	const drop = async () => {
 		const result = await action.run((ctx) => manage!.drop({ idea: idea.idea }, ctx));
-		if (result.kind === "done") onClose();
+		if (result.kind === "done") onGone();
 	};
 	const restore = () => action.run((ctx) => manage!.restore({ idea: idea.idea }, ctx));
 	const prompt = promptOf(idea);
 	const shown = revealed(prompt);
 	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
 	return (
-		<div data-ideas-one style={COLUMN}>
+		<Stack align="stretch" data-ideas-one gap="medium">
 			<div>
-				{idea.sources.length === 0 ? <Text>{t("noRepo")}</Text> : null}
+				{idea.sources.length === 0 ? <Secondary>{t("noRepo")}</Secondary> : null}
 				{idea.sources.map((source) => (
-					<div key={source} style={{ overflowWrap: "anywhere" }}>
-						<Text>{place(source)}</Text>
+					<div key={source}>
+						<Secondary>{place(source)}</Secondary>
 					</div>
 				))}
-				<Text>{`${who} · ${day(idea.createdAt, locale)}`}</Text>
+				<Secondary>{`${who} · ${day(idea.createdAt, locale)}`}</Secondary>
 			</div>
-			<strong>{t("sent")}</strong>
-			<div data-ideas-prompt style={{ ...PROSE, maxHeight: "50vh", overflowY: "auto" }}>
+			<Heading level={3}>{t("sent")}</Heading>
+			<div data-ideas-prompt data-selectable style={{ ...READING, maxBlockSize: "50vh", overflowY: "auto" }}>
 				{shown}
 			</div>
-			{shown === prompt ? null : <Text>{t("escaped")}</Text>}
+			{shown === prompt ? null : <Secondary>{t("escaped")}</Secondary>}
 			{changed ? <ErrorLine text={t("changed")} /> : null}
 			{manage === undefined ? null : idea.state === "open" ? (
-				<div style={ROW}>
+				<Stack direction="row" gap="small" wrap="wrap">
 					<Button data-ideas-start disabled={!armed} onClick={start} pending={action.pending}>
 						{t("start")}
 					</Button>
@@ -329,9 +362,9 @@ function One({
 					<Button data-ideas-drop disabled={!armed || action.pending} hierarchy="tertiary" onClick={drop}>
 						{t("drop")}
 					</Button>
-				</div>
+				</Stack>
 			) : (
-				<div style={ROW}>
+				<Stack direction="row" gap="small" wrap="wrap">
 					<Button data-ideas-restore onClick={restore} pending={action.pending}>
 						{t("restore")}
 					</Button>
@@ -343,41 +376,36 @@ function One({
 							{t("open")}
 						</Button>
 					)}
-				</div>
+				</Stack>
 			)}
-			{action.pending ? <Text>{t("starting")}</Text> : null}
+			<LoadingStatus label={starting ? t("starting") : undefined} />
 			<ErrorLine text={action.error} />
-		</div>
+		</Stack>
 	);
 }
-
-/** More clones than this show a field to filter them. */
-const FILTER_FROM = 8;
 
 /** A new idea, or a change to `idea` as it was when the form opened. */
 function Form({
 	held,
 	tasks,
 	idea,
+	draft: { title, text, picked, revision },
+	onDraft,
 	onDone,
 }: {
 	readonly held: Held;
 	readonly tasks: Tasks;
 	readonly idea?: Idea;
+	readonly draft: Draft;
+	readonly onDraft: (draft: Draft) => void;
 	readonly onDone: () => void;
 }) {
 	const { t } = useMessages(messages);
 	const manage = held.can.manage;
 	const finding = useAction(tasks);
 	const saving = useAction(held);
-	const [revision] = useState(idea?.revision ?? 0);
-	const [title, setTitle] = useState(idea?.title ?? "");
-	const [text, setText] = useState(idea?.text ?? "");
-	const [picked, setPicked] = useState<readonly string[]>(idea?.sources ?? []);
-	const [found, setFound] = useState<readonly FoundRepo[]>([]);
-	const [filter, setFilter] = useState("");
-	const titleId = useId();
-	const textId = useId();
+	const type = (change: Partial<Draft>) => onDraft({ title, text, picked, revision, ...change });
+	const [found, setFound] = useState<readonly FoundRepo[]>();
 	const look = useEffectEvent(async () => {
 		const repos = tasks.can.manage;
 		if (repos === undefined) return;
@@ -397,60 +425,49 @@ function Form({
 		if (result.kind === "done") onDone();
 	};
 	// A clone that has moved stays listed, so that it can be unticked.
-	const all = [
+	const all = found && [
 		...found,
 		...picked
 			.filter((path) => !found.some((repo) => repo.path === path))
 			.map((path) => ({ name: path.slice(path.lastIndexOf("/") + 1), path })),
 	];
-	const wanted = filter.toLowerCase();
-	const listed = all.filter(({ path }) => picked.includes(path) || path.toLowerCase().includes(wanted));
 	const why = title === "" || text === "" ? undefined : problem(title.trim(), trimmed(text));
 	return (
-		<div data-ideas-form style={COLUMN}>
-			<label htmlFor={titleId}>{t("name")}</label>
-			<Input
-				data-ideas-title
-				id={titleId}
-				maxLength={TITLE_MAX}
-				onValueChange={(value: string) => setTitle(value)}
-				value={title}
-			/>
-			<label htmlFor={textId}>{t("text")}</label>
-			<TextArea
-				data-ideas-text
-				id={textId}
-				maxLength={TEXT_MAX}
-				onValueChange={(value: string) => setText(value)}
-				placeholder={t("textHint")}
-				rows={8}
-				value={text}
-			/>
-			<strong>{t("repos")}</strong>
-			{all.length > FILTER_FROM ? (
+		<Stack align="stretch" data-ideas-form gap="medium">
+			<Field.Root>
+				<Field.Label>{t("name")}</Field.Label>
 				<Input
-					aria-label={t("filter")}
-					onValueChange={(value: string) => setFilter(value)}
-					placeholder={t("filter")}
-					value={filter}
+					data-ideas-title
+					maxLength={TITLE_MAX}
+					onValueChange={(value: string) => type({ title: value })}
+					value={title}
 				/>
-			) : null}
-			<div style={{ maxHeight: "14rem", overflowY: "auto" }}>
-				{listed.map((repo) => (
-					<CheckRow
-						checked={picked.includes(repo.path)}
-						data={{ "data-ideas-repo": repo.name }}
-						description={repo.path}
-						key={repo.path}
-						label={repo.name}
-						onChange={(on) =>
-							setPicked((now) => (on ? [...now, repo.path] : now.filter((path) => path !== repo.path)))
-						}
-					/>
-				))}
-			</div>
-			<ErrorLine text={why ?? finding.error ?? saving.error} />
-			<div style={ROW}>
+			</Field.Root>
+			<Field.Root>
+				<Field.Label>{t("text")}</Field.Label>
+				<TextArea
+					data-ideas-text
+					maxLength={TEXT_MAX}
+					onValueChange={(value: string) => type({ text: value })}
+					placeholder={t("textHint")}
+					rows={8}
+					value={text}
+				/>
+			</Field.Root>
+			<ClonePicker
+				clearLabel={t("clearFilter")}
+				clones={all}
+				error={finding.error}
+				filterLabel={t("filter")}
+				label={t("repos")}
+				loading={t("looking")}
+				mark="data-ideas-repo"
+				none={t("noRepos")}
+				onChange={(next) => type({ picked: next })}
+				picked={picked}
+			/>
+			<ErrorLine text={why ?? saving.error} />
+			<Stack direction="row" gap="small" wrap="wrap">
 				<Button
 					data-ideas-save
 					disabled={title.trim() === "" || trimmed(text) === "" || why !== undefined}
@@ -462,7 +479,7 @@ function Form({
 				<Button disabled={saving.pending} hierarchy="tertiary" onClick={onDone}>
 					{t("cancel")}
 				</Button>
-			</div>
-		</div>
+			</Stack>
+		</Stack>
 	);
 }

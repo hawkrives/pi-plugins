@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -32,18 +31,12 @@ import {
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { TasksKind } from "../../tasks/contract.ts";
 import { clone, sh } from "../../tasks/test/clones.ts";
+import { installed } from "../../tasks/test/installed.ts";
 import { IdeasKind } from "../contract.ts";
-
-const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
 
 test("agents record ideas, and only a person starts one", { timeout: 180_000 }, async () => {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-")));
-	const installed = async (name: string) => {
-		const to = join(dir, "plugins", name);
-		await cp(join(PLUGINS, name), to, { recursive: true, verbatimSymlinks: true });
-		return to;
-	};
-	const plugins = [await installed("jj"), await installed("tasks"), await installed("ideas"), TEST_MODEL_PROVIDER];
+	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas"])), TEST_MODEL_PROVIDER];
 	const t = await testServer({ plugins }, context);
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
 	try {

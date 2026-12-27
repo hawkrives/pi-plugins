@@ -1,10 +1,9 @@
 import assert from "node:assert/strict";
 import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
@@ -35,20 +34,11 @@ import {
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { leftBy, TasksKind } from "../contract.ts";
 import { clone, sh } from "./clones.ts";
-
-const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+import { installed } from "./installed.ts";
 
 test("a task across repositories, from start to finish", { timeout: 180_000 }, async () => {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-tasks-")));
-	const installed = async (name: string) => {
-		const to = join(dir, "plugins", name);
-		await cp(join(PLUGINS, name), to, { recursive: true, verbatimSymlinks: true });
-		return to;
-	};
-	const t = await testServer(
-		{ plugins: [await installed("jj"), await installed("tasks"), TEST_MODEL_PROVIDER] },
-		context,
-	);
+	const t = await testServer({ plugins: [...(await installed(dir, ["jj", "tasks"])), TEST_MODEL_PROVIDER] }, context);
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
 	try {
 		const [api, web, docs] = ["api", "web", "docs"].map((name) => clone(dir, name)) as [string, string, string];

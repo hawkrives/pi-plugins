@@ -32,9 +32,10 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { TasksKind } from "../../tasks/contract.ts";
 import { sh } from "../../tasks/test/clones.ts";
+import { installed } from "../../tasks/test/installed.ts";
 import { MrWatchKind } from "../contract.ts";
 import { type FakeMr, fakeForge } from "./forge-stub.ts";
-import { forgeClone, packageIn, push } from "./setup.ts";
+import { forgeClone, push } from "./setup.ts";
 
 type Tasks = WithTicks<typeof TasksKind.contract, ["manage"]>;
 type Watch = WithTicks<typeof MrWatchKind.contract, ["manage"]>;
@@ -53,7 +54,10 @@ test("a task's merge requests, from failing to finished", { timeout: 180_000 }, 
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-mr-watch-")));
 	const forge = fakeForge(dir);
 	process.env.PI_MR_WATCH_TIME_SCALE = String(SCALE);
-	let t = await testServer({ plugins: [await packageIn(dir), TEST_MODEL_PROVIDER] }, context);
+	let t = await testServer(
+		{ plugins: [...(await installed(dir, ["jj", "tasks", "mr-watch"])), TEST_MODEL_PROVIDER] },
+		context,
+	);
 	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
 	const seeded = (name: KindName) =>
 		asServer(async (ctx) => {

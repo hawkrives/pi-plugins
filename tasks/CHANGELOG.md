@@ -1,9 +1,11 @@
 # Changelog
 
-## [Unreleased]
+## [0.3.0]
 
 - Other plugins can add a part to each task on the Tasks page, and say what has landed by a squash merge, which the
   finish report and finishing then count as on the default branch.
+- The page follows the design rules in `AGENTS.md`: waits are shown, a settings draft survives someone else's save, and
+  the focus stays in place.
 
 ## [0.2.0]
 

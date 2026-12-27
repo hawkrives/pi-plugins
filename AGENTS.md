@@ -1,0 +1,40 @@
+# Working on these plugins
+
+- One folder per plugin, listed in `chord.plugins` of `package.json` (its `contract.ts` in `exports`) and in
+  `README.md`. Each has its own `README.md`, and a `CHANGELOG.md` entry per version.
+- The repository is public: no secrets or private details. Version control is `jj`.
+- Check with `nix develop`, then `npm run format`, `npm run check` and `npm test`. The browser tests need `CHROMIUM_BIN`.
+- Code two plugins need lives in `shared/`. A plugin imports another's `contract*.ts` only.
+
+## Pages
+
+These follow [Designing Pi Roam plugins](https://rcarmo.github.io/pi-roam-plugins/design/) by Rui Carmo. Its parts on
+his catalogue's website (its palette, fonts, social cards) don't apply here.
+
+**Controls.** Use Pi Roam's and Elanor's before you write one, and `shared/page.tsx` for what our pages have in common.
+
+| For | Use |
+|---|---|
+| Space between things | `Stack` with a named `gap` |
+| A screen's name and its own buttons | `TitleRow`, left out where the tab or title bar names it already |
+| Settings and lists of rows | `RowList` with `CheckRow`, `PickRow`, `ValueRow`; `RowNote` for guidance |
+| Filtering a list | `SearchField` with a `clearLabel`, `autoFocus={false}` unless it is why the pane opened |
+| A labelled field | `Field.Root` and `Field.Label`; a group of controls: `Fieldset.Root` and `Fieldset.Legend` |
+| An action | `Button`, one `primary` per view; `IconButton` with a translated `aria-label` |
+| Something that can't be undone | `ConfirmPopover` or `ConfirmSheet`, or a review of exactly what is lost; `semantic="negative"` |
+
+**States.** Never leave a blank: tell a wait (`LoadingStatus`, or `pending` on the button pressed), an empty list, a
+failure (`ErrorLine`) and something that isn't the reader's (`NotAvailable`) apart. `NotReady` does it for a page's holds.
+
+**Drafts.** Keep what a person typed when someone else saves first: say so, and let them decide. Show exactly what an
+action sends or deletes before it does.
+
+**Keyboard.** When an action removes what had the focus, move it to the next row or a heading. Escape closes a popup and
+goes back to what opened it. Everything an icon says also has words.
+
+**Look.** Semantic tokens only (`var(--semantic-color-text-secondary)`, `var(--semantic-dimension-space-gap-small)`): no
+colours, sizes or fonts of our own. Text a person may copy has `data-selectable`.
+
+**Icons.** A distinct token in `plugin.json`, and an `icon.tsx` on `shared/icon.tsx` for the page.
+
+**Before it is done**, look at each page narrow and wide, in light and in dark.

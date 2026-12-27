@@ -3,29 +3,26 @@
 
 import assert from "node:assert/strict";
 import { existsSync, realpathSync } from "node:fs";
-import { cp, mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
 import { TasksKind } from "../../tasks/contract.ts";
 import { clone } from "../../tasks/test/clones.ts";
+import { installed } from "../../tasks/test/installed.ts";
+import { looks } from "../../tasks/test/looks.ts";
 import { IdeasKind } from "../contract.ts";
 
-const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+const VIEW = { width: 390, height: 844, phone: true };
 const skip = process.env.CHROMIUM_BIN === undefined ? "CHROMIUM_BIN isn't set" : false;
-const NAMES = ["jj", "tasks", "ideas"];
 
 test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 180_000 }, async () => {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-page-")));
-	const plugins = NAMES.map((name) => join(dir, "plugins", name));
-	for (const name of NAMES) {
-		await cp(join(PLUGINS, name), join(dir, "plugins", name), { recursive: true, verbatimSymlinks: true });
-	}
-	const page = await openPage({ plugins, as: owner, viewport: { width: 390, height: 844, phone: true } }, context);
+	const plugins = await installed(dir, ["jj", "tasks", "ideas"]);
+	const page = await openPage({ plugins, as: owner, viewport: VIEW }, context);
 	const { browser, server } = page;
 	const shot = (name: string) => browser.screenshot(`/tmp/pi-ideas/${name}.png`);
 	try {
@@ -68,15 +65,15 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 		await browser.type("[data-ideas-title]", "Retry the fetch");
 		await browser.type("[data-ideas-text]", "Retry it.\u{200b} Add a test.");
 		await browser.click("[data-ideas-repo=api]");
-		await shot("new");
+		await looks(page, "/tmp/pi-ideas", "new", VIEW);
 		await press("[data-ideas-save]");
 		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') !== null`);
-		await shot("list");
+		await looks(page, "/tmp/pi-ideas", "list", VIEW);
 
 		await press(row);
 		await browser.wait('document.querySelector("[data-ideas-prompt]") !== null');
 		assert.match(await browser.text("[data-ideas-prompt]"), /Retry it\.\\u\{200b\} Add a test\./);
-		await shot("one");
+		await looks(page, "/tmp/pi-ideas", "one", VIEW);
 		await press("[data-ideas-edit]");
 		await browser.type("[data-ideas-text]", " Twice.");
 		await press("[data-ideas-save]");
@@ -85,6 +82,7 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 		await press("[data-ideas-drop]");
 		await browser.wait('document.querySelector("[data-ideas-one]") === null');
 		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') === null`);
+		await browser.wait('document.activeElement?.innerText.includes("Ideas")');
 		await browser.click("[data-ideas-ended] summary");
 		await press(row);
 		await press("[data-ideas-restore]");
