@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -204,7 +204,8 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 					["docs", "clean"],
 				],
 			);
-			await assert.rejects(tasks.finish({ session, accepted: ["api:unpushed"] }, ctx), /web:unpushed/);
+			const shownOf = (name: string) => leftBy(report).filter((each) => each.startsWith(`${name}:`));
+			await assert.rejects(tasks.finish({ session, accepted: shownOf("api") }, ctx), /web:unpushed/);
 			assert.ok(existsSync(join(folder, "web/AGENTS.md")));
 			writeFileSync(join(folder, "notes.txt"), "x");
 			assert.ok(leftBy(await tasks.report({ session }, ctx)).includes("/notes.txt"));
@@ -214,7 +215,15 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 			inApi("bookmark", "set", "ann/fix-login", "-r", "@-");
 			inApi("git", "push", "--bookmark", "ann/fix-login");
 			const left = leftBy(await tasks.report({ session }, ctx));
-			assert.deepEqual(left, ["web:unpushed", "/notes.txt"]);
+			assert.deepEqual(
+				left.map((each) => each.replace(/:unpushed:.*/, ":unpushed")),
+				["web:unpushed", "/notes.txt"],
+			);
+			// A yes covers what was shown: a file ignored since then refuses, and the next list has it.
+			writeFileSync(join(folder, "web/.git-ignored-later"), "x");
+			writeFileSync(join(web, ".git/info/exclude"), ".git-ignored-later\n", { flag: "a" });
+			await assert.rejects(tasks.finish({ session, accepted: left }, ctx), /web:ignored:\.git-ignored-later/);
+			rmSync(join(folder, "web/.git-ignored-later"));
 			await tasks.finish({ session, accepted: left }, ctx);
 			assert.ok(!existsSync(folder));
 			await until(tasks.tasks, (now) => now.length === 0, within("no task", ctx));

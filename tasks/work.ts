@@ -4,7 +4,7 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { RepoState, TaskRepo } from "./contract.ts";
-import { MARKER } from "./marker.ts";
+import { ignoredIn, nestedIn, untrackedIn } from "./files.ts";
 import { jj, lines, refused, run } from "./run.ts";
 
 const FETCH_SECONDS = 300;
@@ -21,7 +21,7 @@ export const withLanded = (base: string, landed: readonly string[]) =>
 async function log(env: ExecutionEnv, dir: string, revset: string, context: Context): Promise<string[]> {
 	const template =
 		'change_id.shortest(8) ++ " " ++ if(description, description.first_line(), "(no description)") ++ "\\n"';
-	return lines(await jj(env, dir, ["log", "--no-graph", "-n", "50", "-r", revset, "-T", template], context));
+	return lines(await jj(env, dir, ["log", "--no-graph", "-n", "500", "-r", revset, "-T", template], context));
 }
 
 const there = async (env: ExecutionEnv, path: string, context: Context): Promise<boolean> => {
@@ -115,7 +115,10 @@ export async function undoRepo(
 	await jj(env, repo.source, ["bookmark", "delete", `exact:${quoted(repo.bookmark)}`], context);
 }
 
-/** What finishing would leave behind in `repo`, whose work at `landed` is on the default branch already. */
+/**
+ * What finishing would leave behind in `repo`, and what it would delete there. Its work at `landed` is on the default
+ * branch already.
+ */
 export async function stateOf(
 	env: ExecutionEnv,
 	folder: string,
@@ -132,17 +135,15 @@ export async function stateOf(
 			context.abortSignal?.throwIfAborted();
 		});
 		const status = lines(await jj(env, dir, ["status"], context));
+		const untracked = await untrackedIn(env, dir, status, context);
+		const nested = await nestedIn(env, dir, context);
+		const files = { untracked, ignored: await ignoredIn(env, dir, context), nested };
 		const conflicts = await log(env, dir, `(::(${head}) ~ ::trunk()) & conflicts()`, context);
-		if (conflicts.length > 0) return { name, state: "conflicts", details: conflicts };
+		if (conflicts.length > 0) return { name, state: "conflicts", details: conflicts, ...files };
 		const unpushed = await log(env, dir, working(head, withLanded("remote_bookmarks()", landed)), context);
-		const start = status.indexOf("Untracked paths:");
-		const untracked = start < 0 ? [] : status.slice(start + 1).filter((line) => line.startsWith("? "));
 		// Untracked files first: they are what is really lost.
-		if (untracked.length > 0) {
-			return { name, state: "untracked", details: untracked.map((line) => line.slice(2)).slice(0, 50) };
-		}
-		if (unpushed.length > 0) return { name, state: "unpushed", details: unpushed };
-		return { name, state: "clean", details: [] };
+		const state = untracked.length > 0 ? "untracked" : unpushed.length > 0 ? "unpushed" : "clean";
+		return { name, state, details: unpushed, ...files };
 	} catch (error) {
 		context.abortSignal?.throwIfAborted();
 		return { name, state: "broken", details: [String(error instanceof Error ? error.message : error).slice(0, 500)] };
@@ -165,20 +166,4 @@ export async function finishRepo(
 	if (known.length > 0 && left.length === 0) {
 		await jj(env, source, ["bookmark", "delete", `exact:${quoted(bookmark)}`], context);
 	}
-}
-
-/** What the task's folder holds beside its repositories. */
-export async function othersIn(
-	env: ExecutionEnv,
-	folder: string,
-	repos: readonly TaskRepo[],
-	context: Context,
-): Promise<string[]> {
-	const listed = await env.listDir(folder, context);
-	if (!listed.ok) {
-		if (listed.error.code === "not_found") return [];
-		throw refused(`${folder}: ${listed.error.message}`);
-	}
-	const known = new Set([MARKER, ".DS_Store", ...repos.map((repo) => repo.name)]);
-	return listed.value.flatMap(({ name }) => (known.has(name) ? [] : [name])).sort();
 }

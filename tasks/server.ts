@@ -50,11 +50,12 @@ import {
 	TasksHome,
 	TasksKind,
 } from "./contract.ts";
+import { othersIn } from "./files.ts";
 import { MARKER, markerText } from "./marker.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
 import { refused } from "./run.ts";
-import { addRepo, finishRepo, othersIn, stateOf, undoRepo } from "./work.ts";
+import { addRepo, finishRepo, stateOf, undoRepo } from "./work.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 

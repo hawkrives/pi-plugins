@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0]
+
+- Before finishing, see what is deleted that exists nowhere else, ignored files such as `.env` among it. A yes covers
+  exactly what was shown.
+- A repository inside a checkout (a clone made there) is listed and counts as work left.
+- An agent can ask to finish its task again on a Pi that had a version before this one: the request is at version 2.
+
 ## [0.6.1]
 
 - An agent can propose a task again on a Pi that had a version before 0.6.0.

@@ -30,7 +30,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
-import { TasksKind } from "../../tasks/contract.ts";
+import { leftBy, TasksKind } from "../../tasks/contract.ts";
 import { sh } from "../../tasks/test/clones.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { MrWatchKind } from "../contract.ts";
@@ -217,7 +217,7 @@ test("a task's merge requests, from failing to finished", { timeout: 180_000 }, 
 				report.repos.map(({ state }) => state),
 				["unpushed"],
 			);
-			await tasks.finish({ session: next, accepted: ["web:unpushed"] }, ctx);
+			await tasks.finish({ session: next, accepted: leftBy(report) }, ctx);
 			assert.notEqual(local(web, "ann/more"), "");
 		});
 	} finally {

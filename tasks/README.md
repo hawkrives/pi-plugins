@@ -18,8 +18,12 @@ the device Pi runs on.
 - **Status**: the Tasks page shows each task's agent as working, idle, failed or needing you (your Inbox has a request from
   its session), and lists those that need you first.
 - **Finish**: on the Tasks page, or when the agent asks (`natsume__tasks__tasks__finish`) and you allow it. It says first what isn't pushed. It then lets the agent end its answer, or stops it, removes the folder and archives the session.
-  Commits you didn't push stay in your clone, with their bookmark. Files jj doesn't track are deleted, and so are
-  ignored ones, which it doesn't list.
+  Commits you didn't push stay in your clone, with their bookmark. Before you say yes it lists what is deleted and
+  exists nowhere else: files jj doesn't track, ignored files such as `.env`, and what lies outside the repositories.
+  A folder like `node_modules` is one line; `build`, `dist`, `out`, `coverage` and other ignored folders name the
+  `.env`, key and database files inside. A repository inside a checkout counts as work left, as jj doesn't commit it.
+  Ignored files alone don't stop you. A new line since the list you saw does, but a new file inside a folder shown as
+  one line adds none, so it goes unless it is one of the files named.
 
 ## What it does to your clones
 
