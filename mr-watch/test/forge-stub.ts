@@ -50,7 +50,7 @@ const parts = () => {
 };
 
 function github() {
-	if (args[0] === "auth") return say("token\\n");
+	if (args[0] === "auth") return args.includes("unknown.example") ? process.exit(1) : say("token\\n");
 	if (args[1] !== "graphql") return say({ files: [] });
 	const data = { me: { login: "me" } };
 	for (const [alias, own] of parts()) {

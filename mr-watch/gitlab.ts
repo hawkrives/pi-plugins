@@ -24,7 +24,7 @@ import { type Job, type MrState, type Pipeline, type PipelineStatus, writerOf } 
 const BATCH = 4;
 
 const MERGE_REQUEST = `state conflicts detailedMergeStatus approved
- notes(last: 20, filter: ONLY_COMMENTS) { nodes { id createdAt body author { username bot } } }
+ notes(last: 20, filter: ONLY_COMMENTS) { nodes { id createdAt url body author { username bot } } }
  resolvableDiscussionsCount resolvedDiscussionsCount
  headPipeline { id status
   jobs(statuses: [FAILED], first: 50) { nodes { name allowFailure retried webPath } }
@@ -81,6 +81,8 @@ export function stateOf(host: string, me: string, project: Json): MrState | unde
 				author,
 				writer: writerOf(author, note.author?.bot === true, me, textOf(note.body)),
 				at: timeOf(note.createdAt),
+				body: textOf(note.body),
+				url: textOf(note.url),
 			};
 		}),
 		...(pipeline === undefined ? {} : { pipeline }),

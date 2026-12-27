@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+
+- Agents can watch, unwatch, mute, list and show any merge or pull request. Each has one owner, another session can take
+  it over, and a session can wait just for it to end.
+- The Tasks page lists the requests that sessions with no task watch.
+
 ## [0.1.1]
 
 - A failure to load or read merge requests shows as one, and a wait says so.

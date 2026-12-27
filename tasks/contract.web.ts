@@ -11,4 +11,13 @@ export type TaskPart = {
 	readonly component: ComponentType<{ readonly session: SessionId }>;
 };
 
+export type PagePart = {
+	/** Its name: `<plugin>.<name>`. */
+	readonly part: string;
+	/** Draws the part below the tasks, which are those of the sessions `tasks`. */
+	readonly component: ComponentType<{ readonly tasks: readonly SessionId[] }>;
+};
+
+export const PageParts = tasksPlugin.registry<readonly PagePart[], readonly PagePart[]>("page-parts", { version: 1 });
+
 export const TaskParts = tasksPlugin.registry<readonly TaskPart[], readonly TaskPart[]>("task-parts", { version: 1 });

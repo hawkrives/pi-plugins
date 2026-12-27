@@ -2,7 +2,7 @@
 // mosa (rex-orca), src/mrwatch/watcher.rs and schedule.rs. Times are milliseconds since the epoch.
 
 import type { MrRef } from "./refs.ts";
-import { diff, type Event, type MrState, NOTHING_SEEN, settle, stillTrue } from "./state.ts";
+import { diff, type Event, type MrState, NOTHING_SEEN, settle, stillTrue, stripped } from "./state.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -20,6 +20,8 @@ export type Timing = {
 	longestWait: number;
 	/** How long a task waits between searches for a branch's MRs, at most. */
 	longestSearch: number;
+	/** How long an ended MR an agent asked for is still listed. */
+	keepEnded: number;
 	/** How long a message is held for an archived session. */
 	held: number;
 };
@@ -32,6 +34,7 @@ export function timing(scale = 1): Timing {
 		shortestWait: MINUTE,
 		longestWait: 15 * MINUTE,
 		longestSearch: 5 * MINUTE,
+		keepEnded: DAY,
 		held: 30 * DAY,
 	};
 	return Object.fromEntries(Object.entries(real).map(([key, value]) => [key, value * scale])) as Timing;
@@ -39,8 +42,11 @@ export function timing(scale = 1): Timing {
 
 export type Watch = {
 	session: string;
-	/** The task's repository: its folder's name there. */
+	/** The task's repository it was found in: its folder's name there; empty when an agent asked for it. */
 	repo: string;
+	/** The session only waits for it to merge or close: it isn't the owner. */
+	untilMerged?: boolean;
+	muted?: boolean;
 	ref: MrRef;
 	state: MrState;
 	/** When the state last changed. */
@@ -93,8 +99,13 @@ export function nextWait(watch: Watch, now: number, t: Timing): number {
 
 /** `watch` after a look that read `read`. */
 export function saw(watch: Watch, read: MrState, now: number, t: Timing): Watch {
-	const state = settle(watch.state, read);
-	const events = diff(watch.state, state);
+	const state = stripped(settle(watch.state, read));
+	const all = diff(watch.state, state);
+	const events = watch.muted
+		? []
+		: watch.untilMerged
+			? all.filter((e) => e.kind === "merged" || e.kind === "closed")
+			: all;
 	const changed = JSON.stringify(state) !== JSON.stringify(watch.state);
 	const next: Watch = {
 		...watch,

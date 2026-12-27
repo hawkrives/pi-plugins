@@ -2,6 +2,7 @@
 
 import type { MrRef } from "./refs.ts";
 import { AGENT_MARK, type Event, isPass, type PipelineStatus } from "./state.ts";
+import { SHOW_TOOL } from "./tools.ts";
 
 /** The longest a job or user name may be in a message. */
 const NAME_LIMIT = 80;
@@ -59,13 +60,21 @@ export function phrases(events: readonly Event[]): string[] {
 }
 
 /** How the agent reads more. */
-function readWith(mr: MrRef): string {
-	return mr.forge === "gitlab"
-		? `Run \`glab mr view ${mr.number} -R https://${mr.host}/${mr.project} --comments\` for details.`
-		: `Run \`gh pr view ${mr.url} --comments\` for details; \`gh api repos/${mr.project}/pulls/${mr.number}/comments\` has the comments on lines.`;
+const readWith = (mr: MrRef) => `Call \`${SHOW_TOOL}\` with url "${mr.url}" for details.`;
+
+/** What a session that waited for the MR to end is told. The work is another's, so it asks for no fix. */
+export function composeEnd(mr: MrRef, events: readonly Event[]): string {
+	const next = events.some((e) => e.kind === "merged")
+		? "Carry on with what waited for it. This message doesn't permit anything you would otherwise ask the person about."
+		: "It was not merged, so what waited for it may need a new plan. Tell the person.";
+	return (
+		`MR ${label(mr)}: ${phrases(events).join(", ")}.\n\n${mr.url}\n\n` +
+		"This is an automatic message from MR watch; there is nobody to reply to.\n" +
+		`You asked to hear when this MR ended, and won't be messaged about it again. ${next}`
+	);
 }
 
-/** What the task's agent is told. */
+/** What the MR's owner is told. */
 export function compose(mr: MrRef, events: readonly Event[], left: Left = NOTHING_LEFT): string {
 	let text = `MR ${label(mr)}: ${phrases(events).join(", ")}.\n\n`;
 	for (const e of events) {

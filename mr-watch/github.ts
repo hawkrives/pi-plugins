@@ -21,9 +21,9 @@ const BATCH = 20;
 
 const PULL_REQUEST = `state mergeable reviewDecision headRefOid
  reviewThreads(last: 100) { nodes { isResolved } }
- comments(last: 20) { nodes { id createdAt body author { login __typename } } }
- reviews(last: 20) { nodes { id state submittedAt body author { login __typename }
-  comments(first: 30) { totalCount nodes { body replyTo { id } } } } }
+ comments(last: 20) { nodes { id createdAt url body author { login __typename } } }
+ reviews(last: 20) { nodes { id state submittedAt url body author { login __typename }
+  comments(first: 30) { totalCount nodes { path body replyTo { id } } } } }
  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
   pageInfo { hasNextPage } nodes {
   __typename ... on CheckRun { name conclusion detailsUrl
@@ -44,6 +44,8 @@ function commentOf(me: string, value: Json, at: string, body: string): Comment {
 		author,
 		writer: writerOf(author, value.author?.__typename === "Bot", me, body),
 		at: timeOf(value[at]),
+		body,
+		url: textOf(value.url),
 	};
 }
 
@@ -71,7 +73,13 @@ function reviewOf(me: string, review: Json): Comment[] {
 	}
 	// An agent's inline comments carry its attribution when the review has no text of its own.
 	const first = summary || textOf(list(review.comments)[0]?.body);
-	const comment = commentOf(me, review, "submittedAt", first);
+	const inline = list(review.comments).map((c) => `${textOf(c.path)}:\n${textOf(c.body)}`);
+	const more = total - inline.length;
+	const rest = more > 0 ? [`(${more} more inline comment${more === 1 ? "" : "s"})`] : [];
+	const comment = {
+		...commentOf(me, review, "submittedAt", first),
+		body: [...(summary === "" ? [] : [summary]), ...inline, ...rest].join("\n\n"),
+	};
 	const findings = comment.writer === "bot" ? botFindings(review) : undefined;
 	return [findings === undefined ? comment : { ...comment, findings }];
 }
