@@ -3,7 +3,7 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { ADD_TOOL } from "./contract.ts";
+import { ADD_TOOL, FINISH_TOOL } from "./contract.ts";
 import { type Marked, readMarker } from "./marker.ts";
 
 /** The names Pi takes, the first there is. */
@@ -51,7 +51,7 @@ function layout({ task, repos }: Marked, folder: string): string {
 		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
 		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
 		`- To work on another repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
-		"- A person finishes the task from the Tasks page, which removes this folder. Push what should be kept.",
+		`- A person finishes the task, which removes this folder: on the Tasks page, or when they allow ${FINISH_TOOL}. Push what should be kept.`,
 	].join("\n");
 }
 

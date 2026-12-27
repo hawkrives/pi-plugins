@@ -6,7 +6,7 @@ export const messages = tasksPlugin.messages({
 	en: {
 		title: "Tasks",
 		tickManage: "Start and finish tasks",
-		tickWork: "Ask to start tasks and to add repositories to its own",
+		tickWork: "Ask to start tasks, and to add to or finish its own",
 		newTask: "New task",
 		name: "Name",
 		prompt: "What should the agent do?",
@@ -35,6 +35,8 @@ export const messages = tasksPlugin.messages({
 		bookmark: "Bookmark name ({task} is the task's name)",
 		save: "Save",
 		failed: (words: string) => words,
+		finishTitle: "Finish this task",
+		keepGoing: "Not yet",
 		startTitle: "Start a task",
 		allow: "Start task",
 		decline: "Don't start",

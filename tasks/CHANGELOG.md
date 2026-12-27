@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0]
+
+- An agent can ask to finish its own task.
+
 ## [0.1.0]
 
 - Agents can propose a task, which a person allows.

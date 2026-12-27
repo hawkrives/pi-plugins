@@ -16,6 +16,7 @@ import {
 	type SessionId,
 	ThingsList,
 	until,
+	uuidv7,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -78,6 +79,14 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 		];
 		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 		const provider = await testModelProvider(t, { workspace: pi, by: ann, script }, context);
+		const finish = callAnswer("codemode", { code: "return await tools.natsume__tasks__tasks__finish({})" });
+		// A second model: each session reads its model's script from the start.
+		const second = await testModelProvider(
+			t,
+			{ workspace: pi, by: ann, script: [finish, "Goodbye.", "Noted.", finish, "Goodbye again."] },
+			context,
+		);
+		const finishing = { provider: second, model: ids.model("faux-1"), thinking: "off" } as const;
 
 		await (await t.client(ann, context)).root(async (ctx) => {
 			const found = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
@@ -166,7 +175,29 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 			const words = JSON.stringify(said2);
 			assert.match(words, /A person read this prompt/);
 			assert.ok(words.includes(`"kind":"agent","session":"${session}"`), "sent as the agent that wrote it");
-			await tasks.finish({ session: other.session, accepted: [] }, ctx);
+
+			// Its agent asks to finish. A yes covers what the person was shown, not what turned up since.
+			const ask = async () => {
+				const one = await conversationOf(other.session, ctx, finishing);
+				await withTicks(one, "send")!.submit(
+					{ parts: ["Finish."], whenBusy: "followUp", requestId: uuidv7() },
+					ctx,
+				);
+				return asked(ctx);
+			};
+			const left1 = await ask();
+			writeFileSync(join(root, "tidy-docs/late.txt"), "x");
+			await (await ctx.get(Request, { request: left1 })).answer!({ answer: { allow: true } }, ctx);
+			await until(
+				read2.view,
+				(view) => JSON.stringify(view ?? "").includes("couldn't be finished"),
+				within("the refusal", ctx),
+			);
+			assert.ok(existsSync(join(root, "tidy-docs/docs")));
+			const left3 = await ask();
+			await (await ctx.get(Request, { request: left3 })).answer!({ answer: { allow: true } }, ctx);
+			await until(tasks.tasks, (now) => now.length === 1, within("the finished task", ctx));
+			assert.ok(!existsSync(join(root, "tidy-docs")));
 
 			// Finishing says what isn't pushed, and refuses to leave it.
 			const report = await tasks.report({ session }, ctx);

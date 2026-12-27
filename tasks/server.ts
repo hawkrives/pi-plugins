@@ -39,6 +39,7 @@ import { taskBackend } from "./backend.ts";
 import {
 	AddRequest,
 	type FinishReport,
+	FinishRequest,
 	leftBy,
 	Settings,
 	StartRequest,
@@ -82,7 +83,7 @@ export default defineFacet((host, self) => {
 		self,
 		taskBackend(() => backends()),
 	);
-	serveRequestTypes(self, [AddRequest, StartRequest]);
+	serveRequestTypes(self, [AddRequest, FinishRequest, StartRequest]);
 
 	thingServer(host, TasksKind, {
 		values: [TasksValue, SettingsValue, ProjectValue],
@@ -253,6 +254,52 @@ export default defineFacet((host, self) => {
 				});
 			};
 
+			/** Finishes `session`'s task: refused while anything is left that `accepted` doesn't name. */
+			const finishTask = (session: SessionId, accepted: readonly string[]): Promise<void> =>
+				whole(async (ctx) => {
+					const task = taskOf(session);
+					const { env } = await deviceOf(ctx);
+					const check = async () => {
+						const left = leftBy(await reportOf(env, task, ctx)).filter((each) => !accepted.includes(each));
+						if (left.length > 0) throw refused(`There is work left that you haven't seen: ${left.join(", ")}`);
+					};
+					await check();
+					// The agent could add work while its folder goes. A session archived or deleted by hand has none.
+					await ctx
+						.get(SessionControl, { session })
+						.then((control) => control.stop({}, ctx))
+						.catch(() => undefined);
+					await check();
+					for (const repo of task.repos) {
+						await finishRepo(env, task.folder, task.slug, repo, ctx);
+						// A finish that fails here goes on with the rest the next time.
+						await tasks.update(
+							(now) =>
+								now.map((each) =>
+									each.session === session
+										? { ...each, repos: each.repos.filter(({ name }) => name !== repo.name) }
+										: each,
+								),
+							ctx,
+						);
+					}
+					const removed = await env.remove(task.folder, { recursive: true, force: true }, ctx);
+					if (!removed.ok) throw refused(`${task.folder} couldn't be removed: ${removed.error.message}`);
+					await tasks.update((now) => now.filter((each) => each.session !== session), ctx);
+					await archive(session, ctx);
+				});
+			/** The person who said yes to the calling agents' `request`, one of type `Type`: each yes counts once. */
+			const allowed = async (
+				Type: { readonly name: string },
+				request: RequestId,
+				asking: ServerCtx,
+			): Promise<PersonId> => {
+				// Read as the calling agents: they reach their own session's requests alone.
+				const requests = await asking.get(SessionRequests, { session: ownSession() });
+				if ((await requests.read({ request }, asking)).type !== Type.name) throw notAllowed();
+				return runtime.value.host.root((ctx) => allowedBy(request, ctx), BACKGROUND_CONTEXT);
+			};
+
 			return {
 				tasks: () => tasks.value,
 				settings: () => settings.value,
@@ -275,18 +322,9 @@ export default defineFacet((host, self) => {
 				},
 				start: async ({ request, task: { name, prompt, sources } }, asking) => {
 					const session = ownSession();
-					const approval = request as RequestId;
-					// Read as the calling agents: they reach their own session's requests alone.
-					const { type } = await (await asking.get(SessionRequests, { session })).read(
-						{ request: approval },
-						asking,
-					);
-					if (type !== StartRequest.name) throw notAllowed();
-					const { person, asker } = await runtime.value.host.root(
-						async (ctx) => ({
-							person: await allowedBy(approval, ctx),
-							asker: (await ctx.get(Workspace, { workspace: session })).info.value.name,
-						}),
+					const person = await allowed(StartRequest, request as RequestId, asking);
+					const asker = await runtime.value.host.root(
+						async (ctx) => (await ctx.get(Workspace, { workspace: session })).info.value.name,
 						BACKGROUND_CONTEXT,
 					);
 					// The words are an agent's: the new agent reads them as such, and that a person let them through.
@@ -298,44 +336,42 @@ export default defineFacet((host, self) => {
 					whole(async (ctx) => reportOf((await deviceOf(ctx)).env, taskOf(session), ctx)),
 
 				finish: async ({ session, accepted }) => {
-					await whole(async (ctx) => {
-						const task = taskOf(session);
-						const { env } = await deviceOf(ctx);
-						const check = async () => {
-							const left = leftBy(await reportOf(env, task, ctx)).filter((each) => !accepted.includes(each));
-							if (left.length > 0) throw refused(`There is work left that you haven't seen: ${left.join(", ")}`);
-						};
-						await check();
-						// The agent could add work while its folder goes. A session archived or deleted by hand has none.
-						await ctx
-							.get(SessionControl, { session })
-							.then((control) => control.stop({}, ctx))
-							.catch(() => undefined);
-						await check();
-						for (const repo of task.repos) {
-							await finishRepo(env, task.folder, task.slug, repo, ctx);
-							// A finish that fails here goes on with the rest the next time.
-							await tasks.update(
-								(now) =>
-									now.map((each) =>
-										each.session === session
-											? { ...each, repos: each.repos.filter(({ name }) => name !== repo.name) }
-											: each,
-									),
-								ctx,
-							);
-						}
-						const removed = await env.remove(task.folder, { recursive: true, force: true }, ctx);
-						if (!removed.ok) throw refused(`${task.folder} couldn't be removed: ${removed.error.message}`);
-						await tasks.update((now) => now.filter((each) => each.session !== session), ctx);
-						await archive(session, ctx);
-					});
+					await finishTask(session, accepted);
 					return null;
 				},
 
 				mine: async () => {
 					const session = ownSession();
 					return tasks.value.value.filter((task) => task.session === session);
+				},
+				mineLeft: async () => {
+					const session = ownSession();
+					return whole(async (ctx) => reportOf((await deviceOf(ctx)).env, taskOf(session), ctx));
+				},
+				finishMine: async ({ request, accepted }, asking) => {
+					const session = ownSession();
+					taskOf(session);
+					await allowed(FinishRequest, request as RequestId, asking);
+					// Not awaited: the call is part of the answer it waits for.
+					void runtime.value.host
+						.root(async (ctx) => {
+							await answerEnded(session, ctx);
+							try {
+								await finishTask(session, accepted);
+							} catch (error) {
+								const why = error instanceof Error ? error.message : String(error);
+								await (await ctx.get(SessionControl, { session })).send(
+									{
+										text: `This task couldn't be finished, and is still here: ${why}`,
+										author: { kind: "plugin", plugin: tasksPlugin.name, name: "Tasks" },
+										requestId: `tasks:unfinished:${request}`,
+									},
+									ctx,
+								);
+							}
+						}, BACKGROUND_CONTEXT)
+						.catch((error: unknown) => console.error("tasks: finishing failed", error));
+					return null;
 				},
 				add: async ({ sources }) => {
 					const session = ownSession();
@@ -360,12 +396,12 @@ export default defineFacet((host, self) => {
 	);
 });
 
-/** The yeses that started a task: each starts one. */
+/** The yeses acted on: each counts once. */
 const used = new Set<RequestId>();
 
-const notAllowed = () => forbidden("tasks: a person has to allow this task first");
+const notAllowed = () => forbidden("tasks: a person has to allow this first");
 
-/** Who said yes to `request`; refused without a yes, or for one that started a task already. */
+/** Who said yes to `request`; refused without a yes, or for one acted on already. */
 async function allowedBy(request: RequestId, ctx: ServerCtx): Promise<PersonId> {
 	const outcome = (await ctx.get(RequestOutcomeOf, { request })).outcome.value;
 	const [answer] = outcome.kind === "resolved" ? outcome.answers : [];
@@ -375,6 +411,15 @@ async function allowedBy(request: RequestId, ctx: ServerCtx): Promise<PersonId> 
 	}
 	used.add(request);
 	return answer.person;
+}
+
+/** Waits until `session`'s agent has said its last words, for a minute at most: finishing then stops it. */
+async function answerEnded(session: SessionId, ctx: ServerCtx): Promise<void> {
+	const control = await ctx.get(SessionControl, { session });
+	for (let second = 0; second < 60; second++) {
+		await new Promise((wake) => setTimeout(wake, 1000));
+		if ((await control.answer({}, ctx)).state === "idle") return;
+	}
 }
 
 /** Archives `session` where it is still there: its transcript stays readable by restoring it. */

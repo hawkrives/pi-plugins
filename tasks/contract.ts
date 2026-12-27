@@ -96,6 +96,13 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		report: method(obj({ session: SessionId }), FinishReport),
 		/** Finishes a task: refused while anything is left that `accepted` doesn't name (`leftBy`). */
 		finish: method(obj({ session: SessionId, accepted: arr(str()) })),
+		/** What finishing the calling agents' own task would leave behind now. */
+		mineLeft: method(obj({}), FinishReport),
+		/**
+		 * Finishes the calling agents' own task once their answer ends, after a person said yes to `request`, having seen
+		 * what `accepted` names (`leftBy`). Anything else left by then stops it, and the session is told.
+		 */
+		finishMine: method(obj({ request: str(), accepted: arr(str()) })),
 		configure: method(Settings),
 		/** The calling agents' own task; none: an empty list. */
 		mine: method(obj({}), arr(Task, { max: 1 })),
@@ -112,7 +119,7 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["repos", "mine", "add", "start"],
+			gives: ["repos", "mine", "add", "start", "mineLeft", "finishMine"],
 			atLeast: viewer,
 		},
 	},
@@ -152,6 +159,24 @@ export const StartRequest = tasksPlugin.request("start", {
 	title: messages.message("startTitle"),
 	describe: ({ name, sources }) => `Start the task ${JSON.stringify(name)} in ${sources.join(", ")}`,
 	waiting: "Waiting for a person to allow the task",
+});
+
+/** The finishing tool's installed name. */
+export const FINISH_TOOL = agentTool(TasksKind.name, "finish");
+
+/** Finish the session's own task, leaving behind what `report` says? */
+export const FinishRequest = tasksPlugin.request("finish", {
+	version: 1,
+	input: obj({ report: FinishReport }),
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("finishTitle"),
+	describe: ({ report }) =>
+		leftBy(report).length === 0 ? "Finish this task: everything is pushed" : "Finish this task and leave work behind",
+	waiting: "Waiting for a person to allow finishing",
 });
 
 /** Owners only: the tasks thing's id (`""` until it is made). */

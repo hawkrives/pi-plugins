@@ -15,7 +15,7 @@ the device Pi runs on.
   the Inbox. The session goes on without a restart.
 - **Tasks from agents**: any session's agent can propose a task (`natsume__tasks__tasks__start`). You see its name,
   repositories and whole prompt, and it starts only if you allow it. The new agent is told that an agent wrote the prompt.
-- **Finish**: says first what isn't pushed. It then stops the agent, removes the folder and archives the session.
+- **Finish**: on the Tasks page, or when the agent asks (`natsume__tasks__tasks__finish`) and you allow it. It says first what isn't pushed. It then lets the agent end its answer, or stops it, removes the folder and archives the session.
   Commits you didn't push stay in your clone, with their bookmark. Files jj doesn't track are deleted, and so are
   ignored ones, which it doesn't list.
 

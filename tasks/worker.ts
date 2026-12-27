@@ -1,4 +1,4 @@
-// The task's agent: the guide in its prompt, and the tools to see and add repositories and to propose a task. Adding and starting wait for a person.
+// The task's agent: the guide in its prompt, and the tools to see and add repositories to propose a task, and to finish its own. All but seeing them wait for a person.
 
 import {
 	arr,
@@ -32,7 +32,20 @@ import {
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
-import { ADD_TOOL, AddRequest, FoundRepo, START_TOOL, StartInput, StartRequest, Task, TasksKind } from "./contract.ts";
+import {
+	ADD_TOOL,
+	AddRequest,
+	FINISH_TOOL,
+	type FinishReport,
+	FinishRequest,
+	FoundRepo,
+	leftBy,
+	START_TOOL,
+	StartInput,
+	StartRequest,
+	Task,
+	TasksKind,
+} from "./contract.ts";
 import { guide } from "./guide.ts";
 import { tasksPlugin } from "./plugin.ts";
 
@@ -47,6 +60,8 @@ async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 }
 
 export default defineFacet((_host, self) => {
+	/** The session's place, once its tools are built: the gate reads the task's state through it. */
+	let place: Here | undefined;
 	thingHarness(self, TasksKind, () => ({
 		prompt: [
 			{
@@ -58,9 +73,12 @@ export default defineFacet((_host, self) => {
 	}));
 	thingTools(self, TasksKind, {
 		description:
-			"Tasks: your session's task across several repositories: see its repositories, ask to add more, or ask to start another task.",
-		tools: ({ here }) => [mine(here), repos(here), add(here), start(here)],
-		hooks: [ASK_FIRST],
+			"Tasks: your session's task across several repositories: see its repositories, ask to add more, to start another task, or to finish yours.",
+		tools: ({ here }) => {
+			place = here;
+			return [mine(here), repos(here), add(here), start(here), finish(here)];
+		},
+		hooks: [askFirst(() => place)],
 	});
 });
 
@@ -123,8 +141,33 @@ function start(here: Here) {
 	});
 }
 
+function finish(here: Here) {
+	return defineTool({
+		name: "finish",
+		description:
+			"Asks a person to finish your session's task: it removes the task's folder with every checkout in it, and " +
+			"archives this session. They see what isn't pushed and decide. Call it when they told you to finish, or offer " +
+			"it once the work is merged or no longer wanted: never as a step of your own. Push what should be kept first. " +
+			"Once allowed, end your answer with your last words: finishing begins when it ends. If something new is left " +
+			"behind by then, the task stays and you are told.",
+		parameters: obj({}),
+		structuredOutputSchema: obj({}),
+		execute: async (_args, api, context) => {
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (asked === undefined) throw forbidden("tasks: a person has to allow this first");
+			const { report } = JSON.parse(asked.input) as Static<typeof FinishRequest.input>;
+			const accepted = leftBy(report);
+			await chord(
+				async (ctx) => (await work(here, ctx)).finishMine({ request: asked.request, accepted }, ctx),
+				context,
+			);
+			return answered({});
+		},
+	});
+}
+
 /** What a person is asked before call `name` with `given` runs; none: it runs at once. */
-function question(name: string, given: Readonly<Record<string, unknown>>) {
+function question(name: string, given: Readonly<Record<string, unknown>>, report: FinishReport | undefined) {
 	if (name === ADD_TOOL) {
 		const input = { sources: given.sources } as Static<typeof AddRequest.input>;
 		return {
@@ -147,40 +190,68 @@ function question(name: string, given: Readonly<Record<string, unknown>>) {
 				raiseAsAgents(StartRequest, { input, why: "The agent wants to start a new task." }, context),
 		};
 	}
+	if (name === FINISH_TOOL && report !== undefined) {
+		const input = { report };
+		return {
+			input,
+			raise: (context: Context) =>
+				raiseAsAgents(FinishRequest, { input, why: "The agent wants to finish this task." }, context),
+		};
+	}
 	return undefined;
 }
 
 type Asked = { readonly request: RequestId; readonly input: string };
 const ASKED = tasksPlugin.id("asked");
+/** What finishing would leave behind, as the person is shown it: read once per call. */
+const REPORT = tasksPlugin.id("report");
 
 /** Parks a call that needs a person until they answer. It runs again on every wake (`pi:recipes`, rc-approvals). */
-const ASK_FIRST = hook(ToolTask, {
-	beforeTool: async (call, api, context: Context) => {
-		const ask = question(call.name, call.arguments);
-		if (ask === undefined) return undefined;
-		const said = JSON.stringify(ask.input);
-		const asked = await api.memo<Asked>(ASKED, context);
-		if (asked !== undefined && asked.input !== said) {
-			return { block: "The call changed after a person was asked about it." };
-		}
-		const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
-		if (settled?.kind === "value") return allowed(settled.value) ? undefined : { block: refusal(settled.value) };
-		const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
-		let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
-		try {
-			receipt = await ask.raise(withRequestInvocation(gated, context));
-		} catch (error) {
-			// The plugin is reloading: wait on the request already asked.
-			if (asked === undefined) throw error;
-			return { sleep: { signals: [RequestSettled.key(asked.request)] } };
-		}
-		if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, input: said }, context);
-		if (receipt.status !== "open" && receipt.status !== "resolved") {
-			return { block: refusal({ status: receipt.status }) };
-		}
-		return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
-	},
-});
+const askFirst = (place: () => Here | undefined) =>
+	hook(ToolTask, {
+		beforeTool: async (call, api, context: Context) => {
+			let report: FinishReport | undefined;
+			if (call.name === FINISH_TOOL) {
+				report = await api.memo<FinishReport>(REPORT, context);
+				const here = place();
+				if (report === undefined && here !== undefined) {
+					try {
+						const now = await chord(async (ctx) => (await work(here, ctx)).mineLeft({}, ctx), context);
+						report = await api.memo<FinishReport>(REPORT, now, context);
+					} catch (error) {
+						context.abortSignal?.throwIfAborted();
+						return {
+							block: `The task can't be finished: ${error instanceof Error ? error.message : String(error)}`,
+						};
+					}
+				}
+				if (report === undefined) return { block: "The task can't be read now: try again." };
+			}
+			const ask = question(call.name, call.arguments, report);
+			if (ask === undefined) return undefined;
+			const said = JSON.stringify(ask.input);
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (asked !== undefined && asked.input !== said) {
+				return { block: "The call changed after a person was asked about it." };
+			}
+			const settled = asked === undefined ? undefined : await api.readSignal(RequestSettled, asked.request, context);
+			if (settled?.kind === "value") return allowed(settled.value) ? undefined : { block: refusal(settled.value) };
+			const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
+			let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
+			try {
+				receipt = await ask.raise(withRequestInvocation(gated, context));
+			} catch (error) {
+				// The plugin is reloading: wait on the request already asked.
+				if (asked === undefined) throw error;
+				return { sleep: { signals: [RequestSettled.key(asked.request)] } };
+			}
+			if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, input: said }, context);
+			if (receipt.status !== "open" && receipt.status !== "resolved") {
+				return { block: refusal({ status: receipt.status }) };
+			}
+			return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
+		},
+	});
 
 function allowed({ status, result }: RequestSettledValue): boolean {
 	return status === "resolved" && isYes(result);

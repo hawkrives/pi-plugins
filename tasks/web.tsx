@@ -28,6 +28,7 @@ import { type CSSProperties, useEffect, useEffectEvent, useId, useLayoutEffect, 
 import {
 	AddRequest,
 	type FinishReport,
+	FinishRequest,
 	type FoundRepo,
 	leftBy,
 	type StartInput,
@@ -58,6 +59,7 @@ export default defineFacet((_host, self) => {
 	]);
 	requestForm(self, AddRequest);
 	requestForm(self, StartRequest, StartForm);
+	requestForm(self, FinishRequest, FinishForm);
 	self.contribute(Translations, messages.translations);
 });
 
@@ -94,6 +96,27 @@ function StartForm({
 				</div>
 			) : null}
 		</div>
+	);
+}
+
+/** What finishing leaves behind, as it was when the agent asked: finishing refuses anything since. */
+function FinishForm({
+	input,
+	canAnswer,
+	pending,
+	refreshing,
+	answer,
+}: RequestFormProps<{ report: FinishReport }, { allow: boolean }>) {
+	const { t } = useMessages(messages);
+	return (
+		<Left
+			canAnswer={canAnswer || refreshing}
+			later={t("keepGoing")}
+			onCancel={() => answer({ allow: false })}
+			onFinish={() => answer({ allow: true })}
+			pending={pending || refreshing}
+			report={input.report}
+		/>
 	);
 }
 
@@ -331,11 +354,17 @@ function TaskRow({ held, task }: { readonly held: HeldTasks; readonly task: Task
 /** What finishing leaves behind, and the choice. */
 function Left({
 	report,
+	canAnswer = true,
+	later,
 	pending,
 	onFinish,
 	onCancel,
 }: {
 	readonly report: FinishReport;
+	/** Left out: the choice shows. */
+	readonly canAnswer?: boolean;
+	/** The other choice's words; left out: Cancel. */
+	readonly later?: string;
 	readonly pending: boolean;
 	readonly onFinish: (accepted: string[]) => void;
 	readonly onCancel: () => void;
@@ -349,14 +378,16 @@ function Left({
 				state === "clean" ? null : <Details key={name} lines={details} title={t(state, name)} />,
 			)}
 			{report.others.length === 0 ? null : <Details lines={report.others} title={t("others")} />}
-			<div style={ROW}>
-				<Button data-tasks-finish onClick={() => onFinish(left)} pending={pending}>
-					{t(left.length === 0 ? "finishNow" : "discard")}
-				</Button>
-				<Button disabled={pending} onClick={onCancel} hierarchy="tertiary">
-					{t("cancel")}
-				</Button>
-			</div>
+			{canAnswer ? (
+				<div style={ROW}>
+					<Button data-tasks-finish onClick={() => onFinish(left)} pending={pending}>
+						{t(left.length === 0 ? "finishNow" : "discard")}
+					</Button>
+					<Button disabled={pending} onClick={onCancel} hierarchy="tertiary">
+						{later ?? t("cancel")}
+					</Button>
+				</div>
+			) : null}
 		</div>
 	);
 }
