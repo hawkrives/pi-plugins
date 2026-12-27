@@ -9,13 +9,16 @@ import {
 	method,
 	obj,
 	oneOf,
+	opt,
 	participant,
 	Server,
 	SessionId,
 	type Static,
 	str,
 	viewer,
+	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 
@@ -74,6 +77,8 @@ export const StartInput = obj({
 	name: str({ min: 1, max: 200 }),
 	prompt: str({ min: 1, max: 20_000 }),
 	sources: Sources,
+	/** Left out: the person's usual default. */
+	model: opt(ModelChoice),
 });
 export type StartInput = Static<typeof StartInput>;
 
@@ -87,11 +92,18 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		repos: method(obj({}), arr(FoundRepo)),
 		/** Makes the task's folder with a workspace of each clone (there may be none), its session, and sends `prompt`. */
 		create: method(
-			obj({ name: str({ min: 1, max: 200 }), prompt: str({ max: 100_000 }), sources: arr(Path, { max: 20 }) }),
+			obj({
+				name: str({ min: 1, max: 200 }),
+				prompt: str({ max: 100_000 }),
+				sources: arr(Path, { max: 20 }),
+				model: opt(ModelChoice),
+			}),
 			obj({ session: SessionId }),
 		),
 		/** As `create`, for the calling agents, once a person said yes to `request`: the task is that person's. */
 		start: method(obj({ request: str(), task: StartInput }), obj({ session: SessionId })),
+		/** The Tasks project, whose Session defaults new tasks take; Pi before the first task. */
+		place: method(obj({}), WorkspaceId),
 		/** What finishing `session`'s task would leave behind now. */
 		report: method(obj({ session: SessionId }), FinishReport),
 		/** Finishes a task: refused while anything is left that `accepted` doesn't name (`leftBy`). */
@@ -113,7 +125,7 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure"],
+			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure", "place"],
 			atLeast: admin,
 		},
 		work: {
@@ -157,7 +169,8 @@ export const StartRequest = tasksPlugin.request("start", {
 	workerRaise: true,
 	notice: false,
 	title: messages.message("startTitle"),
-	describe: ({ name, sources }) => `Start the task ${JSON.stringify(name)} in ${sources.join(", ")}`,
+	describe: ({ name, sources, model }) =>
+		`Start the task ${JSON.stringify(name)} in ${sources.join(", ")}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
 	waiting: "Waiting for a person to allow the task",
 });
 

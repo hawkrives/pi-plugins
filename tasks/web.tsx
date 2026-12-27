@@ -1,9 +1,17 @@
 // The Tasks page: start a task, open or finish one, and where to look for repositories. A tile on Home and a button in
 // the coding app's sidebar lead to it.
 
-import { Button, Field, Heading, Input, Stack, TextArea } from "@earendil-works/elanor-react";
-import { defineFacet, type IdOf, PI_WORKSPACE, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
+import { Button, Field, Fieldset, Heading, Input, Stack, TextArea } from "@earendil-works/elanor-react";
+import {
+	defineFacet,
+	type IdOf,
+	PI_WORKSPACE,
+	type SessionId,
+	Translations,
+	type WorkspaceId,
+} from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	appView,
 	ErrorLine,
@@ -22,6 +30,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
+import { firstOffered, ModelPicker, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
+import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import {
@@ -70,6 +80,7 @@ export default defineFacet((host, self) => {
 /** All of what the new agent would get, then the choice. */
 function StartForm({
 	input,
+	workspace,
 	canAnswer,
 	pending,
 	refreshing,
@@ -85,6 +96,7 @@ function StartForm({
 						<Secondary>{source}</Secondary>
 					</div>
 				))}
+				<Model at={workspace} choice={input.model} />
 			</div>
 			<div data-selectable style={{ ...READING, maxBlockSize: "24rem", overflowY: "auto" }}>
 				{input.prompt}
@@ -100,6 +112,19 @@ function StartForm({
 				</Stack>
 			) : null}
 		</Stack>
+	);
+}
+
+/** The model a proposed task would run on. */
+function Model({ choice, at }: { readonly choice: ModelChoice | undefined; readonly at: WorkspaceId }) {
+	const { t } = useMessages(messages);
+	const offered = useSessionModels(at, "own");
+	const shown =
+		choice === undefined ? undefined : shownChoice(offered.kind === "ready" ? offered.rows : undefined, choice);
+	return (
+		<div data-tasks-model>
+			<Secondary>{shown === undefined ? t("usualModel") : t("namedModel", shown.name, shown.thinking)}</Secondary>
+		</div>
 	);
 }
 
@@ -218,8 +243,23 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 	const [picked, setPicked] = useState<readonly string[]>([]);
 	const [name, setName] = useState("");
 	const [prompt, setPrompt] = useState("");
+	const [place, setPlace] = useState<WorkspaceId>();
+	const [model, setModel] = useState<ModelChoice>();
+	const offered = useSessionModels(place, "new");
+	const models = offered.kind === "ready" ? offered.rows : undefined;
+	// The picker waits and says it has none by itself: a failure it can't tell.
+	const noModels =
+		offered.kind === "failed" ? offered.error : offered.kind === "unavailable" ? offered.why : undefined;
+	const nearest = useNearestDefaults(place ?? PI_WORKSPACE);
+	// Untouched: what a new task would run on, its place's Session defaults' model, else the first one offered.
+	const usual = nearest.kind === "ready" ? (nearest.defaults?.model ?? firstOffered(models)) : undefined;
+	const shownModel = model ?? usual ?? null;
 	const look = useEffectEvent(async () => {
 		if (manage === undefined) return;
+		const where = await finding.run((ctx) => manage.place({}, ctx));
+		// Left to show its failure: the next call would clear it.
+		if (where.kind !== "done") return;
+		setPlace(where.value);
 		const result = await finding.run((ctx) => manage.repos({}, ctx));
 		if (result.kind === "done") setFound(result.value);
 	});
@@ -228,7 +268,8 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 	}, []);
 	if (manage === undefined) return null;
 	const start = async () => {
-		const result = await starting.run((ctx) => manage.create({ name, prompt, sources: [...picked] }, ctx));
+		const chosen = shownModel === null ? {} : { model: shownModel };
+		const result = await starting.run((ctx) => manage.create({ name, prompt, sources: [...picked], ...chosen }, ctx));
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
 	return (
@@ -240,6 +281,14 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 			<Labelled label={t("prompt")}>
 				<TextArea data-tasks-prompt onValueChange={(value: string) => setPrompt(value)} rows={5} value={prompt} />
 			</Labelled>
+			<Fieldset.Root data-tasks-model-picker>
+				<Fieldset.Legend>{t("model")}</Fieldset.Legend>
+				{noModels === undefined ? (
+					<ModelPicker models={models} onChange={setModel} value={shownModel} />
+				) : (
+					<ErrorLine text={noModels} />
+				)}
+			</Fieldset.Root>
 			<ClonePicker
 				clearLabel={t("clearFilter")}
 				clones={found}

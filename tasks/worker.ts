@@ -129,7 +129,8 @@ function start(here: Here) {
 			"A person reads the name, the repositories and the whole `prompt` first, and it starts only if they allow it. " +
 			"Propose one when the person asked for it or the work is clearly separate from yours. `sources`: each a " +
 			"`path` from `repos`; each checkout starts from the default branch on the remote, so work not pushed isn't in " +
-			"it. The new agent knows nothing of this conversation: put all it needs in `prompt`. Answers `{ session }`.",
+			"it. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
+			"one, its ids from pi__providers__model_provider; left out, the person's usual default. Answers `{ session }`.",
 		parameters: StartInput,
 		structuredOutputSchema: obj({ session: SessionId }),
 		execute: async (task, api, context) => {
@@ -181,9 +182,12 @@ function question(name: string, given: Readonly<Record<string, unknown>>, report
 		};
 	}
 	if (name === START_TOOL) {
-		const input = { name: given.name, prompt: given.prompt, sources: given.sources } as Static<
-			typeof StartRequest.input
-		>;
+		const input = {
+			name: given.name,
+			prompt: given.prompt,
+			sources: given.sources,
+			...(given.model === undefined ? {} : { model: given.model }),
+		} as Static<typeof StartRequest.input>;
 		return {
 			input,
 			raise: (context: Context) =>

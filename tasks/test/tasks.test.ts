@@ -47,8 +47,14 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 			const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing;
 			return until(device, (id) => id !== "", within("this device", ctx));
 		});
+		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+		const finish = callAnswer("codemode", { code: "return await tools.natsume__tasks__tasks__finish({})" });
+		// The model the agent names for the task it proposes. Each session reads its model's script from the start.
+		const script3 = ["On the chosen model.", finish, "Goodbye.", "Noted.", finish, "Goodbye again."];
+		const third = await testModelProvider(t, { workspace: pi, by: ann, script: script3, name: "Third" }, context);
+		const chosen = { provider: third, model: ids.model("faux-thinking"), thinking: "high" };
 		const propose = (name: string) => {
-			const input = { name, prompt: "Tidy the docs.", sources: [docs] };
+			const input = { name, prompt: "Tidy the docs.", sources: [docs], model: chosen };
 			return callAnswer("codemode", {
 				code: `return await tools.natsume__tasks__tasks__start(${JSON.stringify(input)})`,
 			});
@@ -63,16 +69,7 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 			propose("Tidy docs"),
 			"Started.",
 		];
-		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 		const provider = await testModelProvider(t, { workspace: pi, by: ann, script }, context);
-		const finish = callAnswer("codemode", { code: "return await tools.natsume__tasks__tasks__finish({})" });
-		// A second model: each session reads its model's script from the start.
-		const second = await testModelProvider(
-			t,
-			{ workspace: pi, by: ann, script: [finish, "Goodbye.", "Noted.", finish, "Goodbye again."] },
-			context,
-		);
-		const finishing = { provider: second, model: ids.model("faux-1"), thinking: "off" } as const;
 
 		await (await t.client(ann, context)).root(async (ctx) => {
 			const found = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
@@ -96,6 +93,13 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 			assert.ok(!existsSync(join(root, "broken")));
 			assert.doesNotMatch(sh(api, "jj", "workspace", "list"), /broken/);
 			assert.doesNotMatch(sh(api, "jj", "bookmark", "list", "--all"), /ann\/broken/);
+
+			// A model Pi doesn't offer makes no task either.
+			const unknown = { provider: third, model: ids.model("faux-none"), thinking: "off" } as const;
+			const bad = { name: "Unknown model", prompt: "", sources: [api], model: unknown };
+			await assert.rejects(tasks.create(bad, ctx), /model/i);
+			assert.ok(!existsSync(join(root, "unknown-model")));
+			assert.doesNotMatch(sh(api, "jj", "workspace", "list"), /unknown-model/);
 
 			const { session } = await tasks.create({ name: "Fix Login", prompt: "", sources: [api, web] }, ctx);
 			const folder = join(root, "fix-login");
@@ -158,13 +162,18 @@ test("a task across repositories, from start to finish", { timeout: 180_000 }, a
 				(view) => JSON.stringify(view ?? "").includes("Tidy the docs."),
 				within("the prompt", ctx),
 			);
+			await until(
+				read2.view,
+				(view) => JSON.stringify(view ?? "").includes("On the chosen model."),
+				within("the chosen model's answer", ctx),
+			);
 			const words = JSON.stringify(said2);
 			assert.match(words, /A person read this prompt/);
 			assert.ok(words.includes(`"kind":"agent","session":"${session}"`), "sent as the agent that wrote it");
 
 			// Its agent asks to finish. A yes covers what the person was shown, not what turned up since.
 			const ask = async () => {
-				const one = await conversationOf(other.session, ctx, finishing);
+				const one = await conversationOf(other.session, ctx);
 				await withTicks(one, "send")!.submit(
 					{ parts: ["Finish."], whenBusy: "followUp", requestId: uuidv7() },
 					ctx,
