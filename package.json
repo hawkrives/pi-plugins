@@ -15,7 +15,8 @@
 			"ios-keyboard",
 			"quota",
 			"dictation",
-			"tasks"
+			"tasks",
+			"ideas"
 		]
 	},
 	"engines": {
@@ -37,6 +38,7 @@
 	},
 	"exports": {
 		"./dictation/contract": "./dictation/contract.ts",
+		"./ideas/contract": "./ideas/contract.ts",
 		"./jj/contract": "./jj/contract.ts",
 		"./quota/contract": "./quota/contract.ts",
 		"./tasks/contract": "./tasks/contract.ts"

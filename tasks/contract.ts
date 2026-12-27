@@ -85,9 +85,9 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 	methods: {
 		/** The clones on this device, under the settings' roots. */
 		repos: method(obj({}), arr(FoundRepo)),
-		/** Makes the task's folder with a workspace of each clone, then its session, and sends it `prompt`. */
+		/** Makes the task's folder with a workspace of each clone (there may be none), its session, and sends `prompt`. */
 		create: method(
-			obj({ name: str({ min: 1, max: 200 }), prompt: str({ max: 100_000 }), sources: Sources }),
+			obj({ name: str({ min: 1, max: 200 }), prompt: str({ max: 100_000 }), sources: arr(Path, { max: 20 }) }),
 			obj({ session: SessionId }),
 		),
 		/** As `create`, for the calling agents, once a person said yes to `request`: the task is that person's. */
