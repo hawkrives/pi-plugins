@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.jj",
+	"version": "0.1.0",
+	"title": "Jujutsu",
+	"description": "Jujutsu (jj) repositories in the Changes tab: the commits from trunk() to the working copy, and their diffs.",
+	"icon": "call_split"
+}

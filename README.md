@@ -1,0 +1,28 @@
+# pi-plugins
+
+Plugins for [Pi Roam](https://github.com/earendil-works/pi).
+
+- [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
+- [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used.
+
+## Install
+
+In Pi Roam's Plugins page, **Add plugin** with `git:github.com/hawkrives/pi-plugins`, or from a terminal:
+
+```sh
+pi-roam plugin install git:github.com/hawkrives/pi-plugins
+```
+
+## Develop
+
+```sh
+nix develop            # Node, jj, and a Biome that runs on NixOS
+npm install --ignore-scripts
+npm run format
+npm run check
+npm test
+```
+
+Without Nix you need Node 26.15.1 or newer, and `jj` for the jj tests.
+
+To run a Pi from a checkout, install its folder, then **Apply** on the Plugins page after each edit.
