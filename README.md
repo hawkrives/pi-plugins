@@ -3,6 +3,7 @@
 Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 
 - [`dictation/`](dictation/README.md): a microphone button in the composer, using Claude's speech to text.
+- [`ideas/`](ideas/README.md): a list of proposed work that agents add to and only you start, as tasks.
 - [`ios-keyboard/`](ios-keyboard/README.md): keeps the page above the on-screen keyboard on iOS Safari (experimental).
 - [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
 - [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used.

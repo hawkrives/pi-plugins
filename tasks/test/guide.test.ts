@@ -36,6 +36,18 @@ test("the guide has each repository's instructions and skills", async () => {
 	}
 });
 
+test("the guide of a task with no repository", async () => {
+	const dir = mkdtempSync(join(tmpdir(), "pi-guide-none-"));
+	try {
+		writeFileSync(join(dir, MARKER), markerText({ task: "x", repos: [] }));
+		const text = (await guide(new NodeExecutionEnv({ cwd: dir }), context))!;
+		assert.match(text, /It has no repository yet\./);
+		assert.doesNotMatch(text, /each repository/i);
+	} finally {
+		rmSync(dir, { recursive: true, force: true });
+	}
+});
+
 test("a marker naming a folder outside the task is no marker", () => {
 	assert.equal(parseMarker('{"task":"x","repos":[{"name":"../secrets"}]}'), undefined);
 	assert.equal(parseMarker("nonsense"), undefined);

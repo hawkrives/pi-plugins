@@ -1,0 +1,171 @@
+// The ideas on the server: what a person does with them, what an agent may ask, and starting one through the
+// `tasks` plugin.
+
+import {
+	BACKGROUND_CONTEXT,
+	type Context,
+	type Ctx,
+	defineFacet,
+	forbidden,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	type SessionId,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { admitOwner, OneThing, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+// The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
+// name.
+import { TasksKind } from "../tasks/contract.ts";
+import { IdeasHome, IdeasKind } from "./contract.ts";
+import { promptOf, revealed } from "./own.ts";
+import { IdeasStore, refused, serveStore } from "./store.ts";
+
+type ServerCtx = Ctx<PiRoamPrincipal>;
+
+export default defineFacet((host) => {
+	serveStore(host);
+	/** The ideas whose task is being made: a second Start must not make another. */
+	const starting = new Set<string>();
+
+	thingServer(host, IdeasKind, {
+		implement: ({ caller, self }) => {
+			const store = self.get(IdeasStore, {});
+			const runtime = self.registry(ServerRuntime);
+			const open = () => self.liveQuery(store.rows.open, {}, { first: 500 });
+			const ended = () => self.liveQuery(store.rows.ended, {}, { first: 100 });
+
+			const ownSession = (): SessionId => {
+				if (caller.kind !== "agent") throw forbidden("ideas: only a session's agents list and record this way");
+				return caller.session;
+			};
+			const person = (ctx: ServerCtx) => {
+				const { principal } = ctx;
+				if (principal?.kind !== "person") throw forbidden("ideas: only a person does this");
+				return principal;
+			};
+			/**
+			 * The `tasks` plugin as the caller may use it: with their own rights, never the server's. A person reaches it
+			 * at Pi, a session's agents at their session.
+			 */
+			const tasksFor = async <Tick extends "manage" | "work">(tick: Tick, ctx: ServerCtx) => {
+				const { thing } = await ctx.get(OneThing, { kind: TasksKind.name });
+				const found = await ctx.get(TasksKind.contract, {
+					workspace: caller.kind === "agent" ? caller.session : PI_WORKSPACE,
+					thing: thing.value as never,
+				});
+				const granted = withTicks(found, tick);
+				if (granted === undefined) throw forbidden("ideas: tasks are disabled here");
+				return granted;
+			};
+			/**
+			 * The clones an agent means by `named`, each a clone's path or name, or its own task's checkout of one. Left
+			 * out: its task's, and `undefined` when it has no task.
+			 */
+			const clonesOf = async (
+				named: readonly string[] | undefined,
+				ctx: ServerCtx,
+			): Promise<string[] | undefined> => {
+				if (named?.length === 0) return [];
+				const tasks = await tasksFor("work", ctx);
+				const [task] = await tasks.mine({}, ctx);
+				if (named === undefined) return task?.repos.map((repo) => repo.source);
+				const found = await tasks.repos({}, ctx);
+				return named.map((each) => {
+					const own = task?.repos.find((repo) =>
+						[repo.source, repo.name, `${task.folder}/${repo.name}`].includes(each),
+					);
+					if (own !== undefined) return own.source;
+					const byPath = found.find(({ path }) => path === each);
+					const byName = found.filter(({ name }) => name === each);
+					if (byPath !== undefined) return byPath.path;
+					if (byName.length === 1) return byName[0]!.path;
+					throw refused(
+						byName.length === 0
+							? `${each} is no repository tasks can use.`
+							: `Several repositories are called ${each}: give a path.`,
+					);
+				});
+			};
+			/** Refuses clones a person names that `tasks` doesn't know. */
+			const checkClones = async (sources: readonly string[], ctx: ServerCtx): Promise<void> => {
+				if (sources.length === 0) return;
+				const found = await (await tasksFor("manage", ctx)).repos({}, ctx);
+				const missing = sources.find((source) => !found.some(({ path }) => path === source));
+				if (missing !== undefined) throw refused(`${missing} is no repository tasks can use.`);
+			};
+			const sessionName = (session: SessionId, context: Context) =>
+				runtime.value.host.root(
+					async (root) => (await root.get(Workspace, { workspace: session })).info.value.name,
+					context,
+				);
+
+			return {
+				open: () => self.derive([open()], ([{ rows }]) => [...rows]),
+				ended: () => self.derive([ended()], ([{ rows }]) => [...rows]),
+
+				add: async (draft, ctx) => {
+					const { name } = person(ctx);
+					await checkClones(draft.sources, ctx);
+					return store.add({ draft, session: "", by: name }, ctx);
+				},
+				edit: async ({ idea, revision, ...draft }, ctx) => {
+					person(ctx);
+					await checkClones(draft.sources, ctx);
+					return store.edit({ idea, revision, draft }, ctx);
+				},
+				drop: (args, ctx) => store.drop(args, ctx),
+				restore: (args, ctx) => store.restore(args, ctx),
+
+				start: async ({ idea, revision }, ctx) => {
+					const principal = person(ctx);
+					if (starting.has(idea)) throw refused("This idea is starting already.");
+					starting.add(idea);
+					// Still as this person, but to its end: a phone that locks while the task is made must not leave the idea
+					// on the list, with its task there already.
+					const make = async (held: ServerCtx) => {
+						const [found] = await store.read({ idea }, BACKGROUND_CONTEXT);
+						if (found?.state !== "open") throw refused("This idea isn't open any more.");
+						if (found.revision !== revision) throw refused("This idea changed since you opened it.");
+						const tasks = await tasksFor("manage", held);
+						const { title: name, sources } = found;
+						const { session } = await tasks.create({ name, prompt: promptOf(found), sources }, held);
+						await store.started({ idea, revision, task: session }, BACKGROUND_CONTEXT);
+						return { session };
+					};
+					return runtime.value.host
+						.root(make, BACKGROUND_CONTEXT, { principal })
+						.finally(() => starting.delete(idea));
+				},
+
+				list: async ({ repos }, ctx) => {
+					ownSession();
+					const wanted = await clonesOf(repos, ctx);
+					if (wanted === undefined) throw refused("Say which repos: this session isn't in a task.");
+					const fits = (sources: readonly string[]) =>
+						wanted.length === 0 ? sources.length === 0 : sources.some((source) => wanted.includes(source));
+					return (await store.known({}, BACKGROUND_CONTEXT))
+						.filter(({ sources }) => fits(sources))
+						.map(({ title, sources, state }) => ({
+							title: revealed(title),
+							repos: sources,
+							state: state === "dropped" ? ("dropped" as const) : ("open" as const),
+						}));
+				},
+				record: async ({ title, prompt, repos }, ctx) => {
+					const session = ownSession();
+					const sources = (await clonesOf(repos, ctx)) ?? [];
+					const by = await sessionName(session, ctx);
+					await store.add({ draft: { title, text: prompt, sources }, session, by }, ctx);
+					return { title: title.trim() };
+				},
+			};
+		},
+	});
+
+	host.serve(
+		IdeasHome,
+		(_params, _principal, _admitted, self) => ({ thing: self.get(OneThing, { kind: IdeasKind.name }).thing }),
+		{ admit: admitOwner },
+	);
+});

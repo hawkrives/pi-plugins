@@ -1,0 +1,116 @@
+// The Ideas page in a real browser, at a phone's size. It needs Chromium: CHROMIUM_BIN names it, and without one the
+// test is skipped.
+
+import assert from "node:assert/strict";
+import { existsSync, realpathSync } from "node:fs";
+import { cp, mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import { fileURLToPath } from "node:url";
+import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, until, withTicks } from "@earendil-works/pi-roam/v1";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { openPage, owner, within } from "@earendil-works/pi-roam/v1/testing";
+import { TasksKind } from "../../tasks/contract.ts";
+import { clone } from "../../tasks/test/clones.ts";
+import { IdeasKind } from "../contract.ts";
+
+const PLUGINS = fileURLToPath(new URL("../../", import.meta.url));
+const skip = process.env.CHROMIUM_BIN === undefined ? "CHROMIUM_BIN isn't set" : false;
+const NAMES = ["jj", "tasks", "ideas"];
+
+test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-page-")));
+	const plugins = NAMES.map((name) => join(dir, "plugins", name));
+	for (const name of NAMES) {
+		await cp(join(PLUGINS, name), join(dir, "plugins", name), { recursive: true, verbatimSymlinks: true });
+	}
+	const page = await openPage({ plugins, as: owner, viewport: { width: 390, height: 844, phone: true } }, context);
+	const { browser, server } = page;
+	const shot = (name: string) => browser.screenshot(`/tmp/pi-ideas/${name}.png`);
+	try {
+		const api = clone(dir, "api");
+		/** Calls the plugins as the person does from elsewhere, such as a second device. */
+		const elsewhere = async (change: (title: string) => string | undefined) => {
+			await (await server.client(page.as, context)).root(async (ctx) => {
+				const thing = await server.host.root(async (root) => {
+					const seeded = (await root.get(OneThing, { kind: IdeasKind.name })).thing;
+					return until(seeded, (id) => id !== "", within("the ideas", root));
+				}, context);
+				const found = await ctx.get(IdeasKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
+				const ideas = withTicks(found, "manage")!;
+				const [first] = await until(ideas.open, (rows) => rows.length > 0, within("an idea", ctx));
+				const { idea, revision, title, sources } = first!;
+				const text = change(title)!;
+				await ideas.edit({ idea, revision, title, sources: [...sources], text }, ctx);
+			}, context);
+		};
+		await server.host.root(async (root) => {
+			const seeded = (await root.get(OneThing, { kind: TasksKind.name })).thing;
+			const thing = await until(seeded, (id) => id !== "", within("the tasks", root));
+			await (await server.client(page.as, context)).root(async (ctx) => {
+				const found = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
+				const settings = { roots: [join(dir, "clones")], folder: join(dir, "tasks"), bookmark: "task/{task}" };
+				await withTicks(found, "manage")!.configure(settings, ctx);
+			}, context);
+		}, context);
+		const row = '[data-ideas-row="Retry the fetch"]';
+		const ready = (selector: string) =>
+			browser.wait(`document.querySelector('${selector}:not([disabled])') !== null`);
+		const press = async (selector: string) => {
+			await ready(selector);
+			await browser.click(selector);
+		};
+
+		await page.open("/?app=natsume.ideas.app");
+		await press("[data-ideas-add]");
+		await browser.wait('document.querySelector("[data-ideas-repo=api]") !== null');
+		await browser.type("[data-ideas-title]", "Retry the fetch");
+		await browser.type("[data-ideas-text]", "Retry it.\u{200b} Add a test.");
+		await browser.click("[data-ideas-repo=api]");
+		await shot("new");
+		await press("[data-ideas-save]");
+		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') !== null`);
+		await shot("list");
+
+		await press(row);
+		await browser.wait('document.querySelector("[data-ideas-prompt]") !== null');
+		assert.match(await browser.text("[data-ideas-prompt]"), /Retry it\.\\u\{200b\} Add a test\./);
+		await shot("one");
+		await press("[data-ideas-edit]");
+		await browser.type("[data-ideas-text]", " Twice.");
+		await press("[data-ideas-save]");
+		await browser.wait('document.querySelector("[data-ideas-prompt]")?.innerText.includes("Twice.")');
+
+		await press("[data-ideas-drop]");
+		await browser.wait('document.querySelector("[data-ideas-one]") === null');
+		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') === null`);
+		await browser.click("[data-ideas-ended] summary");
+		await press(row);
+		await press("[data-ideas-restore]");
+		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') !== null`);
+
+		// It changes while it is on screen: the first tap starts nothing.
+		await ready("[data-ideas-start]");
+		await elsewhere(() => "Retry it three times.");
+		await browser.wait('document.querySelector("[data-ideas-prompt]")?.innerText.includes("three times")');
+		await browser.wait('document.body.innerText.includes("changed since you opened it")');
+		await shot("changed");
+		await press("[data-ideas-start]");
+		await browser.wait('!document.body.innerText.includes("changed since you opened it")');
+		const folder = join(dir, "tasks/retry-the-fetch");
+		assert.ok(!existsSync(folder));
+		await press("[data-ideas-start]");
+		await browser.wait('!location.search.includes("natsume.ideas.app")');
+		assert.ok(existsSync(join(folder, "api/AGENTS.md")), api);
+		await browser.wait('document.body.innerText.includes("Retry it three times.")');
+		await shot("session");
+
+		await page.open("/?app=natsume.ideas.app");
+		await browser.wait('document.querySelector("[data-ideas-ended]") !== null');
+		assert.equal(await browser.evaluate<number>('document.querySelectorAll("[data-ideas-group]").length'), 0);
+	} finally {
+		await page.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});

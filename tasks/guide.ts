@@ -41,7 +41,9 @@ export async function guide(env: Files, context: Context): Promise<string | unde
 
 function layout({ task, repos }: Marked, folder: string): string {
 	return [
-		`You work on the task ${JSON.stringify(task)}, in ${folder}. It holds a separate checkout (a jj workspace) of each repository:`,
+		repos.length === 0
+			? `You work on the task ${JSON.stringify(task)}, in ${folder}. It has no repository yet.`
+			: `You work on the task ${JSON.stringify(task)}, in ${folder}. It holds a separate checkout (a jj workspace) of each repository:`,
 		...repos.map(
 			({ name, source, bookmark }) => `- ${name}/ (of the person's clone ${source}; its bookmark: ${bookmark})`,
 		),
