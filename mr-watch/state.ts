@@ -31,6 +31,9 @@ export type Comment = {
 	at: number;
 	/** For a bot's review that found something: how many inline comments it has, which may be 0. */
 	findings?: number;
+	/** What it says, and its link: only for showing, never stored. */
+	body?: string;
+	url?: string;
 };
 
 export type MrState = {
@@ -141,6 +144,29 @@ export function stillTrue(event: Event, state: MrState): boolean {
 		default:
 			return true;
 	}
+}
+
+/** `state` without what comments say, for storing. */
+export const stripped = (state: MrState): MrState => ({
+	...state,
+	comments: state.comments.map(({ body: _, url: __, ...comment }) => comment),
+});
+
+/** The MR's state on one line. */
+export function summary(state: MrState): string {
+	const parts: string[] = [state.lifecycle];
+	const p = state.pipeline;
+	if (p !== undefined) {
+		const how = outcome(p);
+		parts.push(how === "manual" ? "pipeline waiting at a manual job" : `pipeline ${how ?? "running"}`);
+	} else if (state.lifecycle === "open") parts.push("no pipeline");
+	if (state.conflict === true) parts.push("conflict");
+	if (state.approved) parts.push("approved");
+	const comments = state.comments.filter((c) => c.writer !== "agent").length;
+	if (comments > 0) parts.push(comments === 1 ? "1 comment" : `${comments} comments`);
+	if (state.openThreads > 0)
+		parts.push(state.openThreads === 1 ? "1 open thread" : `${state.openThreads} open threads`);
+	return parts.join(", ");
 }
 
 export const isPass = (event: Event) => event.kind === "pipeline_ended" && event.status === "passed";

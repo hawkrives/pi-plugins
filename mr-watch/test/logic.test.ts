@@ -385,7 +385,7 @@ describe("the message", () => {
 			text,
 		);
 		assert.match(text, /Find the cause.*Do not push/);
-		assert.match(text, /glab mr view 15/);
+		assert.match(text, /natsume__mr_watch__watch__show.*merge_requests\/15/);
 	});
 
 	test("asks for no fix after a pass or a merge alone, but still forbids merging", () => {

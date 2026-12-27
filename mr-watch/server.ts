@@ -7,6 +7,8 @@ import {
 	type Ctx,
 	contribute,
 	defineFacet,
+	forbidden,
+	invalid,
 	obj,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
@@ -16,6 +18,7 @@ import {
 	sleep,
 	unknown,
 	until,
+	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -32,30 +35,21 @@ import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { MergedWorkSources } from "../tasks/contract.server.ts";
 import { type Task, TasksKind } from "../tasks/contract.ts";
 import { Board, MrWatchHome, MrWatchKind, type Row } from "./contract.ts";
+import { details } from "./details.ts";
 import { FORGES, forgeOf, holdsWork, jj, projectOf, runner } from "./device.ts";
-import { type Forge, type Found, printable } from "./forge.ts";
+import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
-import { compose, label, NOTHING_LEFT } from "./message.ts";
+import type { Memory, Repo, Seen } from "./memory.ts";
+import { compose, composeEnd, label, NOTHING_LEFT } from "./message.ts";
+import { messages } from "./messages.ts";
+import { chosen, describe, drop, mute, otherOwner, Refusal, watchFor } from "./own.ts";
 import { mrWatchPlugin } from "./plugin.ts";
 import { isReady, type RepoMerge, repoMerge } from "./ready.ts";
-import type { Project } from "./refs.ts";
-import { isPass, outcome } from "./state.ts";
+import { type MrRef, type Project, parseMrUrl } from "./refs.ts";
+import { isPass, type MrState, NOTHING_SEEN, outcome, settle } from "./state.ts";
 import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, waited } from "./watch.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
-
-/** What is remembered of one repository of a task. */
-type Repo = {
-	name: string;
-	nextSearch: number;
-	failures: number;
-	/** Why its branch can't be searched; empty while it can. */
-	problem: string;
-	/** The heads of MRs that merged into the default branch since the task was first seen. */
-	landed: string[];
-};
-type Seen = { session: SessionId; firstSeen: number; repos: Repo[]; ready: boolean; judgeAt: number };
-type Memory = { tasks: Seen[]; watches: Watch[] };
 
 const MemoryValue = mrWatchPlugin.thingValue(MrWatchKind, "memory", {
 	version: 1,
@@ -112,8 +106,15 @@ function remember(memory: Memory, tasks: readonly Task[], now: number): Memory {
 			),
 		};
 	});
-	const watches = memory.watches.filter((watch) =>
-		seen.some((task) => task.session === watch.session && task.repos.some((repo) => repo.name === watch.repo)),
+	// A finished task's watches go with it, also those asked for by hand.
+	const finished = new Set(
+		memory.tasks.map((task) => task.session).filter((id) => !seen.some((each) => each.session === id)),
+	);
+	const watches = memory.watches.filter(
+		(watch) =>
+			!finished.has(watch.session as SessionId) &&
+			(watch.repo === "" ||
+				seen.some((task) => task.session === watch.session && task.repos.some((repo) => repo.name === watch.repo))),
 	);
 	return { tasks: seen, watches };
 }
@@ -174,8 +175,14 @@ async function search(
 			const own = answer.value.filter((mr: Found) => mr.lifecycle === "open" || (mr.endedAt ?? 0) >= seen.firstSeen);
 			repo.landed = own.flatMap((mr) => (mr.lifecycle === "merged" && mr.intoDefault ? [mr.head] : []));
 			for (const mr of own) {
-				if (memory.watches.some((watch) => watch.session === seen.session && watch.ref.url === mr.ref.url))
+				const { url } = mr.ref;
+				const known = memory.watches.find((watch) => watch.session === seen.session && watch.ref.url === url);
+				if (known !== undefined) {
+					// One the agent asked for first is this repository's too.
+					if (known.repo === "" && !known.untilMerged) known.repo = repo.name;
 					continue;
+				}
+				if (repo.dropped?.includes(url) || otherOwner(memory, url, seen.session) !== undefined) continue;
 				memory.watches.push(newWatch(seen.session, repo.name, mr.ref, now));
 			}
 		}
@@ -190,20 +197,15 @@ async function look(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCtx
 	);
 	for (const group of byHost(due, (watch) => `${watch.ref.forge} ${watch.ref.host}`)) {
 		const { forge: kind, host } = group[0]!.ref;
+		const refs = [...new Map(group.map((watch) => [watch.ref.url, watch.ref])).values()];
 		const answers = await forgeOf(env, host, ctx)
-			.then(() =>
-				FORGES[kind].look(
-					runner(env, kind, host, ctx),
-					host,
-					group.map((watch) => watch.ref),
-				),
-			)
+			.then(() => FORGES[kind].look(runner(env, kind, host, ctx), host, refs))
 			.catch((error: unknown) => {
 				ctx.abortSignal?.throwIfAborted();
-				return group.map(() => ({ error: why(error) }));
+				return refs.map(() => ({ error: why(error) }));
 			});
-		for (const [index, watch] of group.entries()) {
-			const answer = answers[index];
+		for (const watch of group) {
+			const answer = answers[refs.findIndex((ref) => ref.url === watch.ref.url)];
 			const next =
 				answer === undefined || "error" in answer
 					? failed(watch, answer?.error ?? "no answer", Date.now(), t)
@@ -241,7 +243,7 @@ async function write(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCt
 			continue;
 		}
 		let left = NOTHING_LEFT;
-		if (events.some(isPass) && !ended(watch)) {
+		if (events.some(isPass) && !ended(watch) && !watch.untilMerged) {
 			const { forge: kind, host } = watch.ref;
 			const overlap = await FORGES[kind].overlap(runner(env, kind, host, ctx), watch.ref).catch((error: unknown) => {
 				ctx.abortSignal?.throwIfAborted();
@@ -250,11 +252,15 @@ async function write(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCt
 			});
 			left = { openThreads: watch.state.openThreads, overlap: overlap ?? [], unchecked: overlap === undefined };
 		}
-		const id = `mr-watch:${watch.ref.url}:${now}`;
+		const id = `mr-watch:${watch.session}:${watch.ref.url}:${now}`;
 		memory.watches[index] = {
 			...emptied,
 			sent: watch.sent + 1,
-			outbox: { id, text: compose(watch.ref, events, left), retryAt: 0 },
+			outbox: {
+				id,
+				text: watch.untilMerged ? composeEnd(watch.ref, events) : compose(watch.ref, events, left),
+				retryAt: 0,
+			},
 		};
 	}
 }
@@ -294,7 +300,9 @@ async function judge(
 	ctx: ServerCtx,
 ): Promise<void> {
 	for (const seen of memory.tasks) {
-		const open = memory.watches.some((watch) => watch.session === seen.session && !ended(watch));
+		const open = memory.watches.some(
+			(watch) => watch.session === seen.session && !watch.untilMerged && !ended(watch),
+		);
 		if (open || seen.repos.every((repo) => repo.landed.length === 0)) {
 			seen.ready = false;
 			continue;
@@ -326,6 +334,63 @@ async function judge(
 	}
 }
 
+/**
+ * Forgets the watches asked for by hand that nothing will come of: an MR ended a day ago, or a session that is deleted or
+ * has been archived too long. A task's own stay until it is finished.
+ */
+async function prune(memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
+	const things = await ctx.get(Things, {});
+	const now = Date.now();
+	for (const watch of [...memory.watches]) {
+		if (watch.repo !== "") continue;
+		const [row] = await things.archivedOf({ workspaces: [watch.session as SessionId] }, ctx);
+		const told = watch.pending.length === 0 && watch.outbox === undefined;
+		const over = ended(watch) && told && now - watch.changedAt > t.keepEnded;
+		const tooLong = watch.heldSince > 0 && now - watch.heldSince > t.held;
+		if (row === undefined || over || tooLong) memory.watches.splice(memory.watches.indexOf(watch), 1);
+	}
+}
+
+/** A refusal whose words the caller reads. */
+const refused = (words: string) =>
+	invalid("args", `mr-watch: ${words}`, { message: messages.message("refusal", words) });
+
+/** `ref`'s state now, from a host the person is signed in to and no other. */
+async function lookAt(env: ExecutionEnv, ref: MrRef, ctx: ServerCtx): Promise<MrState> {
+	const run = runner(env, ref.forge, ref.host, ctx);
+	if (!(await signedIn(run, ref.forge, ref.host))) {
+		const program = ref.forge === "github" ? "gh" : "glab";
+		throw new Refusal(
+			`${program} isn't signed in to ${ref.host}, so it isn't contacted. If you know and trust that host, sign in with ` +
+				`\`${program} auth login --hostname ${ref.host}\``,
+		);
+	}
+	const [answer] = await FORGES[ref.forge].look(run, ref.host, [ref]);
+	if (answer === undefined || "error" in answer) throw new Refusal(`${label(ref)}: ${answer?.error ?? "no answer"}`);
+	return answer.value;
+}
+
+/** The sessions' names, and which are archived or deleted. */
+async function sessionsOf(ids: readonly string[], ctx: ServerCtx) {
+	const things = await ctx.get(Things, {});
+	const names = new Map<string, string>();
+	const gone = new Set<string>();
+	for (const id of new Set(ids)) {
+		const [row] = await things.archivedOf({ workspaces: [id as SessionId] }, ctx);
+		if (row === undefined || row.archived) gone.add(id);
+		if (row === undefined) continue;
+		const { info } = await ctx.get(Workspace, { workspace: id as SessionId });
+		names.set(id, info.value.name);
+	}
+	return {
+		gone: (id: string) => gone.has(id),
+		nameOf: (id: string) => {
+			const name = names.get(id);
+			return name === undefined ? `session ${id}` : `session ${JSON.stringify(name)}`;
+		},
+	};
+}
+
 function boardOf(memory: Memory): Board {
 	const rows = memory.watches.map((watch): Row => {
 		const { pipeline } = watch.state;
@@ -339,6 +404,8 @@ function boardOf(memory: Memory): Board {
 			conflict: watch.state.conflict === true,
 			held: watch.heldSince > 0,
 			problem: watch.problem,
+			muted: watch.muted === true,
+			untilMerged: watch.untilMerged === true,
 		};
 	});
 	return {
@@ -359,14 +426,54 @@ export default defineFacet((host) => {
 
 	thingServer(host, MrWatchKind, {
 		values: [MemoryValue, BoardValue],
-		implement: ({ thing, self }) => {
+		implement: ({ thing, caller, self }) => {
 			const stored = MemoryValue.at(self, thing);
 			const board = BoardValue.at(self, thing);
 			const machines = self.registry(MachineConnections);
 			const runtime = self.registry(ServerRuntime);
 
-			const check = async (ctx: ServerCtx) => {
+			const deviceOf = async (ctx: ServerCtx): Promise<ExecutionEnv | undefined> => {
 				const things = await ctx.get(Things, {});
+				const machine = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
+				return (await reachMachine(things, machines.value, await things.pi({}, ctx), machine, ctx))?.env;
+			};
+			const save = async (memory: Memory, ctx: ServerCtx) => {
+				await stored.update(() => memory, ctx);
+				const next = boardOf(memory);
+				if (JSON.stringify(next) !== JSON.stringify(board.value.value)) await board.update(() => next, ctx);
+			};
+			const ownSession = (): SessionId => {
+				if (caller.kind !== "agent") throw forbidden("mr-watch: only a session's agents watch MRs for it");
+				return caller.session;
+			};
+			/** Runs `work` as the server, with nothing else changing what is remembered; its refusals reach the caller. */
+			const asServer = <T>(work: (ctx: ServerCtx) => Promise<T>): Promise<T> =>
+				queued(() =>
+					runtime.value.host.root(async (ctx) => {
+						try {
+							return await work(ctx);
+						} catch (error) {
+							ctx.abortSignal?.throwIfAborted();
+							throw refused(why(error));
+						}
+					}, BACKGROUND_CONTEXT),
+				);
+			const onDevice = async (ctx: ServerCtx): Promise<ExecutionEnv> => {
+				const env = await deviceOf(ctx);
+				if (env === undefined) throw new Refusal("this device can't be reached");
+				return env;
+			};
+			const refOf = (url: string): MrRef => {
+				const ref = parseMrUrl(url);
+				if (ref === undefined) {
+					throw new Refusal(
+						`${url} isn't an MR or PR link; give https://…/-/merge_requests/<n> or https://…/pull/<n>`,
+					);
+				}
+				return ref;
+			};
+
+			const check = async (ctx: ServerCtx) => {
 				const home = (await ctx.get(OneThing, { kind: TasksKind.name })).thing;
 				const id = await until(home, (value) => value !== "", ctx);
 				const tasksThing = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: id as never });
@@ -374,24 +481,19 @@ export default defineFacet((host) => {
 
 				const t = timing(SCALE);
 				const memory = remember(structuredClone(stored.value.value), tasks, Date.now());
-				const save = async () => {
-					await stored.update(() => memory, ctx);
-					const next = boardOf(memory);
-					if (JSON.stringify(next) !== JSON.stringify(board.value.value)) await board.update(() => next, ctx);
-				};
-				if (tasks.length > 0) {
-					const machine = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
-					const at = await reachMachine(things, machines.value, await things.pi({}, ctx), machine, ctx);
-					if (at === undefined) return;
-					await search(at.env, memory, tasks, t, ctx);
-					await look(at.env, memory, t, ctx);
-					await write(at.env, memory, t, ctx);
+				if (tasks.length > 0 || memory.watches.length > 0) {
+					const env = await deviceOf(ctx);
+					if (env === undefined) return;
+					await search(env, memory, tasks, t, ctx);
+					await look(env, memory, t, ctx);
+					await write(env, memory, t, ctx);
+					await prune(memory, t, ctx);
 					// Written before it is sent: a restart in between sends the same message, which arrives once.
-					await save();
+					await save(memory, ctx);
 					await send(memory, t, ctx);
-					await judge(at.env, memory, tasks, t, ctx);
+					await judge(env, memory, tasks, t, ctx);
 				}
-				await save();
+				await save(memory, ctx);
 			};
 
 			return {
@@ -400,6 +502,57 @@ export default defineFacet((host) => {
 					await queued(() => runtime.value.host.root(check, BACKGROUND_CONTEXT));
 					return null;
 				},
+
+				watch: async ({ url, untilMerged, take }) => {
+					const session = ownSession();
+					return asServer(async (ctx) => {
+						const ref = refOf(url);
+						const state = settle(NOTHING_SEEN, await lookAt(await onDevice(ctx), ref, ctx));
+						const memory = structuredClone(stored.value.value);
+						const { gone, nameOf } = await sessionsOf(
+							memory.watches.map((watch) => watch.session),
+							ctx,
+						);
+						const ask = { session, untilMerged: untilMerged === true, take: take === true };
+						const text = watchFor(memory, ref, state, ask, gone, nameOf, Date.now(), timing(SCALE));
+						await save(memory, ctx);
+						return { text };
+					});
+				},
+				unwatch: async ({ url }) => {
+					const session = ownSession();
+					return asServer(async (ctx) => {
+						const memory = structuredClone(stored.value.value);
+						const watch = chosen(memory, refOf(url).url, session);
+						drop(memory, watch);
+						await save(memory, ctx);
+						return { text: `Stopped watching ${label(watch.ref)}.` };
+					});
+				},
+				mute: async ({ url, muted }) => {
+					const session = ownSession();
+					return asServer(async (ctx) => {
+						const memory = structuredClone(stored.value.value);
+						const watch = chosen(memory, refOf(url).url, session);
+						mute(memory, watch, muted);
+						await save(memory, ctx);
+						return { text: `${muted ? "Muted" : "Unmuted"} ${label(watch.ref)}.` };
+					});
+				},
+				list: async () =>
+					asServer(async (ctx) => {
+						const memory = stored.value.value;
+						const { nameOf } = await sessionsOf(
+							memory.watches.map((watch) => watch.session),
+							ctx,
+						);
+						return { text: describe(memory, nameOf) || "No MR or PR is watched." };
+					}),
+				show: async ({ url }) =>
+					asServer(async (ctx) => {
+						const ref = refOf(url);
+						return { text: details(ref, await lookAt(await onDevice(ctx), ref, ctx)) };
+					}),
 			};
 		},
 	});

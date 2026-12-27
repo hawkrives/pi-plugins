@@ -1,0 +1,19 @@
+// What is remembered between checks: the watches, and what is known of each task's repositories.
+
+import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { Watch } from "./watch.ts";
+
+/** What is remembered of one repository of a task. */
+export type Repo = {
+	name: string;
+	nextSearch: number;
+	failures: number;
+	/** Why its branch can't be searched; empty while it can. */
+	problem: string;
+	/** The heads of MRs that merged into the default branch since the task was first seen. */
+	landed: string[];
+	/** The links of MRs that stopped being watched by hand, or were taken over: the search leaves them. */
+	dropped?: string[];
+};
+export type Seen = { session: SessionId; firstSeen: number; repos: Repo[]; ready: boolean; judgeAt: number };
+export type Memory = { tasks: Seen[]; watches: Watch[] };

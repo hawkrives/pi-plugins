@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- Other plugins can add a part below the tasks on the Tasks page.
+
 ## [0.3.0]
 
 - Other plugins can add a part to each task on the Tasks page, and say what has landed by a squash merge, which the

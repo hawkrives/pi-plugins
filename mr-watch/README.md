@@ -3,8 +3,8 @@
 Watches the merge and pull requests of a [task](../tasks/README.md), on GitLab and GitHub, and tells the task's agent
 when one needs it. It is a port of `mosa mr`, from a tool for the same in Rex.
 
-Nothing has to be registered: a request whose source branch is the task's bookmark, in a repository of the task, is
-watched. It needs `glab` or `gh` on the device Pi runs on, signed in to the host of the repository's `origin`. No other
+A task's need no registering: a request whose source branch is the task's bookmark, in a repository of the task, is
+watched. An agent can ask to watch [any other](#watching-by-hand). It needs `glab` or `gh` on the device Pi runs on, signed in to the host of the repository's `origin`. No other
 host is contacted.
 
 ## What sends a message
@@ -30,6 +30,25 @@ The message comes from MR watch, not from you. It quotes no comment, and asks th
 not to push, reply, run jobs, resolve threads or merge until you say so. It waits for the agent's turn to end. An
 archived session's messages wait until it is restored, at most 30 days.
 
+## Watching by hand
+
+Every session's agent has these tools, under `natsume__mr_watch__watch__`. None asks you first.
+
+| Tool | What it does |
+|---|---|
+| `watch` | Has this session told about a request. What is already true brings no message |
+| `unwatch` | Stops this session's watch, or the owner's if it has none. A task's own isn't picked up again |
+| `mute` | Stops or restarts messages; the request stays watched and shown. What happens while muted is never told |
+| `list` | Every watched request, its state and who watches it |
+| `show` | A request's state now: failed jobs with links, and the latest comments, marked as other people's words |
+
+Each request has one owner, which hears everything above. Watching one that another session owns is refused unless the
+agent sets `take`, or that session is archived. With `untilMerged`, a session only waits: it gets one message when the
+request merges or closes, and any number can wait.
+
+A watch asked for by hand is forgotten a day after its request ends, when its session is deleted or its task finished,
+and when its news has waited 30 days for an archived session.
+
 ## How soon
 
 Every minute; less often the longer nothing happens, at most every 15 minutes, and never less while a pipeline runs. A
@@ -37,7 +56,8 @@ new request is found within 5 minutes.
 
 ## The Tasks page
 
-Each task shows its requests, their state, and why one can't be read after five failed tries. A task is marked **ready to
+Each task shows its requests, their state, and why one can't be read after five failed tries; those of sessions with no
+task are listed below. A task is marked **ready to
 finish** once a repository's request has merged and no repository has work outside its default branch and merged
 requests.
 
@@ -46,5 +66,5 @@ counts as on it, so its bookmark goes too. When that can't be told, the bookmark
 
 ## Not yet
 
-Watching a request by hand (with mute and unwatch), watching issues, `/mosa` comments, and GitLab's websocket, which
+Watching issues, `/mosa` comments, and GitLab's websocket, which
 would tell of changes within seconds.
