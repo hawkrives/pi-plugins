@@ -10,6 +10,7 @@
 	"repository": "github:hawkrives/pi-plugins",
 	"chord": {
 		"plugins": [
+			"tailscale-sign-in",
 			"jj",
 			"quota"
 		]
