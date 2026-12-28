@@ -21,6 +21,7 @@ import {
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitOwner,
 	type ExecutionEnv,
@@ -221,7 +222,12 @@ export default defineFacet((host, self) => {
 
 			/** Makes a task and its session for `person`, and sends it `text` as `author`'s. */
 			const startTask = (
-				{ name, text, sources }: { name: string; text: string; sources: readonly string[] },
+				{
+					name,
+					text,
+					sources,
+					model,
+				}: { name: string; text: string; sources: readonly string[]; model: ModelChoice | undefined },
 				person: PersonId,
 				author: ServerInput["author"],
 			): Promise<{ session: SessionId }> => {
@@ -251,7 +257,10 @@ export default defineFacet((host, self) => {
 							{
 								workspace: place,
 								name,
-								input: { location: { kind: "folder", location: { machine, folder } } },
+								input: {
+									location: { kind: "folder", location: { machine, folder } },
+									...(model === undefined ? {} : { model }),
+								},
 								by: { kind: "person", person },
 							},
 							ctx,
@@ -331,13 +340,24 @@ export default defineFacet((host, self) => {
 						return findRepos(env, roots, await fullPath(env, folder, root), root);
 					}, ctx),
 
-				create: async ({ name, prompt, sources }, { principal }) => {
+				place: async (_args, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const things = await root.get(Things, {});
+						const known = project.value.value as WorkspaceId;
+						if (known !== "") {
+							const [row] = await things.archivedOf({ workspaces: [known] }, root);
+							if (row !== undefined && !row.archived) return known;
+						}
+						return things.pi({}, root);
+					}, ctx),
+				create: async ({ name, prompt, sources, model }, { principal }) => {
 					// The signed-in person whose call this is.
 					if (principal?.kind !== "person") throw forbidden("tasks: only a person starts a task without asking");
 					const { person, name: called } = principal;
-					return startTask({ name, text: prompt, sources }, person, { kind: "person", person, name: called });
+					const author = { kind: "person", person, name: called } as const;
+					return startTask({ name, text: prompt, sources, model }, person, author);
 				},
-				start: async ({ request, task: { name, prompt, sources } }, asking) => {
+				start: async ({ request, task: { name, prompt, sources, model } }, asking) => {
 					const session = ownSession();
 					const person = await allowed(StartRequest, request as RequestId, asking);
 					const asker = await runtime.value.host.root(
@@ -346,7 +366,7 @@ export default defineFacet((host, self) => {
 					);
 					// The words are an agent's: the new agent reads them as such, and that a person let them through.
 					const text = `A person read this prompt and allowed this task to start with it.\n\n${prompt}`;
-					return startTask({ name, text, sources }, person, { kind: "agent", session, name: asker });
+					return startTask({ name, text, sources, model }, person, { kind: "agent", session, name: asker });
 				},
 
 				report: async ({ session }) =>

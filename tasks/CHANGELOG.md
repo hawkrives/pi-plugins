@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.0]
+
+- Choose the model and thinking level when you start a task. An agent that proposes one may name a model.
+
 ## [0.5.0]
 
 - The Tasks page shows whether each task's agent is working, idle, failed or needs you, live, those that need you first.

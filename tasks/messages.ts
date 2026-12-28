@@ -25,6 +25,9 @@ export const messages = tasksPlugin.messages({
 		settingsChanged: (roots: string, folder: string, bookmark: string) =>
 			`These settings were saved elsewhere since you began: ${roots}; ${folder}; ${bookmark}. Save again to replace them.`,
 		open: "Open",
+		model: "Model",
+		usualModel: "Model: your usual default",
+		namedModel: (name: string, thinking: string) => `Model: ${name}, thinking ${thinking}`,
 		needsYou: "Needs you",
 		failedState: "Failed",
 		working: "Working",
