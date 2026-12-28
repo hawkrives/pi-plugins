@@ -1,12 +1,13 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.tasks",
-	"version": "0.7.0",
+	"version": "0.8.0",
 	"title": "Tasks",
 	"description": "One session across several repositories: a jj workspace of each, reviewed together, cleaned up safely.",
 	"icon": "task_alt",
 	"requires": [
 		"natsume.jj",
+		"pi.agent-to-agent",
 		"pi.coding",
 		"pi.environments",
 		"pi.harness",

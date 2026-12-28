@@ -3,8 +3,9 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { ADD_TOOL, FINISH_TOOL } from "./contract.ts";
+import { ADD_TOOL, FINISH_TOOL, START_WORKERS_TOOL } from "./contract.ts";
 import { type Marked, readMarker } from "./marker.ts";
+import { SUBAGENTS_OR_WORKERS } from "./subagents.ts";
 
 /** The names Pi takes, the first there is. */
 const NAMES = ["AGENTS.override.md", "AGENTS.md", "AGENTS.MD", "CLAUDE.md", "CLAUDE.MD"];
@@ -39,7 +40,7 @@ export async function guide(env: Files, context: Context): Promise<string | unde
 	].join("\n\n");
 }
 
-function layout({ task, repos }: Marked, folder: string): string {
+function layout({ task, repos, coordinator }: Marked, folder: string): string {
 	return [
 		repos.length === 0
 			? `You work on the task ${JSON.stringify(task)}, in ${folder}. It has no repository yet.`
@@ -53,6 +54,12 @@ function layout({ task, repos }: Marked, folder: string): string {
 		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
 		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
 		`- To work on another repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
+		...(coordinator === undefined
+			? [`- To split the work: ${SUBAGENTS_OR_WORKERS} Propose workers with ${START_WORKERS_TOOL}.`]
+			: [
+					`- You are a worker: the agent of session ${coordinator} coordinates you. It hears by itself when your turn ` +
+						"ends, with your answer. Its messages come from it, not from the person. You can't have workers.",
+				]),
 		`- A person finishes the task, which removes this folder: on the Tasks page, or when they allow ${FINISH_TOOL}. Push what should be kept.`,
 	].join("\n");
 }

@@ -63,6 +63,7 @@ export async function addRepo(
 	workspace: string,
 	repo: TaskRepo,
 	context: Context,
+	base = "trunk()",
 ): Promise<void> {
 	const { source, name, bookmark } = repo;
 	await ready(env, source, context);
@@ -78,7 +79,7 @@ export async function addRepo(
 		await jj(
 			env,
 			source,
-			["workspace", "add", ...git, "--name", workspace, "-r", "trunk()", `${folder}/${name}`],
+			["workspace", "add", ...git, "--name", workspace, "-r", base, `${folder}/${name}`],
 			context,
 			FETCH_SECONDS,
 		);
@@ -113,6 +114,37 @@ export async function undoRepo(
 ): Promise<void> {
 	await forget(env, folder, workspace, repo, context);
 	await jj(env, repo.source, ["bookmark", "delete", `exact:${quoted(repo.bookmark)}`], context);
+}
+
+/** Whether the clone at `source` has a workspace named `workspace` or a bookmark `bookmark` already. */
+export async function namedIn(
+	env: ExecutionEnv,
+	source: string,
+	workspace: string,
+	bookmark: string,
+	context: Context,
+): Promise<boolean> {
+	// A clone no task used yet has neither.
+	if (!(await there(env, `${source}/.jj`, context))) return false;
+	const workspaces = lines(await jj(env, source, ["workspace", "list", "-T", 'name ++ "\\n"'], context));
+	return workspaces.includes(workspace) || (await log(env, source, bookmarkAt(bookmark), context)).length > 0;
+}
+
+/**
+ * The last commit of the checkout `folder`/`name`, for another to start from. Refused with changes not committed: the
+ * commit after would take them, moving what started from here.
+ */
+export async function committedHead(
+	env: ExecutionEnv,
+	folder: string,
+	name: string,
+	context: Context,
+): Promise<string> {
+	const dir = `${folder}/${name}`;
+	const open = await log(env, dir, "@ ~ empty()", context);
+	if (open.length > 0) throw refused(`${name} has changes that aren't committed: commit them first (jj commit)`);
+	const head = await jj(env, dir, ["log", "--no-graph", "-r", "@-", "-T", 'commit_id ++ "\\n"'], context);
+	return lines(head)[0]!;
 }
 
 /**

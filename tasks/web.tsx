@@ -26,6 +26,7 @@ import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/p
 import { firstOffered, ModelPicker, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
+	type CSSProperties,
 	Fragment,
 	type ReactNode,
 	type RefObject,
@@ -45,10 +46,13 @@ import {
 	leftBy,
 	type StartInput,
 	StartRequest,
+	StartWorkersRequest,
 	type Task,
 	TasksApp,
 	TasksHome,
 	TasksKind,
+	UNSEEN_MAX,
+	type WorkerInput,
 } from "./contract.ts";
 import { TaskParts } from "./contract.web.ts";
 import { TasksIcon } from "./icon.tsx";
@@ -75,6 +79,7 @@ export default defineFacet((host, self) => {
 	]);
 	requestForm(self, AddRequest);
 	requestForm(self, StartRequest, StartForm);
+	requestForm(self, StartWorkersRequest, WorkersForm);
 	requestForm(self, FinishRequest, FinishForm);
 	self.contribute(Translations, messages.translations);
 });
@@ -107,6 +112,51 @@ function StartForm({
 				<Stack direction="row" gap="small" wrap="wrap">
 					<Button data-tasks-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
 						{t("allow")}
+					</Button>
+					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
+						{t("decline")}
+					</Button>
+				</Stack>
+			) : null}
+		</Stack>
+	);
+}
+
+/** Every worker proposed, its whole prompt shown, then one choice for all of them. */
+function WorkersForm({
+	input,
+	workspace,
+	canAnswer,
+	pending,
+	refreshing,
+	answer,
+}: RequestFormProps<{ why: string; workers: WorkerInput[] }, { allow: boolean }>) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack align="stretch" data-tasks-workers-request gap="large">
+			{input.workers.map((worker, index) => (
+				// Two may have one name: the second then fails to start.
+				// biome-ignore lint/suspicious/noArrayIndexKey: a request's list never changes.
+				<Stack align="stretch" data-tasks-worker={worker.name} gap="small" key={index}>
+					<div>
+						<strong>{worker.name}</strong>
+						{worker.sources.map((source) => (
+							<div key={source}>
+								<Secondary>{source}</Secondary>
+							</div>
+						))}
+						{worker.from === "coordinator" ? <Secondary>{t("workerFrom")}</Secondary> : null}
+						<Model at={workspace} choice={worker.model} />
+					</div>
+					<div data-selectable style={READING}>
+						{worker.prompt}
+					</div>
+				</Stack>
+			))}
+			{canAnswer || refreshing ? (
+				<Stack direction="row" gap="small" wrap="wrap">
+					<Button data-tasks-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
+						{t("allowWorkers", input.workers.length)}
 					</Button>
 					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
 						{t("decline")}
@@ -200,6 +250,9 @@ function RailButton() {
 
 /** A session opens in the coding app: a move alone would stay in this one. */
 const IN_CODING = { kind: "app", app: CodingApp } as const;
+
+/** Workers stand in from their coordinator. */
+const WORKERS: CSSProperties = { paddingInlineStart: "var(--semantic-dimension-space-padding-x-large)" };
 
 type HeldTasks = ThingViewProps<typeof TasksKind, typeof READ>["held"];
 
@@ -317,7 +370,22 @@ function Current({ held }: { readonly held: HeldTasks }) {
 	const { tasks } = held.data;
 	const heading = useRef<HTMLHeadingElement>(null);
 	const { states, error } = useTaskStates(tasks.map((task) => task.session));
+	const workersOf = (of: Task) => tasks.filter((task) => task.coordinator === of.session);
 	const rank = (task: Task) => STATES.indexOf(states.get(task.session) ?? "idle");
+	// A coordinator counts as the most urgent of itself and its workers.
+	const groupRank = (task: Task) => Math.min(...[task, ...workersOf(task)].map(rank));
+	// A worker whose coordinator is gone stands on its own.
+	const top = tasks.filter((task) => !tasks.some((each) => each.session === task.coordinator));
+	const row = (task: Task) => (
+		<TaskRow
+			heading={heading}
+			held={held}
+			key={task.session}
+			state={states.get(task.session) ?? "idle"}
+			task={task}
+			workers={workersOf(task).length}
+		/>
+	);
 	return (
 		<Stack align="stretch" gap="medium">
 			<Heading level={2} ref={heading} tabIndex={-1}>
@@ -325,16 +393,19 @@ function Current({ held }: { readonly held: HeldTasks }) {
 			</Heading>
 			{tasks.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
 			<ErrorLine text={error === undefined ? undefined : t("inboxFailed", error)} />
-			{[...tasks]
-				.sort((a, b) => rank(a) - rank(b))
+			{[...top]
+				.sort((a, b) => groupRank(a) - groupRank(b))
 				.map((task) => (
-					<TaskRow
-						heading={heading}
-						held={held}
-						key={task.session}
-						state={states.get(task.session) ?? "idle"}
-						task={task}
-					/>
+					<Stack align="stretch" gap="small" key={task.session}>
+						{row(task)}
+						{workersOf(task).length === 0 ? null : (
+							<Stack align="stretch" gap="small" style={WORKERS}>
+								{workersOf(task)
+									.sort((a, b) => rank(a) - rank(b))
+									.map(row)}
+							</Stack>
+						)}
+					</Stack>
 				))}
 		</Stack>
 	);
@@ -344,11 +415,14 @@ function TaskRow({
 	held,
 	task,
 	state,
+	workers,
 	heading,
 }: {
 	readonly held: HeldTasks;
 	readonly task: Task;
 	readonly state: TaskState;
+	/** How many it has: it can't be finished while it has any. */
+	readonly workers: number;
 	/** Where the focus goes once this row is gone. */
 	readonly heading: RefObject<HTMLHeadingElement | null>;
 }) {
@@ -397,6 +471,7 @@ function TaskRow({
 						aria-expanded={report !== undefined}
 						aria-label={t("finishTask", task.name)}
 						data-tasks-check
+						disabled={workers > 0}
 						hierarchy="tertiary"
 						onClick={check}
 						pending={checking.pending}
@@ -406,6 +481,8 @@ function TaskRow({
 					</Button>
 				)}
 			</Stack>
+			{(task.unseen ?? 0) >= UNSEEN_MAX ? <Secondary>{t("paused")}</Secondary> : null}
+			{workers > 0 ? <Secondary>{t("workersFirst")}</Secondary> : null}
 			{parts?.map(({ part, component: Part }) => (
 				<Part key={part} session={session} />
 			))}

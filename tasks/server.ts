@@ -8,6 +8,7 @@ import {
 	contribute,
 	defineFacet,
 	forbidden,
+	idOf,
 	type PersonId,
 	type PiRoamPrincipal,
 	type RequestId,
@@ -15,6 +16,8 @@ import {
 	SessionRequests,
 	sessionOf,
 	str,
+	ThingsList,
+	until,
 	Workspace,
 	type WorkspaceId,
 	withTicks,
@@ -34,8 +37,9 @@ import {
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type VcsBackend, VcsBackends, vcsBackend } from "@earendil-works/pi-roam/v1/server/vcs";
-import { type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { AgentKind, type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { taskBackend } from "./backend.ts";
 import { MergedWorkSources } from "./contract.server.ts";
 import {
@@ -45,6 +49,7 @@ import {
 	leftBy,
 	Settings,
 	StartRequest,
+	StartWorkersRequest,
 	Task,
 	type TaskRepo,
 	TasksHome,
@@ -55,11 +60,19 @@ import { MARKER, markerText } from "./marker.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
 import { refused } from "./run.ts";
-import { addRepo, finishRepo, stateOf, undoRepo } from "./work.ts";
+import { addRepo, committedHead, finishRepo, namedIn, stateOf, undoRepo } from "./work.ts";
+import { workerMethods } from "./workers.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
-const TasksValue = tasksPlugin.thingValue(TasksKind, "list", { version: 1, schema: arr(Task), empty: [] });
+/** Version 2: a task may be a worker (`coordinator` and what goes with it, all optional). */
+const TasksValue = tasksPlugin.thingValue(TasksKind, "list", {
+	version: 2,
+	schema: arr(Task),
+	empty: [],
+	// Version 1's tasks are version 2's with no coordinator.
+	migrate: (old) => old as Task[],
+});
 const SettingsValue = tasksPlugin.thingValue(TasksKind, "settings", {
 	version: 1,
 	schema: Settings,
@@ -86,7 +99,7 @@ export default defineFacet((host, self) => {
 		self,
 		taskBackend(() => backends()),
 	);
-	serveRequestTypes(self, [AddRequest, FinishRequest, StartRequest]);
+	serveRequestTypes(self, [AddRequest, FinishRequest, StartRequest, StartWorkersRequest]);
 	host.serve(MergedWorkSources, { compose: (table) => table.flatMap(({ value }) => value) });
 
 	thingServer(host, TasksKind, {
@@ -127,6 +140,10 @@ export default defineFacet((host, self) => {
 				if (task === undefined) throw refused("this session has no task");
 				return task;
 			};
+			const noWorkers = (session: SessionId): void => {
+				const names = tasks.value.value.flatMap((task) => (task.coordinator === session ? [task.name] : []));
+				if (names.length > 0) throw refused(`Finish its workers first: ${names.join(", ")}`);
+			};
 			const ownSession = (): SessionId => {
 				if (caller.kind !== "agent") throw forbidden("tasks: only a session's agents have a task of their own");
 				return caller.session;
@@ -159,12 +176,15 @@ export default defineFacet((host, self) => {
 			/** Adds `repos` to `folder`, all of them or none, and writes them in its marker after `before`. */
 			const addAll = async (
 				env: ExecutionEnv,
-				{ slug, name, folder }: Pick<Task, "slug" | "name" | "folder">,
+				{ slug, name, folder, coordinator }: Pick<Task, "slug" | "name" | "folder" | "coordinator">,
 				before: readonly TaskRepo[],
 				repos: readonly TaskRepo[],
 				ctx: ServerCtx,
+				bases: ReadonlyMap<string, string> = new Map(),
 			): Promise<void> => {
-				const made = await Promise.allSettled(repos.map((repo) => addRepo(env, folder, slug, repo, ctx)));
+				const made = await Promise.allSettled(
+					repos.map((repo) => addRepo(env, folder, slug, repo, ctx, bases.get(repo.source))),
+				);
 				const failed = made.find((each) => each.status === "rejected");
 				const undo = async () => {
 					for (const [index, repo] of repos.entries()) {
@@ -177,7 +197,11 @@ export default defineFacet((host, self) => {
 					await undo();
 					throw failed.reason;
 				}
-				const text = markerText({ task: name, repos: [...before, ...repos] });
+				const text = markerText({
+					task: name,
+					repos: [...before, ...repos],
+					...(coordinator === undefined ? {} : { coordinator }),
+				});
 				const wrote = await env.writeFile(`${folder}/${MARKER}`, text, ctx);
 				if (!wrote.ok) {
 					await undo();
@@ -221,6 +245,21 @@ export default defineFacet((host, self) => {
 				};
 			};
 
+			/**
+			 * The model of `session`'s agent, for a task in `place` that would have none: no Session defaults name one, and a
+			 * session made by code gets no other.
+			 */
+			const modelWithout = async (
+				place: WorkspaceId,
+				session: SessionId,
+				ctx: ServerCtx,
+			): Promise<ModelChoice | undefined> => {
+				if ((await nearestDefaults(place, ctx)).model !== null) return undefined;
+				const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
+				const { rows } = await until(things.list, (list) => list.rows.length > 0, ctx);
+				const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
+				return (await until(agent.model, () => true, ctx)) ?? undefined;
+			};
 			/** Makes a task and its session for `person`, and sends it `text` as `author`'s. */
 			const startTask = (
 				{
@@ -228,7 +267,18 @@ export default defineFacet((host, self) => {
 					text,
 					sources,
 					model,
-				}: { name: string; text: string; sources: readonly string[]; model: ModelChoice | undefined },
+					worker,
+					like,
+				}: {
+					name: string;
+					text: string;
+					sources: readonly string[];
+					model: ModelChoice | undefined;
+					/** An agent asked: its session, whose model the task takes where no default names one. */
+					like?: SessionId;
+					/** A worker: whose, and whether its checkouts start from that task's commits. */
+					worker?: { readonly of: Task; readonly fromIt: boolean };
+				},
 				person: PersonId,
 				author: ServerInput["author"],
 			): Promise<{ session: SessionId }> => {
@@ -241,10 +291,20 @@ export default defineFacet((host, self) => {
 					const taken = await env.exists(folder, ctx);
 					if (!taken.ok || taken.value) throw refused(`${folder} exists already: choose another name`);
 					const repos = await pick(env, slug, sources, [], ctx);
+					const coordinator = worker === undefined ? {} : { coordinator: worker.of.session };
+					const bases = new Map<string, string>();
+					if (worker?.fromIt) {
+						for (const { source, name: repo } of worker.of.repos) {
+							if (sources.includes(source))
+								bases.set(source, await committedHead(env, worker.of.folder, repo, ctx));
+						}
+						if (bases.size === 0)
+							throw refused("None of its repositories is in this task: start from the default.");
+					}
 					const made = await env.createDir(folder, { recursive: true }, ctx);
 					if (!made.ok) throw refused(`${folder}: ${made.error.message}`);
 					try {
-						await addAll(env, { slug, name, folder }, [], repos, ctx);
+						await addAll(env, { slug, name, folder, ...coordinator }, [], repos, ctx, bases);
 					} catch (error) {
 						await env.remove(folder, { recursive: true, force: true }, ctx);
 						throw error;
@@ -252,6 +312,7 @@ export default defineFacet((host, self) => {
 					let session: SessionId;
 					try {
 						const place = await placeFor(person, root, machine, ctx);
+						const chosen = model ?? (like === undefined ? undefined : await modelWithout(place, like, ctx));
 						const { workspace } = await makeWorkspace(
 							await ctx.get(Things, {}),
 							SessionWorkspace,
@@ -260,14 +321,14 @@ export default defineFacet((host, self) => {
 								name,
 								input: {
 									location: { kind: "folder", location: { machine, folder } },
-									...(model === undefined ? {} : { model }),
+									...(chosen === undefined ? {} : { model: chosen }),
 								},
 								by: { kind: "person", person },
 							},
 							ctx,
 						);
 						session = sessionOf(workspace);
-						await tasks.update((now) => [...now, { session, name, slug, folder, repos }], ctx);
+						await tasks.update((now) => [...now, { session, name, slug, folder, repos, ...coordinator }], ctx);
 					} catch (error) {
 						for (const repo of repos) await undoRepo(env, folder, slug, repo, ctx).catch(() => undefined);
 						await env.remove(folder, { recursive: true, force: true }, ctx);
@@ -285,6 +346,7 @@ export default defineFacet((host, self) => {
 			const finishTask = (session: SessionId, accepted: readonly string[]): Promise<void> =>
 				whole(async (ctx) => {
 					const task = taskOf(session);
+					noWorkers(session);
 					const { env } = await deviceOf(ctx);
 					const check = async () => {
 						const left = leftBy(await reportOf(env, task, ctx)).filter((each) => !accepted.includes(each));
@@ -367,7 +429,8 @@ export default defineFacet((host, self) => {
 					);
 					// The words are an agent's: the new agent reads them as such, and that a person let them through.
 					const text = `A person read this prompt and allowed this task to start with it.\n\n${prompt}`;
-					return startTask({ name, text, sources, model }, person, { kind: "agent", session, name: asker });
+					const author = { kind: "agent", session, name: asker } as const;
+					return startTask({ name, text, sources, model, like: session }, person, author);
 				},
 
 				report: async ({ session }) =>
@@ -384,6 +447,7 @@ export default defineFacet((host, self) => {
 				},
 				mineLeft: async () => {
 					const session = ownSession();
+					noWorkers(session);
 					return whole(async (ctx) => reportOf((await deviceOf(ctx)).env, taskOf(session), ctx));
 				},
 				finishMine: async ({ request, accepted }, asking) => {
@@ -411,6 +475,28 @@ export default defineFacet((host, self) => {
 						.catch((error: unknown) => console.error("tasks: finishing failed", error));
 					return null;
 				},
+				...workerMethods({
+					tasks: () => tasks.value.value,
+					change: (to) => runtime.value.host.root((root) => tasks.update(to, root), BACKGROUND_CONTEXT),
+					caller: ownSession,
+					allowed: (request, asking) => allowed(StartWorkersRequest, request, asking),
+					start: startTask,
+					server: (run) => runtime.value.host.root(run, BACKGROUND_CONTEXT),
+					taken: (slug, sources) =>
+						whole(async (ctx) => {
+							const { env } = await deviceOf(ctx);
+							const { folder, bookmark } = settings.value.value;
+							const path = `${await fullPath(env, folder, ctx)}/${slug}`;
+							const exists = await env.exists(path, ctx);
+							if (!exists.ok || exists.value) return `${path} exists already`;
+							for (const source of sources) {
+								const mark = bookmark.replaceAll("{task}", slug);
+								if (await namedIn(env, source, slug, mark, ctx))
+									return `${source} has a workspace or a bookmark for ${slug} already`;
+							}
+							return undefined;
+						}),
+				}),
 				add: async ({ sources }) => {
 					const session = ownSession();
 					return whole(async (ctx) => {

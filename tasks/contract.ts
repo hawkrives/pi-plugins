@@ -6,6 +6,7 @@ import {
 	agentTool,
 	arr,
 	bool,
+	int,
 	method,
 	obj,
 	oneOf,
@@ -30,13 +31,24 @@ const Path = str({ min: 1, max: 4096 });
 export const TaskRepo = obj({ name: str({ max: 100 }), source: Path, bookmark: str({ max: 200 }) });
 export type TaskRepo = Static<typeof TaskRepo>;
 
-/** A task: its session, its name, its folder's name (also its jj workspaces'), its folder, its repositories. */
+/**
+ * A task: its session, its name, its folder's name (also its jj workspaces'), its folder, its repositories. A worker has
+ * its `coordinator`, and what the two of them have had since a person wrote to either.
+ */
 export const Task = obj({
 	session: SessionId,
 	name: str({ max: 200 }),
 	slug: str({ max: 60 }),
 	folder: Path,
 	repos: arr(TaskRepo, { max: 20 }),
+	coordinator: opt(SessionId),
+	/** Messages and notices between a worker and its coordinator since a person wrote to either. */
+	unseen: opt(int({ min: 0 })),
+	/** A worker whose run waits on a request. */
+	waiting: opt(bool()),
+	/** The newest input of a person's that reset `unseen`, in the worker's session and in its coordinator's. */
+	heardHere: opt(int({ min: 0 })),
+	heardAbove: opt(int({ min: 0 })),
 });
 export type Task = Static<typeof Task>;
 
@@ -102,6 +114,46 @@ export const StartInput = obj({
 });
 export type StartInput = Static<typeof StartInput>;
 
+/** Past this many messages and notices without a person, a worker and its coordinator are paused. */
+export const UNSEEN_MAX = 20;
+
+/** A worker a coordinator proposes: a task of its own. */
+export const WorkerInput = obj({
+	name: str({ min: 1, max: 40 }),
+	sources: Sources,
+	prompt: str({ min: 1, max: 20_000 }),
+	/** Where its checkouts start: the default branch (left out), or the coordinator's last commit. */
+	from: opt(oneOf("default", "coordinator")),
+	model: opt(ModelChoice),
+});
+export type WorkerInput = Static<typeof WorkerInput>;
+
+const Workers = arr(WorkerInput, { min: 1, max: 8 });
+
+/** What became of one proposed worker. */
+export const WorkerStarted = obj({ name: str(), session: opt(SessionId), error: opt(str()) });
+
+/** One of a coordinator's workers, as it is now. */
+export const Worker = obj({
+	name: str(),
+	session: SessionId,
+	repos: arr(str()),
+	state: oneOf("needs-you", "failed", "idle", "working"),
+	/** No more messages or notices until a person writes to either side. */
+	paused: bool(),
+	/** Its latest answer. */
+	answer: opt(str()),
+});
+export type Worker = Static<typeof Worker>;
+
+/** What a worker's own session tells of itself: each reaches its coordinator once. */
+export const Notice = obj({
+	kind: oneOf("ended", "failed", "stopped", "needs-you", "resumed"),
+	text: str({ max: 3000 }),
+	id: str({ max: 200 }),
+});
+export type Notice = Static<typeof Notice>;
+
 export const TasksApp = tasksPlugin.view("app");
 
 export const TasksKind = tasksPlugin.thing("tasks", {
@@ -140,6 +192,20 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		mine: method(obj({}), arr(Task, { max: 1 })),
 		/** Adds clones to the calling agents' own task. Its tool asks a person first. */
 		add: method(obj({ sources: Sources }), Task),
+		/** Starts workers of the calling agents' task, after a person said yes to `request`. */
+		startWorkers: method(obj({ request: str(), workers: Workers }), arr(WorkerStarted)),
+		/** The calling agents' task's workers. */
+		workers: method(obj({}), arr(Worker)),
+		/** Why these workers of the calling agents' task can't be started, before anyone is asked; `""`: they can. */
+		checkWorkers: method(obj({ workers: Workers }), str()),
+		/** The calling agents, a worker's, have something their coordinator should know. */
+		notice: method(Notice),
+		/** Whether the calling agents may message `to`: not while a pair the two count against is paused. */
+		mayTell: method(obj({ to: SessionId }), bool()),
+		/** The calling agents messaged `to`. */
+		told: method(obj({ to: SessionId })),
+		/** The newest input a person wrote to the calling agents: a newer one than seen starts their pairs again. */
+		heard: method(obj({ input: int({ min: 0 }) })),
 	},
 	ticks: {
 		manage: {
@@ -151,7 +217,21 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["repos", "mine", "add", "start", "mineLeft", "finishMine"],
+			gives: [
+				"repos",
+				"mine",
+				"add",
+				"start",
+				"mineLeft",
+				"finishMine",
+				"startWorkers",
+				"checkWorkers",
+				"workers",
+				"notice",
+				"mayTell",
+				"told",
+				"heard",
+			],
 			atLeast: viewer,
 		},
 	},
@@ -196,6 +276,24 @@ export const StartRequest = tasksPlugin.request("start", {
 	describe: ({ name, sources, model }) =>
 		`Start the task ${JSON.stringify(name)} in ${sources.join(", ")}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
 	waiting: "Waiting for a person to allow the task",
+});
+
+/** The workers tool's installed name. */
+export const START_WORKERS_TOOL = agentTool(TasksKind.name, "start-workers");
+
+/** Start these workers? All of them, or none. */
+export const StartWorkersRequest = tasksPlugin.request("start-workers", {
+	version: 1,
+	input: obj({ why: str({ min: 1, max: 2000 }), workers: Workers }),
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("workersTitle"),
+	describe: ({ workers }) =>
+		`Start ${workers.length} ${workers.length === 1 ? "worker" : "workers"}: ${workers.map(({ name }) => name).join(", ")}`,
+	waiting: "Waiting for a person to allow the workers",
 });
 
 /** The finishing tool's installed name. */
