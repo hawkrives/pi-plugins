@@ -40,12 +40,12 @@ import { FORGES, forgeOf, holdsWork, jj, projectOf, runner } from "./device.ts";
 import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
 import type { Memory, Repo, Seen } from "./memory.ts";
-import { compose, composeEnd, label, NOTHING_LEFT } from "./message.ts";
+import { compose, composeEnd, composeIssue, label, NOTHING_LEFT } from "./message.ts";
 import { messages } from "./messages.ts";
 import { chosen, describe, drop, mute, otherOwner, Refusal, watchFor } from "./own.ts";
 import { mrWatchPlugin } from "./plugin.ts";
 import { isReady, type RepoMerge, repoMerge } from "./ready.ts";
-import { type MrRef, type Project, parseMrUrl } from "./refs.ts";
+import { isGitLabIssue, type MrRef, type Project, parseIssueUrl, parseMrUrl } from "./refs.ts";
 import { isPass, type MrState, NOTHING_SEEN, outcome, settle } from "./state.ts";
 import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, waited } from "./watch.ts";
 
@@ -258,7 +258,12 @@ async function write(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCt
 			sent: watch.sent + 1,
 			outbox: {
 				id,
-				text: watch.untilMerged ? composeEnd(watch.ref, events) : compose(watch.ref, events, left),
+				text:
+					watch.state.issue !== undefined
+						? composeIssue(watch.ref, events)
+						: watch.untilMerged
+							? composeEnd(watch.ref, events)
+							: compose(watch.ref, events, left),
 				retryAt: 0,
 			},
 		};
@@ -301,7 +306,8 @@ async function judge(
 ): Promise<void> {
 	for (const seen of memory.tasks) {
 		const open = memory.watches.some(
-			(watch) => watch.session === seen.session && !watch.untilMerged && !ended(watch),
+			(watch) =>
+				watch.session === seen.session && !watch.untilMerged && watch.state.issue === undefined && !ended(watch),
 		);
 		if (open || seen.repos.every((repo) => repo.landed.length === 0)) {
 			seen.ready = false;
@@ -406,6 +412,7 @@ function boardOf(memory: Memory): Board {
 			problem: watch.problem,
 			muted: watch.muted === true,
 			untilMerged: watch.untilMerged === true,
+			issue: watch.state.issue !== undefined,
 		};
 	});
 	return {
@@ -464,10 +471,12 @@ export default defineFacet((host) => {
 				return env;
 			};
 			const refOf = (url: string): MrRef => {
-				const ref = parseMrUrl(url);
+				const ref = parseMrUrl(url) ?? parseIssueUrl(url);
 				if (ref === undefined) {
+					if (isGitLabIssue(url)) throw new Refusal("GitLab issues can't be watched yet.");
 					throw new Refusal(
-						`${url} isn't an MR or PR link; give https://…/-/merge_requests/<n> or https://…/pull/<n>`,
+						`${url} isn't a link to an MR, PR or issue; give https://…/-/merge_requests/<n>, https://…/pull/<n> or ` +
+							"https://…/issues/<n>",
 					);
 				}
 				return ref;
@@ -546,7 +555,7 @@ export default defineFacet((host) => {
 							memory.watches.map((watch) => watch.session),
 							ctx,
 						);
-						return { text: describe(memory, nameOf) || "No MR or PR is watched." };
+						return { text: describe(memory, nameOf) || "Nothing is watched." };
 					}),
 				show: async ({ url }) =>
 					asServer(async (ctx) => {

@@ -31,15 +31,15 @@ async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 	return granted;
 }
 
-/** The MR's or PR's link. */
+/** The MR's, PR's or issue's link. */
 const url = str({ min: 1, max: 2000 });
 const Said = obj({ text: str() });
 
 export default defineFacet((_host, self) => {
 	thingTools(self, MrWatchKind, {
 		description:
-			"MR watch: be told when a merge or pull request on GitLab or GitHub needs you. Those on your task's bookmarks " +
-			"are watched already.",
+			"MR watch: be told when a merge or pull request on GitLab or GitHub, or a GitHub issue, needs you. The MRs " +
+			"on your task's bookmarks are watched already.",
 		tools: ({ here }) => {
 			const call = <T>(
 				run: (tools: Awaited<ReturnType<typeof work>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,
@@ -50,8 +50,10 @@ export default defineFacet((_host, self) => {
 					name: "watch",
 					description:
 						"Has your session told when the MR or PR needs it: failed or passed checks, conflicts, comments, bot " +
-						"reviews, merge or close. You needn't poll. What is already true brings no message: read the answer. " +
-						"Each has one owner: `take` takes it over from another session, `untilMerged` only waits for it to " +
+						"reviews, merge or close. For a GitHub issue your work waits on: comments, linked PRs and its closing " +
+						"(any number of sessions can watch one). You needn't poll. What is already true brings no message: read " +
+						"the answer. " +
+						"Each MR has one owner: `take` takes it over from another session, `untilMerged` only waits for it to " +
 						"merge or close and leaves the owner as it is. Watching again starts over, and unmutes.",
 					parameters: obj({ url, untilMerged: opt(bool()), take: opt(bool()) }),
 					structuredOutputSchema: Said,

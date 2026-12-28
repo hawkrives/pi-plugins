@@ -54,6 +54,16 @@ and when its news has waited 30 days for an archived session.
 Every minute; less often the longer nothing happens, at most every 15 minutes, and never less while a pipeline runs. A
 new request is found within 5 minutes.
 
+## Issues
+
+`watch`, `unwatch`, `list` and `show` take a GitHub issue's link too, for work that waits on one. GitLab's issues can't be
+watched. An issue has no owner: any number of sessions can watch it, and each hears of comments by you or another
+person, of a newly linked open PR that would close it, and of its closing, with how and by which PR. Then it is no
+longer watched.
+
+GitHub doesn't push an issue's changes, so it is asked less the longer nothing happens: a twentieth of the quiet time,
+at least a minute and at most a day, give or take a fifth.
+
 ## The Tasks page
 
 Each task shows its requests, their state, and why one can't be read after five failed tries; those of sessions with no
@@ -66,5 +76,5 @@ counts as on it, so its bookmark goes too. When that can't be told, the bookmark
 
 ## Not yet
 
-Watching issues, `/mosa` comments, and GitLab's websocket, which
+`/mosa` comments, and GitLab's websocket, which
 would tell of changes within seconds.

@@ -14,6 +14,12 @@ const quoted = (text: string) =>
 
 export function details(ref: MrRef, state: MrState): string {
 	let text = `${label(ref)}: ${summary(state)}\n${ref.url}\n`;
+	if (state.issue?.by !== undefined) text += `Closed by ${state.issue.by}\n`;
+	const linked = state.issue?.linked ?? [];
+	if (linked.length > 0) {
+		const prs = linked.map((pr) => `- ${pr.url} (${pr.open ? "open" : pr.merged ? "merged" : "closed"})\n`);
+		text += `\nPRs that close it when they merge:\n${prs.join("")}`;
+	}
 	const failed = state.pipeline?.failedJobs ?? [];
 	if (failed.length > 0) {
 		const jobs = failed.map((job) => `- "${printable(job.name).replaceAll('"', "'")}" ${printable(job.url)}\n`);

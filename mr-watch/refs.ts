@@ -27,6 +27,27 @@ export function mrRef(forge: ForgeKind, host: string, project: string, number: n
 	return { forge, host, project, number, url: `https://${host}/${project}/${part}/${number}` };
 }
 
+export const isIssue = (ref: MrRef) => /\/issues\/\d+$/.test(ref.url);
+
+/** The GitHub issue a link names; `undefined` for anything else. */
+export function parseIssueUrl(url: string): MrRef | undefined {
+	const found = /^https:\/\/([^/]+)\/([^/]+\/[^/]+)\/issues\/(\d+)\/?(?:[?#].*)?$/.exec(url.trim());
+	if (found === null) return undefined;
+	const [, host, project, number] = found as unknown as [string, string, string, string];
+	if (!plain(host) || !plain(project)) return undefined;
+	const at = host.toLowerCase();
+	return {
+		forge: "github",
+		host: at,
+		project,
+		number: Number(number),
+		url: `https://${at}/${project}/issues/${number}`,
+	};
+}
+
+/** Whether this links a GitLab issue, which can't be watched. */
+export const isGitLabIssue = (url: string) => /\/-\/(issues|work_items)\/\d+/.test(url);
+
 /** The MR a link names; `undefined` for anything else. */
 export function parseMrUrl(url: string): MrRef | undefined {
 	const found = /^https:\/\/([^/]+)\/(.+?)\/(-\/merge_requests|pull)\/(\d+)(?:[/?#].*)?$/.exec(url.trim());
