@@ -1,4 +1,4 @@
-// Autocompact's web facet: /autocompact slash completion & composer command, Cmd+K command, configuration sheet,
+// Autocompact's web facet: Cmd+K command (`Autocompact…`), composer footer button + configuration sheet,
 // and the Global / Workspace defaults settings page.
 
 import { Button, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
@@ -11,16 +11,13 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
-import { rankLabel } from "@earendil-works/pi-roam/v1/mentions";
 import type { ProviderRows } from "@earendil-works/pi-roam/v1/providers";
-import { AgentConversation, type CompactionSettings, type SendPart } from "@earendil-works/pi-roam/v1/sessions";
+import type { CompactionSettings } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	CheckRow,
 	type Command,
-	Components,
 	CompressIcon,
 	command,
-	componentOf,
 	ErrorLine,
 	PickRow,
 	RowList,
@@ -30,7 +27,6 @@ import {
 	thingPage,
 	useAction,
 	useCommand,
-	useHeld,
 	useMessages,
 	useSheet,
 	useThing,
@@ -39,13 +35,8 @@ import {
 } from "@earendil-works/pi-roam/v1/web";
 import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
-import {
-	Composer,
-	type ComposerProps,
-	composerPart,
-	type TextSourceProps,
-} from "@earendil-works/pi-roam/v1/web/transcript";
-import { type ComponentType, useCallback, useEffect, useMemo, useState } from "react";
+import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
+import { useEffect, useMemo, useState } from "react";
 import { PageColumn, Secondary } from "../shared/page.tsx";
 import { AutocompactDefaultsKind, AutocompactDefaultsView } from "./contract.ts";
 import { AutocompactIcon } from "./icon.tsx";
@@ -62,11 +53,8 @@ import {
 	WINDOW_PRESETS,
 } from "./policy.ts";
 
-const COMMAND_NAME = "autocompact";
-const COMMAND_REGEX = /^\/autocompact(?:\s+([\s\S]*))?$/;
 const DEFAULTS_READ = ["defaults"] as const;
 const AGENT_READ = ["settings", "model", "main"] as const;
-const NO_READ = [] as const;
 const SHEET_ID = "autocompact";
 
 export const AutocompactCommand: Command = {
@@ -91,42 +79,14 @@ export default defineFacet((_host, self) => {
 	});
 
 	composerPart(self, {
-		slot: "suggestions",
-		part: autocompactPlugin.id("command"),
-		trigger: { character: "/", position: "start" },
-		completes: { kind: "text", title: messages.message("commandsTitle"), source: AutocompactSource },
+		slot: "footer",
+		part: autocompactPlugin.id("footer"),
+		component: AutocompactFooterButton,
 	});
 
 	command(self, AutocompactCommand);
-	self.contribute(Components, [
-		componentOf(Composer, AutocompactComposer as ComponentType<ComposerProps>, { replaces: true }),
-	]);
 	self.contribute(Translations, messages.translations);
 });
-
-/** `/autocompact` in the composer's `/` completion list when the reader may configure the conversation. */
-function AutocompactSource({ query, where, report }: TextSourceProps) {
-	const { t } = useMessages(messages);
-	const { session, conversation } = where;
-	const params = session === undefined || conversation === undefined ? undefined : { session, conversation };
-	const hold = useHeld(AgentConversation, params, NO_READ);
-	const known = params === undefined || hold.kind !== "loading";
-	const configures = hold.kind === "ready" && hold.held.can.configure !== undefined;
-	const hint = t("slashHint");
-	useEffect(() => {
-		const score = rankLabel(query, COMMAND_NAME);
-		const items =
-			configures && score > 0
-				? [{ key: COMMAND_NAME, label: COMMAND_NAME, hint, score, insert: `/${COMMAND_NAME} ` }]
-				: [];
-		report({ query, items, done: known });
-	}, [query, report, configures, known, hint]);
-	return null;
-}
-
-function saidText(parts: readonly SendPart[]): string {
-	return parts.map((part) => (typeof part === "string" ? part : `@${part.label}`)).join("");
-}
 
 function contextWindowOf(
 	models: readonly ProviderRows[] | undefined,
@@ -138,16 +98,13 @@ function contextWindowOf(
 	return row?.models.find((info) => info.model === modelId)?.contextWindow;
 }
 
-/** Wraps `Composer` to intercept `/autocompact [arg]` on send and bind the `Autocompact…` command. */
-function AutocompactComposer({
-	BuiltIn,
-	send,
-	...props
-}: ComposerProps & { readonly BuiltIn?: ComponentType<ComposerProps> }) {
-	const { session, conversation, workspace } = props.where;
+/** Footer button in the session composer that opens the Autocompact sheet and binds `Autocompact…`. */
+function AutocompactFooterButton({ where }: ComposerButtonProps) {
+	const { session, conversation, workspace } = where;
 	const sheet = useSheet();
 	const agentHold = useSessionAgent(session ?? ("" as SessionId), AGENT_READ);
 	const models = useSessionModels(session, "own");
+	const nearest = useNearestAutocompact(workspace);
 	const canConfigure =
 		session !== undefined &&
 		conversation !== undefined &&
@@ -175,48 +132,33 @@ function AutocompactComposer({
 	const modelKey = activeModel === undefined ? undefined : `${activeModel.provider}/${activeModel.model}`;
 	const shownModels = models.kind === "ready" ? models.rows : undefined;
 	const contextWindow = contextWindowOf(shownModels, activeModel?.provider, activeModel?.model);
+	const defaults = nearest.hold.kind === "ready" ? nearest.hold.held.data.defaults : undefined;
 
-	const wrappedSend: ComposerProps["send"] = useCallback(
-		async (parts, how, ctx, handOver) => {
-			if (session === undefined || conversation === undefined) {
-				return send(parts, how, ctx, handOver);
-			}
-			const match = COMMAND_REGEX.exec(saidText(parts).trim());
-			if (match === null) {
-				return send(parts, how, ctx, handOver);
-			}
-			if (agentHold.kind !== "ready" || agentHold.held.can.configure === undefined) {
-				throw new Error("You don't have permission to configure autocompact in this session.");
-			}
-			const parsed = parseAutocompactArg(match[1] ?? "");
-			if (parsed.kind === "open") {
-				sheet.open(SHEET_ID);
-				return;
-			}
-			if (parsed.kind === "error") {
-				throw new Error(parsed.message);
-			}
-			const scope = modelKey !== undefined ? "model" : "conversation";
-			if (parsed.kind === "window" && (contextWindow === undefined || contextWindow <= 0)) {
-				throw new Error("Current model's context window is unknown; open Autocompact… to configure.");
-			}
-			const next = applyCompactionChange(activeCompaction, {
-				scope,
-				modelKey,
+	const effective = useMemo(
+		() =>
+			resolveEffectivePolicy({
 				contextWindow,
-				window: parsed.kind === "auto" ? "auto" : parsed.kind === "window" ? parsed.tokens : undefined,
-				enabled: parsed.kind === "enabled" ? parsed.enabled : undefined,
-			});
-			await agentHold.held.can.configure.setCompaction({ conversation, compaction: next }, ctx);
-		},
-		[session, conversation, agentHold, send, sheet, modelKey, contextWindow, activeCompaction],
+				modelKey,
+				conversation: activeCompaction,
+				defaults,
+			}),
+		[contextWindow, modelKey, activeCompaction, defaults],
 	);
 
-	if (BuiltIn === undefined) return null;
+	if (!canConfigure || session === undefined || conversation === undefined) return null;
+
+	const label = !effective.enabled
+		? "AC Off"
+		: effective.window === undefined || effective.window === contextWindow
+			? "AC Auto"
+			: `AC ${formatTokens(effective.window)}`;
+
 	return (
 		<>
-			<BuiltIn {...props} send={wrappedSend} />
-			{session !== undefined && conversation !== undefined && sheet.isOpen(SHEET_ID) ? (
+			<Button density="compact" hierarchy="tertiary" onClick={() => sheet.open(SHEET_ID)}>
+				{label}
+			</Button>
+			{sheet.isOpen(SHEET_ID) ? (
 				<AutocompactSheet
 					conversation={conversation}
 					contextWindow={contextWindow}
