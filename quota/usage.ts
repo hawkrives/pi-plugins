@@ -1,4 +1,5 @@
-// What each service says is used. Neither address is documented: an answer of another shape is `unexpected`.
+// What Claude and Copilot say is used, and how any service is asked. Their addresses aren't documented: an answer of
+// another shape is `unexpected`.
 
 import type { Limit } from "./contract.ts";
 
@@ -14,9 +15,9 @@ export type Usage = { readonly plan: string; readonly limits: Limit[] };
 
 type Json = Record<string, unknown>;
 
-const object = (value: unknown): Json | undefined =>
+export const object = (value: unknown): Json | undefined =>
 	value !== null && typeof value === "object" && !Array.isArray(value) ? (value as Json) : undefined;
-const number = (value: unknown): number | undefined =>
+export const number = (value: unknown): number | undefined =>
 	typeof value === "number" && Number.isFinite(value) ? value : undefined;
 const time = (value: unknown): number | null => {
 	const at = typeof value === "string" ? Date.parse(value) : Number.NaN;
@@ -90,7 +91,12 @@ export function copilotUsage(body: unknown): Usage {
 	};
 }
 
-async function get(url: string, headers: Record<string, string>): Promise<unknown> {
+/** A service's JSON answer. With `mayRefuse`, a 403 is an answer: this sign-in isn't told that. */
+export async function request(
+	url: string,
+	headers: Record<string, string>,
+	mayRefuse = false,
+): Promise<{ readonly forbidden: boolean; readonly body: unknown }> {
 	let response: Response;
 	try {
 		response = await fetch(url, { headers, signal: AbortSignal.timeout(15_000), redirect: "error" });
@@ -98,14 +104,17 @@ async function get(url: string, headers: Record<string, string>): Promise<unknow
 		throw new UsageError("unreachable");
 	}
 	if (response.status === 401) throw new UsageError("signInAgain");
+	if (response.status === 403 && mayRefuse) return { forbidden: true, body: undefined };
 	if (!response.ok)
 		throw new UsageError(response.status >= 500 || response.status === 429 ? "unreachable" : "unexpected");
 	try {
-		return await response.json();
+		return { forbidden: false, body: await response.json() };
 	} catch {
 		throw new UsageError("unexpected");
 	}
 }
+
+const get = async (url: string, headers: Record<string, string>) => (await request(url, headers)).body;
 
 export async function readClaude(access: string): Promise<Usage> {
 	return claudeUsage(
