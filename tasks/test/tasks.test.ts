@@ -7,21 +7,16 @@ import { test } from "node:test";
 import {
 	type Ctx,
 	BACKGROUND_CONTEXT as context,
-	idOf,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	Request,
 	RequestInbox,
-	type SessionId,
-	ThingsList,
 	until,
 	uuidv7,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
-import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
-import { AgentConversation, AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import {
 	callAnswer,
 	ids,
@@ -35,6 +30,7 @@ import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { leftBy, TasksKind } from "../contract.ts";
 import { clone, sh } from "./clones.ts";
 import { installed } from "./installed.ts";
+import { conversationOf } from "./sessions.ts";
 
 test("a task across repositories, from start to finish", { timeout: 180_000 }, async () => {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-tasks-")));
@@ -245,14 +241,4 @@ async function asked(ctx: Ctx<PiRoamPrincipal>) {
 	} finally {
 		await watching.stop();
 	}
-}
-
-/** `session`'s main conversation as the person holds it, its agent on `model` when given. */
-async function conversationOf(session: SessionId, ctx: Ctx<PiRoamPrincipal>, model?: ModelChoice) {
-	const things = await ctx.get(ThingsList, { workspace: session, kind: AgentKind.name, from: "" });
-	const [row] = (await until(things.list, (list) => list.rows.length > 0, within("the agent", ctx))).rows;
-	const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, row!)! });
-	if (model !== undefined) await withTicks(agent, "configure")!.setModel({ model }, ctx);
-	const main = (await until(agent.main, (key) => key !== null, within("the conversation", ctx)))!;
-	return ctx.get(AgentConversation, { session, conversation: main });
 }

@@ -25,6 +25,13 @@ export const messages = tasksPlugin.messages({
 		settingsChanged: (roots: string, folder: string, bookmark: string) =>
 			`These settings were saved elsewhere since you began: ${roots}; ${folder}; ${bookmark}. Save again to replace them.`,
 		open: "Open",
+		needsYou: "Needs you",
+		failedState: "Failed",
+		working: "Working",
+		idle: "Idle",
+		unknownState: "State not available",
+		loadingState: "Loading state…",
+		inboxFailed: (why: string) => `Can't read your Inbox, so no task shows as needing you. ${why}`,
 		finish: "Finish…",
 		checking: "Checking for work that isn't pushed…",
 		safe: "Everything is pushed. Finishing removes the task's folder and archives its session.",

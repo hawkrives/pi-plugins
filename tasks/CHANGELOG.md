@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+- The Tasks page shows whether each task's agent is working, idle, failed or needs you, live, those that need you first.
+
 ## [0.4.0]
 
 - Other plugins can add a part below the tasks on the Tasks page.

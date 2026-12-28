@@ -41,6 +41,7 @@ import { PageParts, TaskParts } from "./contract.web.ts";
 import { TasksIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
+import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
 
 const READ = ["tasks", "settings"] as const;
 const HOME_READ = ["thing"] as const;
@@ -271,15 +272,26 @@ function Current({ held }: { readonly held: HeldTasks }) {
 	const { t } = useMessages(messages);
 	const { tasks } = held.data;
 	const heading = useRef<HTMLHeadingElement>(null);
+	const { states, error } = useTaskStates(tasks.map((task) => task.session));
+	const rank = (task: Task) => STATES.indexOf(states.get(task.session) ?? "idle");
 	return (
 		<Stack align="stretch" gap="medium">
 			<Heading level={2} ref={heading} tabIndex={-1}>
 				{t("current")}
 			</Heading>
 			{tasks.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
-			{tasks.map((task) => (
-				<TaskRow heading={heading} held={held} key={task.session} task={task} />
-			))}
+			<ErrorLine text={error === undefined ? undefined : t("inboxFailed", error)} />
+			{[...tasks]
+				.sort((a, b) => rank(a) - rank(b))
+				.map((task) => (
+					<TaskRow
+						heading={heading}
+						held={held}
+						key={task.session}
+						state={states.get(task.session) ?? "idle"}
+						task={task}
+					/>
+				))}
 		</Stack>
 	);
 }
@@ -287,10 +299,12 @@ function Current({ held }: { readonly held: HeldTasks }) {
 function TaskRow({
 	held,
 	task,
+	state,
 	heading,
 }: {
 	readonly held: HeldTasks;
 	readonly task: Task;
+	readonly state: TaskState;
 	/** Where the focus goes once this row is gone. */
 	readonly heading: RefObject<HTMLHeadingElement | null>;
 }) {
@@ -321,7 +335,10 @@ function TaskRow({
 		<Stack align="stretch" data-tasks-task={task.slug} gap="small">
 			<Stack align="center" direction="row" gap="small" wrap="wrap">
 				<div style={{ flex: "1 1 12rem" }}>
-					<div style={{ overflowWrap: "anywhere" }}>{task.name}</div>
+					<Stack align="center" direction="row" gap="small" wrap="wrap">
+						<span style={{ overflowWrap: "anywhere" }}>{task.name}</span>
+						<TaskStateLabel state={state} />
+					</Stack>
 					<Secondary>{task.repos.map((repo) => repo.name).join(", ")}</Secondary>
 				</div>
 				<Button
