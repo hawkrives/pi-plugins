@@ -25,6 +25,10 @@ export type Timing = {
 	peek: number;
 	/** and how long when it can't be asked. */
 	gone: number;
+	/** The wait between looks at an MR whose changes are pushed, */
+	pushedWait: number;
+	/** and how long after a push it is looked at: GitLab is still settling. */
+	settle: number;
 	/** The longest wait between looks at a quiet issue. */
 	longestIssueWait: number;
 	/** How long an ended MR an agent asked for is still listed. */
@@ -42,6 +46,8 @@ export function timing(scale = 1): Timing {
 		longestWait: 15 * MINUTE,
 		longestSearch: 5 * MINUTE,
 		longestIssueWait: DAY,
+		pushedWait: 5 * MINUTE,
+		settle: 2 * SECOND,
 		peek: 5 * SECOND,
 		gone: 2 * MINUTE,
 		keepEnded: DAY,

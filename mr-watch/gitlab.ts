@@ -26,7 +26,7 @@ import { type Job, type MrState, type Pipeline, type PipelineStatus, writerOf } 
 /** GitLab limits how complex one query may be: it allows 4 of these, and refuses 6. */
 const BATCH = 3;
 
-const MERGE_REQUEST = `state conflicts detailedMergeStatus approved
+const MERGE_REQUEST = `id state conflicts detailedMergeStatus approved
  notes(last: 20, filter: ONLY_COMMENTS) { nodes { id createdAt url body author { username bot }
   lastEditedAt lastEditedBy { username } } }
  resolvableDiscussionsCount resolvedDiscussionsCount
@@ -74,6 +74,9 @@ export function stateOf(host: string, me: string, project: Json): MrState | unde
 	const merge = textOf(mr.detailedMergeStatus);
 	const pipeline = pipelineOf(host, mr.headPipeline);
 	return {
+		...(typeof mr.id === "string" && typeof project.id === "string"
+			? { gitlab: { mr: mr.id, project: project.id } }
+			: {}),
 		lifecycle: mr.state === "merged" ? "merged" : mr.state === "closed" ? "closed" : "open",
 		// `conflicts` is false until GitLab has checked.
 		...(["UNCHECKED", "CHECKING", "PREPARING"].includes(merge) ? {} : { conflict: mr.conflicts === true }),
@@ -128,7 +131,7 @@ async function foundFor(run: Run, host: string, project: string, branch: string)
 }
 
 const projectQuery = (ref: MrRef, i: number, fields: string) =>
-	`m${i}: project(fullPath: ${JSON.stringify(ref.project)}) { mr: mergeRequest(iid: "${ref.number}") { ${fields} } }`;
+	`m${i}: project(fullPath: ${JSON.stringify(ref.project)}) { id mr: mergeRequest(iid: "${ref.number}") { ${fields} } }`;
 
 const emoji = "awardEmoji { nodes { name user { username } } }";
 const hasEyes = (me: string, subject: Json) =>
@@ -137,7 +140,7 @@ const hasEyes = (me: string, subject: Json) =>
 export const gitlab: Forge = {
 	kind: "gitlab",
 	async eyes(run, ref) {
-		const fields = `id author { username } ${emoji}`;
+		const fields = `author { username } ${emoji}`;
 		const query = `query { me: currentUser { username } ${projectQuery(ref, 0, fields)} }`;
 		const [asked] = await graphql(run, "glab", ref.host, query, 1, (me, project) => {
 			const mr = project?.mr;

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.0]
+
+- Hears of a GitLab MR's changes within seconds, over GitLab's websocket.
+
 ## [0.4.0]
 
 - Takes your `/mosa` comments as instructions, once you turn that on, and shows with 👀 where they reach an agent.
