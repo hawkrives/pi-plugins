@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.6.0]
+
+- A page of its own, from Home or the sidebar: every watched request with the sessions that hear of it, where you can
+  mute one or stop its watch. The `/mosa` settings, and the requests of sessions with no task, moved there from the
+  Tasks page.
+
 ## [0.5.1]
 
 - Starts again on a Pi that had 0.1.1: what it stored is taken over.

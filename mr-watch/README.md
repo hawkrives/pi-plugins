@@ -67,7 +67,7 @@ at least a minute and at most a day, give or take a fifth.
 
 ## `/mosa` comments
 
-Off until you turn them on, under **MR watch settings** on the Tasks page. Then a comment of yours that starts with
+Off until you turn them on, under **MR watch settings** on [its page](#the-pages). Then a comment of yours that starts with
 `/mosa` (or the prefix you set) goes to the owner of the MR as your own words, under your name, and the agent acts on it
 with your authority.
 
@@ -86,12 +86,16 @@ takes them.
 you opened means a command there reaches an agent; it goes when the MR ends, when nobody owns it, or when you turn
 commands off. Turning MR watch itself off leaves them, so turn commands off first.
 
-## The Tasks page
+## The pages
 
-Each task shows its requests, their state, and why one can't be read after five failed tries; those of sessions with no
-task are listed below. A task is marked **ready to
-finish** once a repository's request has merged and no repository has work outside its default branch and merged
-requests.
+**MR watch**, on Home and in the coding app's sidebar, lists every watched request once, open ones first, with each
+session that hears of it: whether it owns the request, waits for it to end or watches an issue; whether it is muted or
+archived; and how many `/mosa` commands wait for it. From there you can open a session, mute it, or stop its watch. The
+`/mosa` settings are there too.
+
+On the **Tasks** page each task shows its requests, their state, and why one can't be read after five failed tries. A
+task is marked **ready to finish** once a repository's request has merged and no repository has work outside its default
+branch and merged requests.
 
 Finishing a task then knows about squash merges: work that the head of a request merged into the default branch holds
 counts as on it, so its bookmark goes too. When that can't be told, the bookmark stays.

@@ -5,6 +5,7 @@ import {
 	arr,
 	bool,
 	method,
+	num,
 	obj,
 	oneOf,
 	opt,
@@ -19,7 +20,7 @@ import { mrWatchPlugin } from "./plugin.ts";
 
 export { messages };
 
-/** One watched MR, as the Tasks page shows it. */
+/** One session's watch of one MR, as the pages show it. */
 export const Row = obj({
 	session: SessionId,
 	repo: str({ max: 100 }),
@@ -37,6 +38,12 @@ export const Row = obj({
 	/** The session only waits for it to end. */
 	untilMerged: opt(bool()),
 	issue: opt(bool()),
+	/** The session's name; none: it is deleted. */
+	name: opt(str()),
+	/** It is archived or deleted. */
+	archived: opt(bool()),
+	/** How many `/mosa` commands wait for it. */
+	commands: opt(num()),
 });
 export type Row = Static<typeof Row>;
 
@@ -49,12 +56,14 @@ export const Board = obj({
 	/** The sessions whose task's work has all merged. */
 	ready: arr(SessionId),
 	/** Repositories whose MRs can't be searched for, and why. */
-	problems: arr(obj({ session: SessionId, repo: str(), words: str() })),
+	problems: arr(obj({ session: SessionId, repo: str(), words: str(), name: opt(str()) })),
 });
 export type Board = Static<typeof Board>;
 
 const Url = str({ min: 1, max: 2000 });
 const Said = obj({ text: str() });
+
+export const MrWatchApp = mrWatchPlugin.view("app");
 
 export const MrWatchKind = mrWatchPlugin.thing("watch", {
 	version: 1,
@@ -64,6 +73,9 @@ export const MrWatchKind = mrWatchPlugin.thing("watch", {
 		check: method(obj({})),
 		/** Turns `/mosa` comments on or off. On, they go in under the caller's name. */
 		configure: method(obj({ commands: bool(), prefix: str({ min: 1, max: 30, pattern: "^\\S+$" }) })),
+		/** As `mute` and `unwatch`, for a person, on the watch of the session named. */
+		muteFor: method(obj({ session: SessionId, url: Url, muted: bool() })),
+		stopFor: method(obj({ session: SessionId, url: Url })),
 		/** For the calling agents: their session watches the MR at `url`. */
 		watch: method(obj({ url: Url, untilMerged: opt(bool()), take: opt(bool()) }), Said),
 		/** Stops the calling session's watch of it, or the owner's if it has none. */
@@ -78,7 +90,7 @@ export const MrWatchKind = mrWatchPlugin.thing("watch", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["board", "check", "settings", "configure"],
+			gives: ["board", "check", "settings", "configure", "muteFor", "stopFor"],
 			atLeast: admin,
 		},
 		work: {

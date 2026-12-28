@@ -1,4 +1,4 @@
-// MR watch's part of the Tasks page in a real browser. It needs Chromium: CHROMIUM_BIN names it, and without one the
+// MR watch's page and its part of the Tasks page in a real browser. It needs Chromium: CHROMIUM_BIN names it, and without one the
 // test is skipped.
 
 import assert from "node:assert/strict";
@@ -35,7 +35,7 @@ import { forgeClone, plainSession, push } from "./setup.ts";
 const VIEW = { width: 390, height: 844, phone: true };
 const skip = process.env.CHROMIUM_BIN === undefined ? "CHROMIUM_BIN isn't set" : false;
 
-test("shows a task's merge request and that it is ready", { skip, timeout: 180_000 }, async () => {
+test("shows merge requests and who hears of them", { skip, timeout: 180_000 }, async () => {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-mr-watch-page-")));
 	const forge = fakeForge(dir);
 	process.env.PI_MR_WATCH_TIME_SCALE = "0.02";
@@ -86,9 +86,29 @@ test("shows a task's merge request and that it is ready", { skip, timeout: 180_0
 				await send.submit({ parts: ["Watch it."], whenBusy: "followUp", requestId: "w" }, ctx);
 			}, context);
 		}, context);
-		await browser.wait('document.querySelector("[data-mr-watch-others]") !== null');
-		assert.match(await browser.text("[data-mr-watch-others]"), /o\/api#7 · open, no pipeline[\s\S]*Open session/);
-		await looks(page, "/tmp/pi-mr-watch", "others", VIEW);
+		// It is on Home.
+		await page.open("/");
+		await browser.wait('document.body.innerText.includes("MR watch")');
+		await looks(page, "/tmp/pi-mr-watch", "home", VIEW);
+
+		// MR watch's own page lists both, each with the session that hears of it.
+		await page.open("/?app=natsume.mr-watch.app");
+		await browser.wait("document.querySelector('[data-mr-watch-request=\"o/api#7\"]') !== null");
+		assert.match(
+			await browser.text('[data-mr-watch-request="o/api#1"]'),
+			/pipeline failed[\s\S]*Fix[\s\S]*owner · api/,
+		);
+		assert.match(await browser.text('[data-mr-watch-request="o/api#7"]'), /no pipeline[\s\S]*owner/);
+		await looks(page, "/tmp/pi-mr-watch", "page", VIEW);
+
+		const seventh = '[data-mr-watch-request="o/api#7"]';
+		await browser.click(`${seventh} [data-mr-watch-mute]`);
+		await browser.wait(`document.querySelector('${seventh}').innerText.includes("muted")`);
+		await browser.click(`${seventh} [data-mr-watch-stop]`);
+		await browser.wait('document.querySelector("[data-mr-watch-ask]") !== null');
+		await looks(page, "/tmp/pi-mr-watch", "stop", VIEW);
+		await browser.click("[data-mr-watch-ask] button:last-of-type");
+		await browser.wait(`document.querySelector('${seventh}') === null`);
 
 		await browser.click("[data-mr-watch-settings] summary");
 		await browser.click("[data-mr-watch-commands]");
@@ -96,6 +116,8 @@ test("shows a task's merge request and that it is ready", { skip, timeout: 180_0
 		await browser.click("[data-mr-watch-save]");
 		await browser.wait('document.querySelector("[data-mr-watch-save]").disabled');
 		forge.write([{ ...pr, state: "MERGED", endedAt: new Date().toISOString() }, unrelated]);
+		await browser.wait('document.querySelector("[data-mr-watch-request]").innerText.includes("merged")');
+		await page.open("/?app=natsume.tasks.app");
 		await browser.wait('document.querySelector("[data-mr-watch-ready]") !== null');
 		await looks(page, "/tmp/pi-mr-watch", "ready", VIEW);
 	} finally {

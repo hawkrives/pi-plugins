@@ -1,36 +1,45 @@
-// On the Tasks page: under each task its MRs and whether it is ready to finish, and below the tasks the MRs that sessions
-// with no task watch.
+// MR watch's page: every watched MR with the sessions that hear of it, and the settings of `/mosa` comments. On the Tasks
+// page: under each task its MRs and whether it is ready to finish.
 
 import { Button, Field, Heading, Input, Link, Stack } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
+	appView,
 	CheckRow,
+	ConfirmPopover,
 	ErrorLine,
+	homePath,
+	navigate,
 	RowList,
 	type ThingViewProps,
+	TitleRow,
 	useAction,
 	useHeld,
 	useLinks,
 	useMessages,
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
-import { useState } from "react";
-import { LoadingStatus, Secondary } from "../shared/page.tsx";
-import { PageParts, TaskParts } from "../tasks/contract.web.ts";
-import { type Board, MrWatchHome, MrWatchKind, type Row, type Settings } from "./contract.ts";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
+import { type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { LoadingStatus, NotReady, PageColumn, Secondary } from "../shared/page.tsx";
+import { TaskParts } from "../tasks/contract.web.ts";
+import { type Board, MrWatchApp, MrWatchHome, MrWatchKind, type Row, type Settings } from "./contract.ts";
+import { MrWatchIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { mrWatchPlugin } from "./plugin.ts";
 
 const READ = ["board"] as const;
-const SETTINGS = ["settings"] as const;
+const PAGE = ["board", "settings"] as const;
 const HOME_READ = ["thing"] as const;
 
 export default defineFacet((_host, self) => {
 	self.contribute(TaskParts, [{ part: mrWatchPlugin.id("merge-requests"), component: MergeRequests }]);
-	self.contribute(PageParts, [
-		{ part: mrWatchPlugin.id("others"), component: Others },
-		{ part: mrWatchPlugin.id("commands"), component: CommandSettings },
+	appView(self, { id: MrWatchApp, title: messages.message("title"), icon: MrWatchIcon, component: MrWatchPage });
+	homePart(self, { slot: "tile", part: mrWatchPlugin.id("tile"), component: MrWatchTile });
+	self.contribute(CodingRailSections, [
+		{ slot: "header", part: mrWatchPlugin.id("rail"), order: 4, component: RailButton },
 	]);
 	self.contribute(Translations, messages.translations);
 });
@@ -102,53 +111,199 @@ function MergeRequests({ session }: { readonly session: SessionId }) {
 	);
 }
 
-/** The MRs watched by sessions that have no task. A wait or a failure is said under the tasks already. */
-function Others({ tasks }: { readonly tasks: readonly SessionId[] }) {
+/** Three checks on a line, one to the side. */
+const REQUESTS: PixelGlyph = {
+	columns: 5,
+	cells: [
+		[0, 0, "blue"],
+		[0, 1, "blue"],
+		[0, 2, "blue"],
+		[0, 3, "blue"],
+		[0, 4, "blue"],
+		[2, 1, "yellow"],
+		[3, 2, "yellow"],
+		[4, 3, "coral"],
+		[4, 4, "coral"],
+	],
+};
+
+/** The tile, for owners only (`MrWatchHome` admits nobody else). */
+function MrWatchTile({ onTile }: HomeTileProps) {
 	const { t } = useMessages(messages);
-	const links = useLinks();
-	const watched = useWatched();
-	if (watched.kind === "failed" && tasks.length === 0) {
-		return <ErrorLine text={t("cannotLoad", watched.error ?? "")} />;
-	}
-	if (watched.kind !== "ready") return null;
-	const rows = watched.board.rows.filter((row) => !tasks.includes(row.session));
-	if (rows.length === 0) return null;
+	const owner = useHeld(MrWatchHome, {}, HOME_READ).kind === "ready";
+	const title = t("title");
+	useLayoutEffect(() => {
+		onTile(owner ? { title, glyph: REQUESTS, path: homePath([], MrWatchApp) } : null);
+	}, [onTile, owner, title]);
+	return null;
+}
+
+/** In the coding app's sidebar, for owners only. */
+function RailButton() {
+	const { t } = useMessages(messages);
+	if (useHeld(MrWatchHome, {}, HOME_READ).kind !== "ready") return null;
 	return (
-		<Stack align="stretch" data-mr-watch-others gap="medium">
-			<Heading level={2}>{t("others")}</Heading>
-			{rows.map((row) => (
-				<Stack align="center" direction="row" gap="small" key={`${row.session} ${row.url}`} wrap="wrap">
-					<div style={{ flex: "1 1 12rem" }}>
-						<MergeRequest row={row} />
-					</div>
-					<Button
-						aria-label={t("openSessionOf", row.label)}
-						hierarchy="tertiary"
-						onClick={() =>
-							links.open({ kind: "workspace", workspace: row.session }, { kind: "app", app: CodingApp })
-						}
-					>
-						{t("openSession")}
-					</Button>
+		<Button
+			data-mr-watch-open
+			hierarchy="tertiary"
+			iconStart={<MrWatchIcon />}
+			onClick={() => navigate(homePath([], MrWatchApp))}
+			style={{ justifyContent: "start", width: "100%" }}
+		>
+			{t("title")}
+		</Button>
+	);
+}
+
+function MrWatchPage() {
+	const { t } = useMessages(messages);
+	const home = useHeld(MrWatchHome, {}, HOME_READ);
+	const id = home.kind === "ready" ? home.held.data.thing : "";
+	const thing = id === "" ? undefined : (id as IdOf<typeof MrWatchKind>);
+	const watch = useThing(MrWatchKind, PI_WORKSPACE, thing, PAGE);
+	const heading = useRef<HTMLHeadingElement>(null);
+	if (watch.kind !== "ready") return <NotReady holds={[home, watch]} loading={t("loading")} />;
+	const { rows, problems } = watch.held.data.board;
+	/** One entry per request, the open ones first, each with its owner before those that wait. */
+	const requests = [...Map.groupBy(rows, (row) => row.url).values()]
+		.map((watches) => watches.toSorted((a, b) => Number(a.untilMerged) - Number(b.untilMerged)))
+		.sort(
+			([a], [b]) =>
+				Number(a!.lifecycle !== "open") - Number(b!.lifecycle !== "open") || a!.label.localeCompare(b!.label),
+		);
+	return (
+		<PageColumn>
+			<div ref={heading} tabIndex={-1}>
+				<TitleRow level={1} name={t("title")} />
+			</div>
+			{requests.length === 0 ? <Secondary>{t("none_watched")}</Secondary> : null}
+			{requests.map((watches) => (
+				<Request heading={heading} held={watch.held} key={watches[0]!.url} watches={watches} />
+			))}
+			{problems.length === 0 ? null : (
+				<Stack align="stretch" gap="small">
+					<Heading level={2}>{t("searchProblems")}</Heading>
+					{problems.map(({ session, repo, words, name }) => (
+						<ErrorLine key={`${session} ${repo}`} text={`${name ?? t("unnamed")}, ${repo}: ${words}`} />
+					))}
 				</Stack>
+			)}
+			<CommandForm held={watch.held} />
+		</PageColumn>
+	);
+}
+
+type Heard = {
+	readonly held: HeldPage;
+	/** Where the focus goes once a session's line is gone. */
+	readonly heading: RefObject<HTMLDivElement | null>;
+};
+
+/** One request: where it stands, and every session that hears of it. */
+function Request({ watches, ...rest }: Heard & { readonly watches: readonly Row[] }) {
+	const { t } = useMessages(messages);
+	const first = watches[0]!;
+	const open = first.lifecycle === "open";
+	const said = [
+		t(first.lifecycle),
+		open && !first.issue ? t(first.pipeline) : "",
+		open && watches.some((row) => row.conflict) ? t("conflict") : "",
+	];
+	const problem = watches.find((row) => row.problem !== "")?.problem;
+	return (
+		<Stack align="stretch" data-mr-watch-request={first.label} gap="small">
+			<div data-selectable>
+				<Heading level={2}>
+					<Link href={first.url} rel="noreferrer" target="_blank">
+						{first.label}
+					</Link>
+				</Heading>
+				<Secondary>{said.filter((each) => each !== "").join(", ")}</Secondary>
+				{open && !first.issue && first.untilMerged ? <Secondary>{t("noOwner")}</Secondary> : null}
+				<ErrorLine text={problem === undefined ? undefined : t("cannotRead", problem)} />
+			</div>
+			{watches.map((row) => (
+				<Listener key={row.session} row={row} {...rest} />
 			))}
 		</Stack>
 	);
 }
 
-/** Whether `/mosa` comments are taken. Turning them on gives whoever can write as the person their authority. */
-function CommandSettings() {
-	const home = useHeld(MrWatchHome, {}, HOME_READ);
-	const id = home.kind === "ready" ? home.held.data.thing : "";
-	const thing = id === "" ? undefined : (id as IdOf<typeof MrWatchKind>);
-	const watch = useThing(MrWatchKind, PI_WORKSPACE, thing, SETTINGS);
-	// A wait or a failure is said under the tasks already.
-	return watch.kind === "ready" ? <CommandForm held={watch.held} /> : null;
+function Listener({ row, held, heading }: Heard & { readonly row: Row }) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const action = useAction(held);
+	const manage = held.can.manage;
+	const { session, url, label } = row;
+	const name = row.name ?? t("unnamed");
+	const muted = row.muted === true;
+	const said = [
+		row.issue ? t("watching") : row.untilMerged ? t("waiting") : t("owner"),
+		row.repo,
+		muted ? t("muted") : "",
+		row.archived ? t("archived") : "",
+		row.held ? t("held") : "",
+		row.commands ? t("commandsWait", row.commands) : "",
+	];
+	const stop = async () => {
+		const result = await action.run((ctx) => manage!.stopFor({ session, url }, ctx));
+		if (result.kind === "done") heading.current?.focus();
+	};
+	return (
+		<Stack align="stretch" data-mr-watch-listener={name} gap="xxSmall">
+			<Stack align="center" direction="row" gap="small" wrap="wrap">
+				<div style={{ flex: "1 1 12rem", overflowWrap: "anywhere" }}>
+					<div>{name}</div>
+					<Secondary>{said.filter((each) => each !== "").join(" · ")}</Secondary>
+				</div>
+				<Stack align="center" direction="row" gap="small" wrap="wrap">
+					{row.archived ? null : (
+						<Button
+							aria-label={t("openSession", name)}
+							hierarchy="tertiary"
+							onClick={() =>
+								links.open({ kind: "workspace", workspace: session }, { kind: "app", app: CodingApp })
+							}
+						>
+							{t("openButton")}
+						</Button>
+					)}
+					{manage === undefined ? null : (
+						<>
+							<Button
+								aria-label={muted ? t("unmuteOf", name, label) : t("muteOf", name, label)}
+								data-mr-watch-mute
+								hierarchy="tertiary"
+								onClick={() => action.run((ctx) => manage.muteFor({ session, url, muted: !muted }, ctx))}
+								pending={action.pending}
+							>
+								{muted ? t("unmute") : t("mute")}
+							</Button>
+							<ConfirmPopover
+								act={t("stop")}
+								data={{ "data-mr-watch-ask": "" }}
+								onConfirm={stop}
+								text={t("stopText", name)}
+								title={t("stopTitle", label)}
+								trigger={
+									<Button aria-label={t("stopOf", name, label)} data-mr-watch-stop hierarchy="tertiary">
+										{t("stop")}
+									</Button>
+								}
+							/>
+						</>
+					)}
+				</Stack>
+			</Stack>
+			<ErrorLine text={action.error} />
+		</Stack>
+	);
 }
 
-type HeldSettings = ThingViewProps<typeof MrWatchKind, typeof SETTINGS>["held"];
+type HeldPage = ThingViewProps<typeof MrWatchKind, typeof PAGE>["held"];
 
-function CommandForm({ held }: { readonly held: HeldSettings }) {
+/** Whether `/mosa` comments are taken. Turning them on gives whoever can write as the person their authority. */
+function CommandForm({ held }: { readonly held: HeldPage }) {
 	const { t } = useMessages(messages);
 	const manage = held.can.manage;
 	const saved = held.data.settings;

@@ -147,7 +147,11 @@ test("a task's merge requests, from failing to finished", { timeout: 180_000 }, 
 			await above.archiveWorkspace({ workspace: session, archived: true }, ctx);
 			const third = { id: "n3", author: "dee", body: "still?", at: now() };
 			forge.write([apiMr(), { ...webMr(), comments: [note, third] }]);
-			await until(watch.board, (board) => board.rows.some((row) => row.held), within("held news", ctx));
+			const held = await until(watch.board, (board) => board.rows.some((row) => row.held), within("held news", ctx));
+			// The page still names it.
+			const row = held.rows.find((each) => each.held)!;
+			assert.equal(row.archived, true);
+			assert.equal(row.name, "Fix");
 			await above.archiveWorkspace({ workspace: session, archived: false }, ctx);
 			const read = await readingOf(session, ctx, model);
 			await until(
