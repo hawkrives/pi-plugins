@@ -147,16 +147,32 @@ function AutocompactFooterButton({ where }: ComposerButtonProps) {
 
 	if (!canConfigure || session === undefined || conversation === undefined) return null;
 
-	const label = !effective.enabled
-		? "AC Off"
+	const stateText = !effective.enabled
+		? "Off"
 		: effective.window === undefined || effective.window === contextWindow
-			? "AC Auto"
-			: `AC ${formatTokens(effective.window)}`;
+			? "Auto"
+			: formatTokens(effective.window);
+	const color = !effective.enabled
+		? "var(--semantic-color-text-negative)"
+		: effective.window !== undefined && effective.window !== contextWindow
+			? "var(--semantic-color-text-warning)"
+			: "var(--semantic-color-text-secondary)";
 
 	return (
 		<>
-			<Button density="compact" hierarchy="tertiary" onClick={() => sheet.open(SHEET_ID)}>
-				{label}
+			<Button
+				aria-label={`Autocompact: ${stateText}`}
+				density="compact"
+				hierarchy="tertiary"
+				onClick={() => sheet.open(SHEET_ID)}
+				style={{
+					color,
+					font: "var(--semantic-typography-ui-tertiary)",
+					letterSpacing: "var(--semantic-typography-ui-tertiary-letter-spacing)",
+				}}
+				title={`Autocompact: ${stateText}`}
+			>
+				AC
 			</Button>
 			{sheet.isOpen(SHEET_ID) ? (
 				<AutocompactSheet

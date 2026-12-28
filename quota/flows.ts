@@ -3,7 +3,8 @@
 import type { FlowName } from "@earendil-works/pi-roam/v1/auth";
 import type { Service } from "./contract.ts";
 
-export const FLOWS: Readonly<Record<Service, FlowName>> = {
+export const FLOWS: Readonly<Record<Service | "openrouter", FlowName>> = {
 	claude: "pi.providers.anthropic" as FlowName,
 	copilot: "pi.providers.github-copilot" as FlowName,
+	openrouter: "pi.providers.openrouter" as FlowName,
 };

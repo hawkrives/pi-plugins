@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.quota",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"title": "Quota",
-	"description": "A Quota page: how much is left of your claude.ai and GitHub Copilot subscriptions.",
+	"description": "A Quota page: how much is left of your claude.ai and GitHub Copilot subscriptions, and of your OpenRouter credit.",
 	"icon": "monitoring",
 	"requires": ["pi.auth", "pi.coding", "pi.providers", "pi.secrets", "pi.sign-in"]
 }
