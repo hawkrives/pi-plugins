@@ -4,6 +4,7 @@ import {
 	arr,
 	type Context,
 	type Ctx,
+	contribute,
 	defineFacet,
 	forbidden,
 	type JsonValue,
@@ -22,6 +23,7 @@ import {
 	type RequestSettledValue,
 	raiseAsAgents,
 	ToolTask,
+	WorkerRuntime,
 	withRequestInvocation,
 } from "@earendil-works/pi-roam/v1/worker";
 import {
@@ -41,25 +43,34 @@ import {
 	FoundRepo,
 	leftBy,
 	START_TOOL,
+	START_WORKERS_TOOL,
 	StartInput,
 	StartRequest,
+	StartWorkersRequest,
 	Task,
 	TasksKind,
 } from "./contract.ts";
 import { guide } from "./guide.ts";
 import { tasksPlugin } from "./plugin.ts";
+import { SUBAGENTS_OR_WORKERS } from "./subagents.ts";
+import { startedSchema, workerHooks, workersTool } from "./workers-agent.ts";
 
 type Here = SessionObjects["here"];
 
 /** The Pi's tasks, as the agents may use them. */
-async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
+export async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 	const found = await inEffectAt(here, undefined, TasksKind, ctx);
 	const granted = found === undefined ? undefined : withTicks(found, "work");
 	if (granted === undefined) throw forbidden("tasks: tasks are disabled here");
 	return granted;
 }
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	let runtime: () => WorkerRuntime | undefined = () => undefined;
+	contribute(host, tasksPlugin.id("runtime"), (part) => {
+		const values = part.registry(WorkerRuntime);
+		runtime = () => values.value;
+	});
 	/** The session's place, once its tools are built: the gate reads the task's state through it. */
 	let place: Here | undefined;
 	thingHarness(self, TasksKind, () => ({
@@ -76,9 +87,24 @@ export default defineFacet((_host, self) => {
 			"Tasks: your session's task across several repositories: see its repositories, ask to add more, to start another task, or to finish yours.",
 		tools: ({ here }) => {
 			place = here;
-			return [mine(here), repos(here), add(here), start(here), finish(here)];
+			return [
+				mine(here),
+				repos(here),
+				add(here),
+				start(here),
+				finish(here),
+				startWorkers(here),
+				workersTool(here, work),
+			];
 		},
-		hooks: [askFirst(() => place)],
+		hooks: [
+			askFirst(() => place),
+			...workerHooks(
+				() => place,
+				work,
+				() => runtime(),
+			),
+		],
 	});
 });
 
@@ -142,6 +168,31 @@ function start(here: Here) {
 	});
 }
 
+function startWorkers(here: Here) {
+	return defineTool({
+		name: "start-workers",
+		description:
+			"Proposes workers for your session's task: each a task of its own, with an agent in fresh checkouts. A person " +
+			`reads every prompt and allows all of them or none. ${SUBAGENTS_OR_WORKERS} Each worker's \`sources\` are \`path\`s ` +
+			"from `repos`; `from`: `default` (the default branch on the remote) or `coordinator` (your last commit in " +
+			"the repositories you share: commit first, and don't rewrite those commits while it runs). A worker knows " +
+			"nothing of this conversation: put all it needs in `prompt`. `model`: only to choose one. Answers " +
+			"`{ workers: [{ name, session?, error? }] }`; you then hear from them by yourself.",
+		parameters: StartWorkersRequest.input,
+		structuredOutputSchema: startedSchema,
+		execute: async ({ workers }, api, context) => {
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (asked === undefined) throw forbidden("tasks: a person has to allow these workers first");
+			const { request } = asked;
+			const started = await chord(
+				async (ctx) => (await work(here, ctx)).startWorkers({ request, workers }, ctx),
+				context,
+			);
+			return answered({ workers: started });
+		},
+	});
+}
+
 function finish(here: Here) {
 	return defineTool({
 		name: "finish",
@@ -194,6 +245,14 @@ function question(name: string, given: Readonly<Record<string, unknown>>, report
 				raiseAsAgents(StartRequest, { input, why: "The agent wants to start a new task." }, context),
 		};
 	}
+	if (name === START_WORKERS_TOOL) {
+		const input = { why: given.why, workers: given.workers } as Static<typeof StartWorkersRequest.input>;
+		return {
+			input,
+			raise: (context: Context) =>
+				raiseAsAgents(StartWorkersRequest, { input, why: input.why.slice(0, 400) }, context),
+		};
+	}
 	if (name === FINISH_TOOL && report !== undefined) {
 		const input = { report };
 		return {
@@ -230,6 +289,14 @@ const askFirst = (place: () => Here | undefined) =>
 					}
 				}
 				if (report === undefined) return { block: "The task can't be read now: try again." };
+			}
+			// Refused before anyone is asked.
+			const at = call.name === START_WORKERS_TOOL ? place() : undefined;
+			// Once asked about, their names are settled: only the first look checks them.
+			if (at !== undefined && (await api.memo<Asked>(ASKED, context)) === undefined) {
+				const { workers } = call.arguments as Static<typeof StartWorkersRequest.input>;
+				const why = await chord(async (ctx) => (await work(at, ctx)).checkWorkers({ workers }, ctx), context);
+				if (why !== "") return { block: why };
 			}
 			const ask = question(call.name, call.arguments, report);
 			if (ask === undefined) return undefined;

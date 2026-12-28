@@ -25,6 +25,26 @@ the device Pi runs on.
   Ignored files alone don't stop you. A new line since the list you saw does, but a new file inside a folder shown as
   one line adds none, so it goes unless it is one of the files named.
 
+## Coordinators and workers
+
+A task's agent can split its work: it proposes workers (`natsume__tasks__tasks__start_workers`), each a task of its own
+with its name, repositories, prompt and maybe a model. You read every prompt and allow all of them or none (8 at most).
+The Tasks page shows them under their coordinator. Subagents, which Pi has already, are for small parallel work inside
+one task; workers are for work that needs its own checkouts or pull request, that you can watch and step into.
+
+- **Start**: a worker starts from the default branch, or from its coordinator's last commit, which needs no push: both
+  are workspaces of one clone.
+- **Coming back**: a worker pushes its own pull request, or leaves its commits on its bookmark for the coordinator to
+  rebase onto its own.
+- **Talking**: with Agent to agent's `send`. The coordinator also hears, without asking, when a worker ends its turn
+  (with its answer), fails, is stopped or waits on a request. A question asked in plain text ends a turn.
+- **A limit**: a worker and its coordinator get 20 messages and notices since you last wrote to either. Then they stop,
+  the coordinator is told, and the page says so until you write to one. What a worker ends with while paused isn't sent.
+  A message between two workers counts against both; writing to their coordinator starts all of them again.
+- **Ending**: only you finish workers, and a coordinator can't be finished while it has any. Workers can't have workers.
+
+A worker's session looks for its own open requests every two seconds while it runs, since Pi tells no plugin of them.
+
 ## What it does to your clones
 
 - A clone that only has git becomes a colocated jj repository the first time a task uses it.

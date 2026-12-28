@@ -8,7 +8,12 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 export const MARKER = ".pi-task.json";
 
 export type MarkedRepo = { readonly name: string; readonly source: string; readonly bookmark: string };
-export type Marked = { readonly task: string; readonly repos: readonly MarkedRepo[] };
+export type Marked = {
+	readonly task: string;
+	readonly repos: readonly MarkedRepo[];
+	/** A worker's coordinator: its session. */
+	readonly coordinator?: string;
+};
 
 /** A repository's folder name: one step below the task's folder, never a hidden one or a way out. */
 export const REPO_NAME = /^[A-Za-z0-9_][A-Za-z0-9._-]{0,99}$/;
@@ -26,14 +31,14 @@ export function parseMarker(text: string): Marked | undefined {
 		return undefined;
 	}
 	if (typeof value !== "object" || value === null) return undefined;
-	const { task, repos } = value as { task?: unknown; repos?: unknown };
+	const { task, repos, coordinator } = value as { task?: unknown; repos?: unknown; coordinator?: unknown };
 	if (typeof task !== "string" || !Array.isArray(repos)) return undefined;
 	const read: MarkedRepo[] = [];
 	for (const repo of repos as Partial<MarkedRepo>[]) {
 		if (typeof repo?.name !== "string" || !REPO_NAME.test(repo.name)) return undefined;
 		read.push({ name: repo.name, source: String(repo.source ?? ""), bookmark: String(repo.bookmark ?? "") });
 	}
-	return { task, repos: read };
+	return { task, repos: read, ...(typeof coordinator === "string" ? { coordinator } : {}) };
 }
 
 /** The marker in `folder`; `undefined` when the folder is no task's. */

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.8.0]
+
+- A task's agent can propose workers, each a task of its own, which you allow as a set. The coordinator hears when
+  one ends its turn, fails or needs you.
+- A task an agent proposed had no model when no Session defaults named one: it takes that agent's now.
+
 ## [0.7.0]
 
 - Before finishing, see what is deleted that exists nowhere else, ignored files such as `.env` among it. A yes covers
