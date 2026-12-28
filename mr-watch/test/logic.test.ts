@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import { isTokensHost, type Run } from "../forge.ts";
-import { github, pipelineOf, stateOf } from "../github.ts";
+import { github, issueStateOf, pipelineOf, stateOf } from "../github.ts";
 import { gitlab, pipelineOf as gitlabPipeline, stateOf as gitlabState } from "../gitlab.ts";
-import { compose } from "../message.ts";
+import { compose, composeIssue } from "../message.ts";
 import { isReady, repoMerge } from "../ready.ts";
-import { mrRef, parseMrUrl, parseRemote } from "../refs.ts";
+import { isGitLabIssue, isIssue, mrRef, parseIssueUrl, parseMrUrl, parseRemote } from "../refs.ts";
 import {
 	diff,
 	type Event,
@@ -16,6 +16,7 @@ import {
 	type PipelineStatus,
 	settle,
 	stillTrue,
+	summary,
 	type Writer,
 	writerOf,
 } from "../state.ts";
@@ -433,5 +434,55 @@ describe("a task is ready", () => {
 		assert.ok(isReady(["merged", "no_work"]));
 		assert.ok(!isReady(["merged", "not_merged"]));
 		assert.ok(!isReady(["no_work"]));
+	});
+});
+
+describe("issues", () => {
+	const ref = parseIssueUrl("https://github.com/o/r/issues/7#issuecomment-1")!;
+	const read = (state: string, more: object = {}) => issueStateOf("me", { issue: { state, ...more } })!;
+	const linked = (...all: [number, string][]) =>
+		read("OPEN", {
+			closedByPullRequestsReferences: {
+				nodes: all.map(([n, state]) => ({ url: `https://github.com/o/r/pull/${n}`, state })),
+			},
+		});
+
+	test("reads an issue's link, and no GitLab one", () => {
+		assert.equal(ref.url, "https://github.com/o/r/issues/7");
+		assert.ok(isIssue(ref));
+		assert.equal(parseIssueUrl("https://gitlab.com/g/p/-/issues/7"), undefined);
+		assert.ok(isGitLabIssue("https://gitlab.com/g/p/-/issues/7"));
+	});
+
+	test("tells of a new open PR once, and of how it closed", () => {
+		const events = diff(linked([1, "OPEN"]), linked([1, "OPEN"], [2, "OPEN"], [3, "MERGED"]));
+		assert.deepEqual(events, [{ kind: "linked", url: "https://github.com/o/r/pull/2" }]);
+		assert.deepEqual(diff(linked([1, "CLOSED"]), linked([1, "OPEN"])), [], "seen before");
+		const closed = read("CLOSED", {
+			stateReason: "COMPLETED",
+			timelineItems: { nodes: [{ closer: { url: "https://github.com/o/r/pull/9" } }] },
+		});
+		const event = { kind: "issue_closed", how: "completed", by: "https://github.com/o/r/pull/9" };
+		assert.deepEqual(diff(NOTHING_SEEN, closed), [event]);
+		assert.deepEqual(diff(closed, closed), []);
+		assert.equal(summary(closed), "closed as completed");
+	});
+
+	test("says what happened and asks for no reply", () => {
+		const text = composeIssue(ref, [
+			{ kind: "comment", author: "bea" },
+			{ kind: "issue_closed", how: "not_planned" },
+		]);
+		assert.match(text, /^Issue o\/r#7: closed as not planned, 1 new comment\./);
+		assert.match(text, /no longer watched[\s\S]*Do not comment/);
+	});
+
+	test("looks less and less often, up to a day", () => {
+		const t = timing();
+		const watch = saw(newWatch("s", "", ref, 0), read("OPEN"), 0, t);
+		const wait = (quiet: number) => nextWait(watch, quiet, t, () => 0.5);
+		assert.equal(wait(0), 60_000);
+		assert.equal(wait(3_600_000), 180_000);
+		assert.equal(wait(400 * 86_400_000), 86_400_000);
 	});
 });

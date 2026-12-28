@@ -14,8 +14,8 @@ import {
 	textOf,
 	timeOf,
 } from "./forge.ts";
-import { type MrRef, mrRef } from "./refs.ts";
-import { type Comment, type MrState, type Pipeline, type PipelineStatus, writerOf } from "./state.ts";
+import { isIssue, type MrRef, mrRef, parseMrUrl } from "./refs.ts";
+import { type CloseReason, type Comment, type MrState, type Pipeline, type PipelineStatus, writerOf } from "./state.ts";
 
 const BATCH = 20;
 
@@ -29,6 +29,42 @@ const PULL_REQUEST = `state mergeable reviewDecision headRefOid
   __typename ... on CheckRun { name conclusion detailsUrl
    checkSuite { workflowRun { databaseId event workflow { databaseId } } } }
   ... on StatusContext { context state targetUrl } } } } } } }`;
+
+const ISSUE = `state stateReason
+ comments(last: 20) { nodes { id createdAt url body author { login __typename } } }
+ closedByPullRequestsReferences(first: 20, includeClosedPrs: true) { nodes { url state } }
+ timelineItems(last: 1, itemTypes: [CLOSED_EVENT]) { nodes { ... on ClosedEvent {
+  closer { __typename ... on PullRequest { url } } } } }`;
+
+const REASONS: Record<string, CloseReason> = {
+	COMPLETED: "completed",
+	NOT_PLANNED: "not_planned",
+	DUPLICATE: "duplicate",
+};
+
+/** The PR link in `value`, in the one form a link has. */
+const prUrl = (value: Json) => parseMrUrl(textOf(value?.url))?.url;
+
+export function issueStateOf(me: string, repo: Json): MrState | undefined {
+	const issue = repo?.issue;
+	if (typeof issue?.state !== "string") return undefined;
+	const closed = issue.state === "CLOSED";
+	const by = closed ? prUrl(issue.timelineItems?.nodes?.[0]?.closer) : undefined;
+	return {
+		lifecycle: closed ? "closed" : "open",
+		approved: false,
+		openThreads: 0,
+		comments: list(issue.comments).map((c) => commentOf(me, c, "createdAt", textOf(c.body))),
+		issue: {
+			...(closed ? { how: REASONS[textOf(issue.stateReason)] ?? "unstated" } : {}),
+			...(by === undefined ? {} : { by }),
+			linked: list(issue.closedByPullRequestsReferences).flatMap((pr) => {
+				const url = prUrl(pr);
+				return url === undefined ? [] : [{ url, open: pr.state === "OPEN", merged: pr.state === "MERGED" }];
+			}),
+		},
+	};
+}
 
 /** A project from a remote or a link, which `PLAIN` let through: nothing in it can end a quoted string. */
 function repository(project: string): string {
@@ -200,12 +236,15 @@ export const github: Forge = {
 	async look(run, host, refs) {
 		const answers = [];
 		for (const some of batches(refs, BATCH)) {
-			const parts = some.map(
-				(ref, i) =>
-					`m${i}: ${repository(ref.project)} { pr: pullRequest(number: ${ref.number}) { ${PULL_REQUEST} } }`,
-			);
+			const parts = some.map((ref, i) => {
+				const what = isIssue(ref)
+					? `issue(number: ${ref.number}) { ${ISSUE} }`
+					: `pr: pullRequest(number: ${ref.number}) { ${PULL_REQUEST} }`;
+				return `m${i}: ${repository(ref.project)} { ${what} }`;
+			});
 			const query = `query { me: viewer { login } ${parts.join(" ")} }`;
-			answers.push(...(await graphql(run, "gh", host, query, some.length, stateOf)));
+			const read = (me: string, repo: Json) => (repo?.issue ? issueStateOf(me, repo) : stateOf(me, repo));
+			answers.push(...(await graphql(run, "gh", host, query, some.length, read)));
 		}
 		return answers;
 	},

@@ -37,6 +37,7 @@ export const Row = obj({
 	muted: opt(bool()),
 	/** The session only waits for it to end. */
 	untilMerged: opt(bool()),
+	issue: opt(bool()),
 });
 export type Row = Static<typeof Row>;
 

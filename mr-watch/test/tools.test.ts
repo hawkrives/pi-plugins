@@ -38,6 +38,7 @@ import { forgeClone, plainSession, push } from "./setup.ts";
 
 const SETTLE_MS = 5000;
 const URL = "https://github.com/o/api/pull/1";
+const ISSUE = "https://github.com/o/api/issues/5";
 
 const tool = (name: string, args: object) =>
 	callAnswer("codemode", { code: `return await tools.natsume__mr_watch__watch__${name}(${JSON.stringify(args)})` });
@@ -69,6 +70,8 @@ test("agents watch, mute, take over and read a merge request", { timeout: 180_00
 			...[tool("watch", { url: URL }), "1", tool("watch", { url: URL, untilMerged: true }), "2"],
 			...[tool("watch", { url: "https://unknown.example/o/r/pull/1" }), "3"],
 			...[tool("watch", { url: URL, take: true }), "4"],
+			"Noted.",
+			...[tool("watch", { url: ISSUE }), "5"],
 			"Noted.",
 		]);
 		const seeded = (name: typeof TasksKind.name | typeof MrWatchKind.name) =>
@@ -157,6 +160,12 @@ test("agents watch, mute, take over and read a merge request", { timeout: 180_00
 			await reviewer.said("MR o/api#1: merged.");
 			assert.equal(task.text().split("automatic message").length, before);
 			await until(watch.board, (board) => board.ready.includes(session), within("the task is ready", ctx));
+
+			const issue: FakeMr = { repo: "o/api", number: 5, branch: "", head: "", issue: true };
+			forge.write([issue]);
+			await reviewer.call("will hear of new comments and linked PRs");
+			forge.write([{ ...issue, state: "CLOSED" }]);
+			await reviewer.said("Issue o/api#5: closed as completed.");
 		}, context);
 	} finally {
 		await t.close(context);

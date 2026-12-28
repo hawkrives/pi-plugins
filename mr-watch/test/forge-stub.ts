@@ -13,6 +13,8 @@ export type FakeMr = {
 	endedAt?: string;
 	checks?: "SUCCESS" | "FAILURE" | "PENDING";
 	conflict?: boolean;
+	/** It is an issue, not a pull request. */
+	issue?: boolean;
 	comments?: { id: string; author: string; body: string; at: string }[];
 };
 
@@ -71,6 +73,10 @@ function github() {
 			continue;
 		}
 		const mr = mrs.find((each) => each.repo === repo && each.number === Number(/number: (\\d+)/.exec(own)[1]));
+		if (mr.issue) {
+			data[alias] = { issue: { state: stateOf(mr), stateReason: "COMPLETED", comments: nodes([]) } };
+			continue;
+		}
 		data[alias] = { pr: {
 			state: stateOf(mr),
 			mergeable: mr.conflict ? "CONFLICTING" : "MERGEABLE",

@@ -36,7 +36,24 @@ export type Comment = {
 	url?: string;
 };
 
+/** Why an issue was closed, as GitHub records it. */
+export type CloseReason = "completed" | "not_planned" | "duplicate" | "unstated";
+
+/** A PR that closes an issue when it merges. */
+export type LinkedPr = { url: string; open: boolean; merged: boolean };
+
+/** What an issue has that an MR doesn't. */
+export type Issue = {
+	/** Set once it is closed, */
+	how?: CloseReason;
+	/** by this PR, if one did. */
+	by?: string;
+	linked: LinkedPr[];
+};
+
 export type MrState = {
+	/** Set when this is an issue: its `lifecycle` is then `open` or `closed`. */
+	issue?: Issue;
 	lifecycle: Lifecycle;
 	/** Left out while the forge is still working it out. */
 	conflict?: boolean;
@@ -57,7 +74,18 @@ export type Event =
 	| { kind: "review"; author: string; comments: number }
 	| { kind: "conflict" }
 	| { kind: "merged" }
-	| { kind: "closed" };
+	| { kind: "closed" }
+	| { kind: "issue_closed"; how: CloseReason; by?: string }
+	/** An open PR that would close the issue was linked. */
+	| { kind: "linked"; url: string };
+
+export const closedPhrase = (how: CloseReason) =>
+	({
+		completed: "closed as completed",
+		not_planned: "closed as not planned",
+		duplicate: "closed as a duplicate",
+		unstated: "closed",
+	})[how];
 
 export const NOTHING_SEEN: MrState = { lifecycle: "open", approved: false, comments: [], openThreads: 0 };
 
@@ -126,7 +154,17 @@ export function diff(old: MrState, next: MrState): Event[] {
 		if (c.findings !== undefined) events.push({ kind: "review", author: c.author, comments: c.findings });
 	}
 	if (next.conflict === true && old.conflict !== true) events.push({ kind: "conflict" });
-	if (next.lifecycle !== old.lifecycle && next.lifecycle !== "open") events.push({ kind: next.lifecycle });
+	for (const pr of next.issue?.linked ?? []) {
+		if (pr.open && !old.issue?.linked.some((each) => each.url === pr.url))
+			events.push({ kind: "linked", url: pr.url });
+	}
+	if (next.lifecycle !== old.lifecycle && next.lifecycle !== "open") {
+		if (next.issue === undefined) events.push({ kind: next.lifecycle });
+		else {
+			const { how = "unstated", by } = next.issue;
+			events.push({ kind: "issue_closed", how, ...(by === undefined ? {} : { by }) });
+		}
+	}
 	return events;
 }
 
@@ -154,6 +192,13 @@ export const stripped = (state: MrState): MrState => ({
 
 /** The MR's state on one line. */
 export function summary(state: MrState): string {
+	const comments = state.comments.filter((c) => c.writer !== "agent").length;
+	const counted = comments === 0 ? [] : [comments === 1 ? "1 comment" : `${comments} comments`];
+	if (state.issue !== undefined) {
+		const { how, linked } = state.issue;
+		const prs = linked.length === 0 ? [] : [linked.length === 1 ? "1 linked PR" : `${linked.length} linked PRs`];
+		return [state.lifecycle === "open" ? "open" : closedPhrase(how ?? "unstated"), ...prs, ...counted].join(", ");
+	}
 	const parts: string[] = [state.lifecycle];
 	const p = state.pipeline;
 	if (p !== undefined) {
@@ -162,8 +207,7 @@ export function summary(state: MrState): string {
 	} else if (state.lifecycle === "open") parts.push("no pipeline");
 	if (state.conflict === true) parts.push("conflict");
 	if (state.approved) parts.push("approved");
-	const comments = state.comments.filter((c) => c.writer !== "agent").length;
-	if (comments > 0) parts.push(comments === 1 ? "1 comment" : `${comments} comments`);
+	parts.push(...counted);
 	if (state.openThreads > 0)
 		parts.push(state.openThreads === 1 ? "1 open thread" : `${state.openThreads} open threads`);
 	return parts.join(", ");

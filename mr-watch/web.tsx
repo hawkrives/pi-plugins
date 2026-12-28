@@ -42,7 +42,7 @@ function MergeRequest({ row }: { readonly row: Row }) {
 	const open = row.lifecycle === "open";
 	const said = [
 		t(row.lifecycle),
-		open ? t(row.pipeline) : "",
+		open && !row.issue ? t(row.pipeline) : "",
 		open && row.conflict ? t("conflict") : "",
 		open && row.muted ? t("muted") : "",
 		open && row.untilMerged ? t("waits") : "",

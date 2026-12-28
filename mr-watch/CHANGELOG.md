@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.3.0]
+
+- Watches GitHub issues: comments, linked PRs and closing.
+
 ## [0.2.0]
 
 - Agents can watch, unwatch, mute, list and show any merge or pull request. Each has one owner, another session can take

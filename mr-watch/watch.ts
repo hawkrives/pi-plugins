@@ -20,6 +20,8 @@ export type Timing = {
 	longestWait: number;
 	/** How long a task waits between searches for a branch's MRs, at most. */
 	longestSearch: number;
+	/** The longest wait between looks at a quiet issue. */
+	longestIssueWait: number;
 	/** How long an ended MR an agent asked for is still listed. */
 	keepEnded: number;
 	/** How long a message is held for an archived session. */
@@ -34,6 +36,7 @@ export function timing(scale = 1): Timing {
 		shortestWait: MINUTE,
 		longestWait: 15 * MINUTE,
 		longestSearch: 5 * MINUTE,
+		longestIssueWait: DAY,
 		keepEnded: DAY,
 		held: 30 * DAY,
 	};
@@ -91,7 +94,12 @@ export function newWatch(session: string, repo: string, ref: MrRef, now: number)
 export const ended = (watch: Watch) => watch.state.lifecycle !== "open";
 
 /** Seconds until the next look: longer the longer nothing happened, but never while a pipeline runs. */
-export function nextWait(watch: Watch, now: number, t: Timing): number {
+export function nextWait(watch: Watch, now: number, t: Timing, random = Math.random): number {
+	// GitHub doesn't push an issue's changes: ask less and less often, and not all at once.
+	if (watch.state.issue !== undefined && watch.pending.length === 0) {
+		const wait = Math.min(t.longestIssueWait, Math.max(t.shortestWait, (now - watch.changedAt) / 20));
+		return wait * (0.8 + 0.4 * random());
+	}
 	const p = watch.state.pipeline;
 	if (watch.pending.length > 0 || p?.status === "running") return t.shortestWait;
 	return Math.min(t.longestWait, Math.max(t.shortestWait, (now - watch.changedAt) / 20));
@@ -124,7 +132,10 @@ export function saw(watch: Watch, read: MrState, now: number, t: Timing): Watch 
 /** `watch` after a look that failed for `why`. */
 export function failed(watch: Watch, why: string, now: number, t: Timing): Watch {
 	const failures = watch.failures + 1;
-	return { ...watch, failures, problem: failures >= 5 ? why : watch.problem, nextAt: now + t.shortestWait };
+	const next = { ...watch, failures, problem: failures >= 5 ? why : watch.problem };
+	// An issue that can't be read may be gone for good.
+	const gone = watch.state.issue !== undefined && failures >= 5;
+	return { ...next, nextAt: now + (gone ? nextWait(next, now, t) : t.shortestWait) };
 }
 
 /** Whether `watch`'s news has waited long enough to send. */
