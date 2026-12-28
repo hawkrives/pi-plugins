@@ -1,0 +1,8 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.mr-watch",
+	"version": "0.1.1",
+	"title": "MR watch",
+	"description": "What 0.1.1 stored, for the upgrade test.",
+	"requires": ["natsume.tasks"]
+}

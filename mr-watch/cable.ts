@@ -79,6 +79,8 @@ export function openCable(config: CableConfig, tell: (event: CableEvent) => void
 	};
 
 	const heard = (data: unknown) => {
+		// Read field by field, each checked where it is used.
+		// biome-ignore lint/suspicious/noExplicitAny: see above
 		let message: any;
 		try {
 			message = JSON.parse(String(data));
