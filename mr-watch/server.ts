@@ -39,6 +39,7 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { MergedWorkSources } from "../tasks/contract.server.ts";
 import { type Task, TasksKind } from "../tasks/contract.ts";
+import { gitlabCable } from "./cable.ts";
 import { type Commands, NO_COMMANDS, orderText } from "./commands.ts";
 import { Board, MrWatchHome, MrWatchKind, type Row } from "./contract.ts";
 import { details } from "./details.ts";
@@ -46,6 +47,7 @@ import { FORGES, forgeOf, holdsWork, jj, projectOf, runner } from "./device.ts";
 import { commentMark, showEyes } from "./eyes.ts";
 import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
+import { Live } from "./live.ts";
 import type { Memory, Repo, Seen } from "./memory.ts";
 import { compose, composeEnd, composeIssue, label, NOTHING_LEFT } from "./message.ts";
 import { messages } from "./messages.ts";
@@ -83,6 +85,13 @@ const BoardValue = mrWatchPlugin.thingValue(MrWatchKind, "board", {
 /** A test's waits are a fraction of the real ones. */
 const SCALE = Number(process.env.PI_MR_WATCH_TIME_SCALE) || 1;
 const TICK_MS = Math.max(100, 5000 * SCALE);
+
+/** A test stands in for GitLab's websocket, on this device only. */
+const CABLE = process.env.PI_MR_WATCH_CABLE;
+/** What GitLab pushes, for as long as this server code is live. */
+const live = new Live(
+	CABLE?.startsWith("ws://127.0.0.1:") ? (host, token) => gitlabCable(CABLE, `https://${host}`, token) : undefined,
+);
 
 /** One check at a time. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -207,6 +216,27 @@ async function search(
 	}
 }
 
+/** Has what was pushed looked at soon, and what is pushed looked at seldom. */
+function follow(memory: Memory, t: Timing): void {
+	const pushed = live.take();
+	for (const watch of memory.watches) {
+		if (pushed.has(watch.ref.url)) watch.nextAt = Math.min(watch.nextAt, Date.now() + t.settle);
+	}
+}
+
+/** Subscribes to the GitLab MRs still open. */
+async function listen(env: ExecutionEnv, memory: Memory, ctx: ServerCtx): Promise<void> {
+	await live.follow(
+		memory.watches.filter((watch) => !ended(watch)),
+		async (host) => {
+			const run = runner(env, "gitlab", host, ctx);
+			const out = await run(["glab", "config", "get", "token", "--host", host]).catch(() => undefined);
+			const token = out?.exitCode === 0 ? out.stdout.trim() : "";
+			return token === "" ? undefined : token;
+		},
+	);
+}
+
 /** Looks at the watched MRs that are due, and at those whose news is about to be sent. */
 async function look(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx) {
 	const now = Date.now();
@@ -228,6 +258,8 @@ async function look(env: ExecutionEnv, memory: Memory, t: Timing, commands: Comm
 				answer === undefined || "error" in answer
 					? failed(watch, answer?.error ?? "no answer", Date.now(), t)
 					: saw(watch, answer.value, Date.now(), t, commands);
+			// Pushes tell of changes: this look is only for what they miss.
+			if (next.problem === "" && !ended(next) && live.covers(next.ref)) next.nextAt = Date.now() + t.pushedWait;
 			memory.watches[memory.watches.indexOf(watch)] = next;
 			// Once it is over, what merged can be read, and the branch may get another.
 			if (!ended(watch) && ended(next)) {
@@ -596,7 +628,9 @@ export default defineFacet((host) => {
 					const env = await deviceOf(ctx);
 					if (env === undefined) return;
 					await search(env, memory, tasks, t, ctx);
+					follow(memory, t);
 					await look(env, memory, t, commands, ctx);
+					await listen(env, memory, ctx);
 					await write(env, memory, t, commands, ctx);
 					await prune(memory, t, ctx);
 					// Written before it is sent: a restart in between sends the same message, which arrives once.
@@ -605,7 +639,7 @@ export default defineFacet((host) => {
 					await give(memory, t, commands, ctx);
 					await react(env, memory, t, commands, ctx);
 					await judge(env, memory, tasks, t, ctx);
-				}
+				} else live.close();
 				await save(memory, ctx);
 			};
 
@@ -689,6 +723,7 @@ export default defineFacet((host) => {
 	contribute(host, mrWatchPlugin.id("run"), (self) => {
 		const runtime = self.registry(ServerRuntime);
 		self.onLive(async (ctx) => {
+			ctx.abortSignal?.addEventListener("abort", () => live.close());
 			const step = async () => {
 				await runtime.value.host.root(async (root) => {
 					const own = (await root.get(OneThing, { kind: MrWatchKind.name })).thing.value;

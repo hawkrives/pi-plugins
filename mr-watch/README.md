@@ -51,7 +51,8 @@ and when its news has waited 30 days for an archived session.
 
 ## How soon
 
-Every minute; less often the longer nothing happens, at most every 15 minutes, and never less while a pipeline runs. A
+GitLab tells of an MR's changes over its websocket, within seconds, so such an MR is looked at only every five minutes
+besides. Otherwise, and on GitHub: every minute; less often the longer nothing happens, at most every 15 minutes, and never less while a pipeline runs. A
 new request is found within 5 minutes.
 
 ## Issues
@@ -94,8 +95,3 @@ requests.
 
 Finishing a task then knows about squash merges: work that the head of a request merged into the default branch holds
 counts as on it, so its bookmark goes too. When that can't be told, the bookmark stays.
-
-## Not yet
-
-GitLab's websocket, which
-would tell of changes within seconds.

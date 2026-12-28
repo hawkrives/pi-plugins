@@ -55,6 +55,8 @@ export type Issue = {
 };
 
 export type MrState = {
+	/** GitLab's global ids of the MR and its project, for subscriptions. */
+	gitlab?: { mr: string; project: string };
 	/** Set when this is an issue: its `lifecycle` is then `open` or `closed`. */
 	issue?: Issue;
 	lifecycle: Lifecycle;
