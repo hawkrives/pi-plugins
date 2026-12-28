@@ -159,9 +159,13 @@ export const AddRequest = tasksPlugin.request("add-repos", {
 /** The starting tool's installed name. */
 export const START_TOOL = agentTool(TasksKind.name, "start");
 
-/** Start this task? */
+/** Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. */
 export const StartRequest = tasksPlugin.request("start", {
-	version: 1,
+	version: 2,
+	migrate: {
+		input: (old) => old as unknown as StartInput,
+		answer: (old) => old as unknown as { allow: boolean },
+	},
 	input: StartInput,
 	answer: obj({ allow: bool() }),
 	answeredBy: { atLeast: admin },
