@@ -56,12 +56,13 @@ import { mrWatchPlugin } from "./plugin.ts";
 import { isReady, type RepoMerge, repoMerge } from "./ready.ts";
 import { isGitLabIssue, type MrRef, type Project, parseIssueUrl, parseMrUrl } from "./refs.ts";
 import { isPass, type MrState, NOTHING_SEEN, outcome, settle } from "./state.ts";
-import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, waited } from "./watch.ts";
+import { ended, failed, newWatch, saw, type Timing, take, timing, waited } from "./watch.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
+// Version 2 (0.5.1): `marks`. Every field since version 1 is optional, so what it stored is already a version 2 value.
 const MemoryValue = mrWatchPlugin.thingValue(MrWatchKind, "memory", {
-	version: 1,
+	version: 2,
 	// Only this file writes it, so only its shape is checked.
 	schema: obj({
 		tasks: arr(unknown()),
@@ -69,6 +70,7 @@ const MemoryValue = mrWatchPlugin.thingValue(MrWatchKind, "memory", {
 		marks: opt(arr(unknown())),
 	}) as unknown as Schema<Memory>,
 	empty: { tasks: [], watches: [] },
+	migrate: (old) => old as unknown as Memory,
 });
 const CommandsValue = mrWatchPlugin.thingValue(MrWatchKind, "commands", {
 	version: 1,
@@ -76,10 +78,12 @@ const CommandsValue = mrWatchPlugin.thingValue(MrWatchKind, "commands", {
 	empty: NO_COMMANDS,
 });
 const EMPTY: Board = { rows: [], ready: [], problems: [] };
+// Version 2 (0.5.1): a row's `muted`, `untilMerged` and `issue`, all optional.
 const BoardValue = mrWatchPlugin.thingValue(MrWatchKind, "board", {
-	version: 1,
+	version: 2,
 	schema: Board,
 	empty: EMPTY,
+	migrate: (old) => old as unknown as Board,
 });
 
 /** A test's waits are a fraction of the real ones. */
@@ -377,7 +381,8 @@ async function give(memory: Memory, t: Timing, commands: Commands, ctx: ServerCt
 					ctx,
 				);
 				watch.orders = (watch.orders ?? []).filter((each) => each.id !== order.id);
-				(memory.marks ??= []).push(commentMark(watch, order.id));
+				memory.marks ??= [];
+				memory.marks.push(commentMark(watch, order.id));
 			} catch (error) {
 				ctx.abortSignal?.throwIfAborted();
 				reportError("mr-watch: couldn't give a command", error, ctx);

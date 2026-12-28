@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.5.1]
+
+- Starts again on a Pi that had 0.1.1: what it stored is taken over.
+
 ## [0.5.0]
 
 - Hears of a GitLab MR's changes within seconds, over GitLab's websocket.
