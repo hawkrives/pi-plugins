@@ -46,7 +46,6 @@ export type Account = Static<typeof Account>;
 export const Report = obj({ claude: Account, copilot: Account });
 export type Report = Static<typeof Report>;
 
-export const BoardView = quotaPlugin.view("board");
 export const QuotaApp = quotaPlugin.view("app");
 
 export const BoardKind = quotaPlugin.thing("board", {

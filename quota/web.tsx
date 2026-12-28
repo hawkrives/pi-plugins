@@ -4,9 +4,9 @@ import { Button, Meter, Text } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	appView,
-	BuildIcon,
 	ErrorLine,
 	homePath,
+	navigate,
 	type ThingViewProps,
 	thingPage,
 	useAction,
@@ -15,26 +15,34 @@ import {
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
 import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
+import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { useEffect, useEffectEvent, useLayoutEffect } from "react";
-import { type Account, BoardKind, BoardView, QuotaApp, QuotaHome, type Service } from "./contract.ts";
+import { type Account, BoardKind, QuotaApp, QuotaHome, type Service } from "./contract.ts";
 import { FLOWS } from "./flows.ts";
+import { QuotaIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { quotaPlugin } from "./plugin.ts";
 
 const READ = ["report"] as const;
 const HOME_READ = ["board"] as const;
+const NOTHING = [] as const;
 /** A subscription's sign-in only: an API key has no quota. */
 const OAUTH = ["oauth"] as const;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, BoardKind, {
 		title: messages.message("title"),
-		icon: BuildIcon,
-		views: [{ id: BoardView, title: messages.message("title"), area: "main", component: BoardScreen, read: READ }],
+		icon: QuotaIcon,
+		// Not a row among the sidebar's things too: its button there leads to the page.
+		views: [],
+		configuration: true,
 	});
-	appView(self, { id: QuotaApp, title: messages.message("title"), icon: BuildIcon, component: QuotaPage });
+	appView(self, { id: QuotaApp, title: messages.message("title"), icon: QuotaIcon, component: QuotaPage });
 	homePart(self, { slot: "tile", part: quotaPlugin.id("tile"), component: QuotaTile });
+	self.contribute(CodingRailSections, [
+		{ slot: "header", part: quotaPlugin.id("rail"), order: 5, component: RailButton },
+	]);
 	self.contribute(Translations, messages.translations);
 });
 
@@ -65,6 +73,23 @@ function QuotaTile({ onTile }: HomeTileProps) {
 	return null;
 }
 
+/** In the coding app's sidebar, for owners only. */
+function RailButton() {
+	const { t } = useMessages(messages);
+	if (useHeld(QuotaHome, {}, NOTHING).kind !== "ready") return null;
+	return (
+		<Button
+			data-quota-open
+			hierarchy="tertiary"
+			iconStart={<QuotaIcon />}
+			onClick={() => navigate(homePath([], QuotaApp))}
+			style={{ justifyContent: "start", width: "100%" }}
+		>
+			{t("title")}
+		</Button>
+	);
+}
+
 function QuotaPage() {
 	const home = useHeld(QuotaHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.board : "";
@@ -74,10 +99,6 @@ function QuotaPage() {
 		return <ErrorLine text={error} />;
 	}
 	return <Board held={board.held} />;
-}
-
-function BoardScreen({ held }: ThingViewProps<typeof BoardKind, typeof READ>) {
-	return <Board held={held} />;
 }
 
 /** Numbers older than this are read again as the page opens. */
