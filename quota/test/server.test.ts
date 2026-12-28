@@ -1,25 +1,16 @@
 import assert from "node:assert/strict";
-import { cp, mkdtemp } from "node:fs/promises";
+import { mkdtemp } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, PI_WORKSPACE, until, withTicks } from "@earendil-works/pi-roam/v1";
 import { FileVaultKind } from "@earendil-works/pi-roam/v1/secrets";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { CredentialSignIns } from "@earendil-works/pi-roam/v1/server/auth";
 import { owner, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import { installed } from "../../tasks/test/installed.ts";
 import { BoardKind } from "../contract.ts";
 import { FLOWS } from "../flows.ts";
-
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
-
-/** The plugin as a Pi installs it: its folder apart from the Pi Roam running it, which the build tells apart. */
-async function installed(): Promise<string> {
-	const dir = await mkdtemp(join(tmpdir(), "pi-quota-"));
-	await cp(ROOT, dir, { recursive: true, verbatimSymlinks: true });
-	return dir;
-}
 
 test("sign in, refresh an expired token, read, sign out", { timeout: 60_000 }, async (t) => {
 	const asked: string[] = [];
@@ -35,7 +26,10 @@ test("sign in, refresh an expired token, read, sign out", { timeout: 60_000 }, a
 				: { quota_snapshots: { premium_interactions: { entitlement: 10, remaining: 4, percent_remaining: 40 } } },
 		);
 	});
-	const k = await testServer({ plugins: [await installed()] }, context);
+	const k = await testServer(
+		{ plugins: await installed(await mkdtemp(join(tmpdir(), "pi-quota-")), ["quota"]) },
+		context,
+	);
 	try {
 		await k.host.root(async (root) => {
 			// Pi's file vault is made as its kind registers: a sign-in before it is refused.
