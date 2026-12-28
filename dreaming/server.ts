@@ -1,0 +1,544 @@
+// Dreaming on the server: what the workers copy here, the loop that starts a night when one is due and nothing else is
+// busy, the night itself, and the morning's line in the Inbox. A run is claimed in the store before it starts.
+
+import { readFile } from "node:fs/promises";
+import { homedir } from "node:os";
+import { join } from "node:path";
+import {
+	allow,
+	arr,
+	BACKGROUND_CONTEXT,
+	type Ctx,
+	constant,
+	contribute,
+	defineFacet,
+	deny,
+	int,
+	invalid,
+	nul,
+	obj,
+	oneOf,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	reportError,
+	type SessionId,
+	type Static,
+	sleep,
+	str,
+	union,
+	Workspace,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
+import {
+	admitOwner,
+	callerKey,
+	OneThing,
+	OwnerAccess,
+	RequestOutcomeOf,
+	raiseAsServer,
+	ServerRuntime,
+	serveRequestTypes,
+	Things,
+	thingAs,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
+import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
+import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
+import {
+	Board,
+	DreamingHome,
+	DreamingKind,
+	EMPTY_BOARD,
+	FIRST_SETTINGS,
+	messages,
+	NightRecord,
+	Preview,
+	ReviewRequest,
+	Settings,
+} from "./contract.ts";
+import { Memento } from "./memento.ts";
+import { askModel, type Providers } from "./model.ts";
+import { type Ask, isWaiting, type Message, type Proposed, plan, reconciled, submit, type Usage } from "./night.ts";
+import { Feed } from "./own.ts";
+import { dreamingPlugin } from "./plugin.ts";
+import { after, due, lastSlot, TIME, tellTime } from "./schedule.ts";
+import { hide } from "./secrets.ts";
+import { DreamStore, serveStore } from "./store.ts";
+
+type ServerCtx = Ctx<PiRoamPrincipal>;
+
+/** A test's waits are a fraction of the real ones. */
+const SCALE = Number(process.env.PI_DREAMING_TIME_SCALE) || 1;
+const TICK_MS = Math.max(100, 5000 * SCALE);
+const QUIET_MS = 10 * 60_000 * SCALE;
+const RETRY_MS = 3_600_000 * SCALE;
+const KEEP_QUEUED_MS = 30 * 24 * 3_600_000;
+const NIGHTS = 60;
+
+const Run = oneOf("", "night", "preview");
+
+const LedgerEntry = obj({
+	id: str(),
+	path: str(),
+	kind: oneOf("create", "patch"),
+	title: str(),
+	intent: str(),
+	hash: str(),
+	facts: arr(str()),
+	status: str(),
+	at: int(),
+});
+
+/** What the server alone keeps: the schedule, the run under way, every proposal made and the last nights. */
+const Memory = obj({
+	/** The slot the last scheduled night covered, its failed attempts, and when to try again. */
+	slot: int(),
+	attempts: int(),
+	retryAt: int(),
+	/** The run that was claimed and hasn't ended, and the slot it covers (0: asked for by hand). */
+	running: Run,
+	runningSlot: int(),
+	requested: Run,
+	ledger: arr(LedgerEntry),
+	nights: arr(NightRecord),
+	preview: union([Preview, nul()]),
+	/** When to tell the person that proposals wait; 0: nothing to tell. */
+	tellAt: int(),
+	/** The last request raised; `""`: none. */
+	request: str(),
+});
+type Memory = Static<typeof Memory>;
+
+const NO_MEMORY: Memory = {
+	slot: 0,
+	attempts: 0,
+	retryAt: 0,
+	running: "",
+	runningSlot: 0,
+	requested: "",
+	ledger: [],
+	nights: [],
+	preview: null,
+	tellAt: 0,
+	request: "",
+};
+
+const SettingsValue = dreamingPlugin.thingValue(DreamingKind, "settings", {
+	version: 1,
+	schema: Settings,
+	empty: FIRST_SETTINGS,
+});
+const MemoryValue = dreamingPlugin.thingValue(DreamingKind, "memory", {
+	version: 1,
+	schema: Memory,
+	empty: NO_MEMORY,
+});
+const BoardValue = dreamingPlugin.thingValue(DreamingKind, "board", { version: 1, schema: Board, empty: EMPTY_BOARD });
+
+/** When a session's agents last worked, as far as this server knows; a restart waits the quiet time anew. */
+const activity = { at: Date.now() };
+/** One run at a time in this process. */
+let inFlight = false;
+
+const why = (error: unknown) => hide(error instanceof Error ? error.message : String(error)).slice(0, 300);
+const refused = (words: string) => invalid("args", `dreaming: ${words}`, { message: messages.message("title") });
+
+/** What is wrong with `settings`, if anything. */
+function problem(settings: Settings): string | undefined {
+	if (!TIME.test(settings.time) || !TIME.test(settings.tellAt)) return "A time is written as HH:MM.";
+	for (const url of [settings.mementoUrl, settings.editorUrl]) {
+		if (url !== "" && !/^https?:\/\//.test(url)) return "An address starts with http:// or https://.";
+	}
+	if (settings.tokenFile !== "" && !/^(~?\/)/.test(settings.tokenFile)) return "The token file is a whole path.";
+	return undefined;
+}
+
+const missing = (settings: Settings) =>
+	settings.model === null
+		? "Choose a model first."
+		: settings.mementoUrl === "" || settings.tokenFile === ""
+			? "Give Memento's address and token file first."
+			: undefined;
+
+async function mementoOf(settings: Settings): Promise<Memento> {
+	const file = settings.tokenFile.replace(/^~\//, `${join(homedir(), "/")}`);
+	const token = await readFile(file, "utf8").catch(() => {
+		throw new Error("The token file can't be read.");
+	});
+	return new Memento(settings.mementoUrl, token.trim());
+}
+
+const editorOf = (settings: Settings) =>
+	`${(settings.editorUrl || new URL(settings.mementoUrl).origin).replace(/\/+$/, "")}/editor/proposals`;
+
+/** The session's name and the workspace it is right in; `undefined` once it is gone. */
+async function sessionOf(session: SessionId, ctx: ServerCtx) {
+	const things = await ctx.get(Things, {});
+	const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
+	if (row === undefined) return undefined;
+	const { info } = await ctx.get(Workspace, { workspace: session });
+	return { name: info.value.name, parent: info.value.parent ?? "" };
+}
+
+type Stores = {
+	readonly settings: ReturnType<typeof SettingsValue.at>;
+	readonly memory: ReturnType<typeof MemoryValue.at>;
+	readonly board: ReturnType<typeof BoardValue.at>;
+};
+
+async function publish({ memory, board }: Stores, ctx: ServerCtx): Promise<void> {
+	const store = await ctx.get(DreamStore, {});
+	const queued = await store.count({}, ctx);
+	const now = memory.value.value;
+	const next: Board = {
+		running: now.running,
+		requested: now.requested,
+		queued,
+		// Each proposal as Memento last said it is.
+		nights: now.nights.map((night) => ({
+			...night,
+			proposals: night.proposals.map((proposal) => ({
+				...proposal,
+				status: now.ledger.find((each) => each.id === proposal.id)?.status ?? proposal.status,
+			})),
+		})),
+		preview: now.preview,
+	};
+	if (JSON.stringify(next) !== JSON.stringify(board.value.value)) await board.update(() => next, ctx);
+}
+
+const change = (stores: Stores, ctx: ServerCtx, next: (memory: Memory) => Partial<Memory>) =>
+	stores.memory.update((memory) => ({ ...memory, ...next(memory) }), ctx);
+
+/** Reads the queue and proposes, or with `preview` only says what it would. */
+async function run(
+	stores: Stores,
+	providers: Providers,
+	trigger: "night" | "now" | "preview",
+	ctx: ServerCtx,
+): Promise<boolean> {
+	const settings = stores.settings.value.value;
+	const preview = trigger === "preview";
+	const at = Date.now();
+	let usage: Usage = { input: 0, output: 0, cost: 0 };
+	let read = 0;
+	let facts = 0;
+	let dropped: Preview["dropped"] = [];
+	let changes: Preview["changes"] = [];
+	const sent: Proposed[] = [];
+	let error = "";
+	try {
+		const store = await ctx.get(DreamStore, {});
+		await store.drop({ keys: [], session: "", before: at - KEEP_QUEUED_MS }, ctx);
+		const lacking = missing(settings);
+		if (lacking !== undefined) throw new Error(lacking);
+		const queued = await store.queued({}, ctx);
+
+		// Only sessions that are still in a ticked place.
+		const names = new Map<string, string>();
+		for (const session of new Set(queued.map((row) => row.session))) {
+			const found = await sessionOf(session as SessionId, ctx);
+			if (found !== undefined && settings.places.includes(found.parent)) names.set(session, found.name);
+			else await store.drop({ keys: [], session, before: 0 }, ctx);
+		}
+		const waiting: Message[] = queued
+			.filter((row) => names.has(row.session))
+			.map((row) => ({ ...row, role: row.role as Message["role"], name: names.get(row.session)! }));
+
+		if (waiting.length > 0) {
+			const memento = await mementoOf(settings);
+			const proposals = await memento.proposals();
+			await change(stores, ctx, (memory) => ({
+				ledger: reconciled(memory.ledger, proposals).map((each) => ({ ...each, facts: [...each.facts] })),
+			}));
+			const ask: Ask = (system, input) =>
+				askModel(providers, settings.model!, system, input, [...names.keys()] as SessionId[], ctx, (spent) => {
+					usage = {
+						input: usage.input + spent.input,
+						output: usage.output + spent.output,
+						cost: usage.cost + spent.cost,
+					};
+				});
+			const planned = await plan(
+				{ messages: waiting, names, ledger: stores.memory.value.value.ledger, proposals, limit: settings.limit },
+				memento,
+				ask,
+			);
+			read = planned.consumed.length;
+			facts = planned.facts;
+			dropped = [...planned.dropped];
+			changes = planned.changes.map(({ kind, path, title = "", body, reason, from }) => ({
+				kind,
+				path,
+				title,
+				body,
+				reason,
+				from,
+			}));
+			if (!preview) {
+				await submit(planned.changes, memento, async (entry) => {
+					await change(stores, ctx, (memory) => ({
+						ledger: [
+							...memory.ledger.filter((each) => each.intent !== entry.intent),
+							{ ...entry, facts: [...entry.facts] },
+						],
+					}));
+					if (entry.id !== "") sent.push(entry);
+				});
+				await store.drop({ keys: [...planned.consumed], session: "", before: 0 }, ctx);
+			}
+		}
+	} catch (failure) {
+		ctx.abortSignal?.throwIfAborted();
+		error = why(failure);
+	}
+
+	await change(stores, ctx, (memory) => {
+		if (preview) return { preview: { at, error, messages: read, changes, dropped, usage } };
+		const record: NightRecord = {
+			at,
+			trigger: trigger === "now" ? "now" : "night",
+			outcome: error !== "" ? "failed" : read === 0 ? "nothing" : "done",
+			error,
+			messages: read,
+			facts,
+			proposals: sent.map(({ id, path, title, kind, status }) => ({ id, path, title, kind, status })),
+			dropped,
+			usage,
+		};
+		return {
+			nights: [record, ...memory.nights].slice(0, NIGHTS),
+			...(sent.length > 0 ? { tellAt: tellTime(Date.now(), settings.tellAt) } : {}),
+		};
+	});
+	return error !== "";
+}
+
+/** Raises the morning's request, unless the last one still waits for an answer. */
+async function tell(stores: Stores, ctx: ServerCtx): Promise<void> {
+	const { tellAt, ledger, request } = stores.memory.value.value;
+	if (tellAt === 0 || Date.now() < tellAt) return;
+	const count = ledger.filter((each) => each.id !== "" && isWaiting(each.status)).length;
+	let raised = request;
+	let open = false;
+	if (request !== "") {
+		const last = await ctx.get(RequestOutcomeOf, { request: request as never });
+		open = last.outcome.value.kind === "open";
+		last.release();
+	}
+	if (!open && count > 0) {
+		const things = await ctx.get(Things, {});
+		const made = await raiseAsServer(
+			things,
+			ReviewRequest,
+			{
+				workspace: await things.pi({}, ctx),
+				input: { count, url: editorOf(stores.settings.value.value) },
+				why: "Dreaming proposed pages to Memento.",
+				by: { kind: "plugin", plugin: dreamingPlugin.name, name: "Dreaming" },
+				key: `review-${tellAt}`,
+			},
+			ctx,
+		);
+		raised = made.request;
+	}
+	await change(stores, ctx, () => ({ tellAt: 0, request: raised }));
+}
+
+/** Does whatever is due now. */
+async function check(stores: Stores, providers: Providers, ctx: ServerCtx): Promise<void> {
+	if (inFlight) return;
+	inFlight = true;
+	try {
+		const settings = stores.settings.value.value;
+		const found = stores.memory.value.value;
+		// Claimed and never ended: the server stopped in the middle of it, which is a failed attempt.
+		if (found.running !== "") {
+			await change(stores, ctx, (memory) => ({
+				...(memory.runningSlot > 0 ? after(memory, memory.runningSlot, true, Date.now(), RETRY_MS) : {}),
+				running: "",
+				runningSlot: 0,
+			}));
+		}
+		const memory = stores.memory.value.value;
+		const slot =
+			memory.requested === "" && settings.on && Date.now() - activity.at >= QUIET_MS
+				? due(memory, Date.now(), settings.time)
+				: undefined;
+		if (memory.requested !== "" || slot !== undefined) {
+			const trigger = memory.requested === "preview" ? "preview" : memory.requested === "night" ? "now" : "night";
+			await change(stores, ctx, () => ({
+				requested: "",
+				running: trigger === "preview" ? "preview" : "night",
+				runningSlot: slot ?? 0,
+			}));
+			await publish(stores, ctx);
+			const failed = await run(stores, providers, trigger, ctx);
+			await change(stores, ctx, (now) => ({
+				...(slot === undefined ? {} : after(now, slot, failed, Date.now(), RETRY_MS)),
+				running: "",
+				runningSlot: 0,
+			}));
+		}
+		await tell(stores, ctx);
+		await publish(stores, ctx);
+	} finally {
+		inFlight = false;
+	}
+}
+
+export default defineFacet((host, self) => {
+	serveStore(host);
+	serveRequestTypes(self, [ReviewRequest]);
+	self.contribute(SessionRemoved, async (session, ctx) => {
+		await (await ctx.get(DreamStore, {})).purge({ session }, ctx);
+	});
+
+	// What the sessions' workers copy here.
+	host.serve(
+		Feed,
+		(_params, _principal, { session }, self) => {
+			const runtime = self.registry(ServerRuntime);
+			const asServer = <T>(work: (ctx: ServerCtx) => Promise<T>) =>
+				runtime.value.host.root(work, BACKGROUND_CONTEXT);
+			const wanted = async (ctx: ServerCtx) => {
+				const store = await ctx.get(DreamStore, {});
+				const { on, since, places } = await store.config({}, ctx);
+				if (on === 0) return undefined;
+				const found = await sessionOf(session, ctx);
+				return { store, since, read: found !== undefined && places.includes(found.parent) };
+			};
+			const isOwner = async (person: string, ctx: ServerCtx) => {
+				const key = callerKey({ kind: "person", person: person as never, name: "" } as never);
+				const access = await ctx.get(OwnerAccess, { callerKey: key });
+				const owner = access.owner.value;
+				access.release();
+				return owner;
+			};
+			return {
+				mark: ({ conversation }) =>
+					asServer(async (ctx) => {
+						const now = await wanted(ctx);
+						if (now === undefined) return null;
+						const through = await now.store.through({ session, conversation }, ctx);
+						return { through, read: now.read, since: now.since };
+					}),
+				add: ({ conversation, through, messages }) =>
+					asServer(async (ctx) => {
+						const now = await wanted(ctx);
+						if (now === undefined) return null;
+						const kept = [];
+						for (const message of now.read ? messages : []) {
+							// Only an owner's words: another person's are about them, and theirs to give.
+							if (message.role === "person" && !(await isOwner(message.person, ctx))) continue;
+							if (message.at >= now.since) kept.push({ ...message, text: hide(message.text) });
+						}
+						await now.store.add({ session, conversation, through, messages: kept }, ctx);
+						return null;
+					}),
+				beat: async () => {
+					activity.at = Date.now();
+					return null;
+				},
+			};
+		},
+		{
+			admit: (_params, principal) =>
+				constant(
+					principal.kind === "worker"
+						? allow({ session: principal.session })
+						: deny("dreaming: a session's worker only"),
+				),
+		},
+	);
+
+	thingServer(host, DreamingKind, {
+		values: [SettingsValue, MemoryValue, BoardValue],
+		implement: ({ thing, self }) => {
+			const stores: Stores = {
+				settings: SettingsValue.at(self, thing),
+				memory: MemoryValue.at(self, thing),
+				board: BoardValue.at(self, thing),
+			};
+			const runtime = self.registry(ServerRuntime);
+			const definitions = self.registry(ModelDefinitions);
+			const providers: Providers = { definitions: () => definitions.value, hold: thingAs(self, ModelProvider) };
+			const asServer = <T>(work: (ctx: ServerCtx) => Promise<T>) =>
+				runtime.value.host.root(work, BACKGROUND_CONTEXT);
+
+			return {
+				settings: () => stores.settings.value,
+				board: () => stores.board.value,
+				configure: async (next) => {
+					const wrong = problem(next);
+					if (wrong !== undefined) throw refused(wrong);
+					await asServer(async (ctx) => {
+						const before = stores.settings.value.value;
+						const store = await ctx.get(DreamStore, {});
+						const { since } = await store.config({}, ctx);
+						const now = Date.now();
+						const turnedOn = next.on && !before.on;
+						await stores.settings.update(() => next, ctx);
+						await store.configure(
+							{ on: next.on ? 1 : 0, since: turnedOn ? now : since, places: [...next.places] },
+							ctx,
+						);
+						// Off, nothing copied is kept.
+						if (!next.on) await store.drop({ keys: [], session: "", before: Number.MAX_SAFE_INTEGER }, ctx);
+						// The first night is the next one, not one for a time that has passed.
+						if (turnedOn || next.time !== before.time) {
+							await change(stores, ctx, () => ({ slot: lastSlot(now, next.time), attempts: 0, retryAt: 0 }));
+						}
+						await publish(stores, ctx);
+					});
+					return null;
+				},
+				run: async ({ preview }) => {
+					const lacking = missing(stores.settings.value.value);
+					if (lacking !== undefined) throw refused(lacking);
+					await asServer(async (ctx) => {
+						const { running, requested } = stores.memory.value.value;
+						if (running !== "" || requested !== "") throw refused("A run is under way already.");
+						await change(stores, ctx, () => ({ requested: preview ? "preview" : "night" }));
+						await publish(stores, ctx);
+					});
+					return null;
+				},
+				check: async () => {
+					await asServer((ctx) => check(stores, providers, ctx));
+					return null;
+				},
+			};
+		},
+	});
+
+	// The loop runs from the start, whether or not a page asks for the thing.
+	contribute(host, dreamingPlugin.id("run"), (self) => {
+		const runtime = self.registry(ServerRuntime);
+		self.onLive(async (ctx) => {
+			const step = async () => {
+				await runtime.value.host.root(async (root) => {
+					const own = (await root.get(OneThing, { kind: DreamingKind.name })).thing.value;
+					if (own === "") return;
+					const found = await root.get(DreamingKind.contract, { workspace: PI_WORKSPACE, thing: own as never });
+					await withTicks(found, "manage")!.check({}, root);
+				}, ctx);
+			};
+			void (async () => {
+				while (ctx.abortSignal?.aborted !== true) {
+					await sleep(TICK_MS, ctx);
+					await step().catch((error: unknown) => {
+						if (ctx.abortSignal?.aborted !== true) reportError("dreaming: a check failed", error, ctx);
+					});
+				}
+			})().catch(() => undefined);
+		});
+	});
+
+	host.serve(
+		DreamingHome,
+		(_params, _principal, _admitted, self) => ({ thing: self.get(OneThing, { kind: DreamingKind.name }).thing }),
+		{ admit: admitOwner },
+	);
+});

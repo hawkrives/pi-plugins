@@ -20,7 +20,8 @@
 			"ideas",
 			"mr-watch",
 			"one-line-composer",
-			"alerts"
+			"alerts",
+			"dreaming"
 		]
 	},
 	"engines": {
@@ -44,6 +45,7 @@
 	},
 	"exports": {
 		"./autocompact/contract": "./autocompact/contract.ts",
+		"./dreaming/contract": "./dreaming/contract.ts",
 		"./dictation/contract": "./dictation/contract.ts",
 		"./ideas/contract": "./ideas/contract.ts",
 		"./jj/contract": "./jj/contract.ts",
