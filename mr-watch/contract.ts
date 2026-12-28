@@ -41,6 +41,10 @@ export const Row = obj({
 });
 export type Row = Static<typeof Row>;
 
+/** Whether `/mosa` comments are taken, and how one starts. */
+export const Settings = obj({ commands: bool(), prefix: str() });
+export type Settings = Static<typeof Settings>;
+
 export const Board = obj({
 	rows: arr(Row),
 	/** The sessions whose task's work has all merged. */
@@ -55,10 +59,12 @@ const Said = obj({ text: str() });
 
 export const MrWatchKind = mrWatchPlugin.thing("watch", {
 	version: 1,
-	state: { board: Board },
+	state: { board: Board, settings: Settings },
 	methods: {
 		/** Does whatever is due now: searches, looks and sends. */
 		check: method(obj({})),
+		/** Turns `/mosa` comments on or off. On, they go in under the caller's name. */
+		configure: method(obj({ commands: bool(), prefix: str({ min: 1, max: 30, pattern: "^\\S+$" }) })),
 		/** For the calling agents: their session watches the MR at `url`. */
 		watch: method(obj({ url: Url, untilMerged: opt(bool()), take: opt(bool()) }), Said),
 		/** Stops the calling session's watch of it, or the owner's if it has none. */
@@ -70,7 +76,12 @@ export const MrWatchKind = mrWatchPlugin.thing("watch", {
 		show: method(obj({ url: Url }), Said),
 	},
 	ticks: {
-		manage: { label: messages.message("tickManage"), for: "people", gives: ["board", "check"], atLeast: admin },
+		manage: {
+			label: messages.message("tickManage"),
+			for: "people",
+			gives: ["board", "check", "settings", "configure"],
+			atLeast: admin,
+		},
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",

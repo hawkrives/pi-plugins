@@ -1,22 +1,37 @@
 // On the Tasks page: under each task its MRs and whether it is ready to finish, and below the tasks the MRs that sessions
 // with no task watch.
 
-import { Button, Heading, Link, Stack } from "@earendil-works/elanor-react";
+import { Button, Field, Heading, Input, Link, Stack } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
-import { ErrorLine, useHeld, useLinks, useMessages, useThing } from "@earendil-works/pi-roam/v1/web";
+import {
+	CheckRow,
+	ErrorLine,
+	RowList,
+	type ThingViewProps,
+	useAction,
+	useHeld,
+	useLinks,
+	useMessages,
+	useThing,
+} from "@earendil-works/pi-roam/v1/web";
+import { useState } from "react";
 import { LoadingStatus, Secondary } from "../shared/page.tsx";
 import { PageParts, TaskParts } from "../tasks/contract.web.ts";
-import { type Board, MrWatchHome, MrWatchKind, type Row } from "./contract.ts";
+import { type Board, MrWatchHome, MrWatchKind, type Row, type Settings } from "./contract.ts";
 import { messages } from "./messages.ts";
 import { mrWatchPlugin } from "./plugin.ts";
 
 const READ = ["board"] as const;
+const SETTINGS = ["settings"] as const;
 const HOME_READ = ["thing"] as const;
 
 export default defineFacet((_host, self) => {
 	self.contribute(TaskParts, [{ part: mrWatchPlugin.id("merge-requests"), component: MergeRequests }]);
-	self.contribute(PageParts, [{ part: mrWatchPlugin.id("others"), component: Others }]);
+	self.contribute(PageParts, [
+		{ part: mrWatchPlugin.id("others"), component: Others },
+		{ part: mrWatchPlugin.id("commands"), component: CommandSettings },
+	]);
 	self.contribute(Translations, messages.translations);
 });
 
@@ -118,5 +133,76 @@ function Others({ tasks }: { readonly tasks: readonly SessionId[] }) {
 				</Stack>
 			))}
 		</Stack>
+	);
+}
+
+/** Whether `/mosa` comments are taken. Turning them on gives whoever can write as the person their authority. */
+function CommandSettings() {
+	const home = useHeld(MrWatchHome, {}, HOME_READ);
+	const id = home.kind === "ready" ? home.held.data.thing : "";
+	const thing = id === "" ? undefined : (id as IdOf<typeof MrWatchKind>);
+	const watch = useThing(MrWatchKind, PI_WORKSPACE, thing, SETTINGS);
+	// A wait or a failure is said under the tasks already.
+	return watch.kind === "ready" ? <CommandForm held={watch.held} /> : null;
+}
+
+type HeldSettings = ThingViewProps<typeof MrWatchKind, typeof SETTINGS>["held"];
+
+function CommandForm({ held }: { readonly held: HeldSettings }) {
+	const { t } = useMessages(messages);
+	const manage = held.can.manage;
+	const saved = held.data.settings;
+	const action = useAction(held);
+	const now = JSON.stringify(saved);
+	/** What the person changed, and the settings they changed it over; none: the fields follow what is saved. */
+	const [edit, setEdit] = useState<{ readonly draft: Settings; readonly over: string }>();
+	if (manage === undefined) return null;
+	const { commands, prefix } = edit?.draft ?? saved;
+	const change = (part: Partial<Settings>) =>
+		setEdit({ draft: { commands, prefix, ...part }, over: edit?.over ?? now });
+	const changed = edit !== undefined && edit.over !== now;
+	const save = async () => {
+		// Saved elsewhere meanwhile: the first press only says that the person has seen it.
+		if (changed) return setEdit({ ...edit, over: now });
+		const result = await action.run((ctx) => manage.configure({ commands, prefix: prefix.trim() }, ctx));
+		if (result.kind === "done") setEdit(undefined);
+	};
+	return (
+		<details data-mr-watch-settings>
+			<summary>{t("settings")}</summary>
+			<Stack align="stretch" gap="medium" style={{ paddingBlock: "var(--semantic-dimension-space-padding-medium)" }}>
+				<RowList>
+					<CheckRow
+						checked={commands}
+						data={{ "data-mr-watch-commands": "" }}
+						description={t("commandsRisk", prefix)}
+						label={t("commands", prefix)}
+						onChange={(on) => change({ commands: on })}
+					/>
+				</RowList>
+				<Field.Root>
+					<Field.Label>{t("prefix")}</Field.Label>
+					<Input onValueChange={(value: string) => change({ prefix: value })} value={prefix} />
+				</Field.Root>
+				{changed ? <ErrorLine text={t("settingsChanged", saved.prefix)} /> : null}
+				<Stack direction="row" gap="small">
+					<Button
+						data-mr-watch-save
+						disabled={edit === undefined || prefix.trim() === ""}
+						hierarchy="secondary"
+						onClick={save}
+						pending={action.pending}
+					>
+						{t("save")}
+					</Button>
+					{edit === undefined ? null : (
+						<Button disabled={action.pending} hierarchy="tertiary" onClick={() => setEdit(undefined)}>
+							{t("cancel")}
+						</Button>
+					)}
+				</Stack>
+				<ErrorLine text={action.error} />
+			</Stack>
+		</details>
 	);
 }

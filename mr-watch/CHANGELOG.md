@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- Takes your `/mosa` comments as instructions, once you turn that on, and shows with 👀 where they reach an agent.
+
 ## [0.3.0]
 
 - Watches GitHub issues: comments, linked PRs and closing.

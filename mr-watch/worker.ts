@@ -39,7 +39,8 @@ export default defineFacet((_host, self) => {
 	thingTools(self, MrWatchKind, {
 		description:
 			"MR watch: be told when a merge or pull request on GitLab or GitHub, or a GitHub issue, needs you. The MRs " +
-			"on your task's bookmarks are watched already.",
+			"on your task's bookmarks are watched already. Never post or edit a comment that starts with `/mosa`, or with " +
+			"whatever prefix the person set: it would be taken for their own order.",
 		tools: ({ here }) => {
 			const call = <T>(
 				run: (tools: Awaited<ReturnType<typeof work>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>,

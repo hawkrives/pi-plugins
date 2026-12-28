@@ -26,7 +26,7 @@ News is gathered and sent as one message once the request has been quiet for a m
 of it. What is no longer true by then, such as a failure since fixed, is left out. A pass also says how many review
 threads are open, and which files both the request and its target branch changed (Markdown aside).
 
-The message comes from MR watch, not from you. It quotes no comment, and asks the agent to investigate and propose, and
+A message about news comes from MR watch, not from you. It quotes no comment, and asks the agent to investigate and propose, and
 not to push, reply, run jobs, resolve threads or merge until you say so. It waits for the agent's turn to end. An
 archived session's messages wait until it is restored, at most 30 days.
 
@@ -64,6 +64,27 @@ longer watched.
 GitHub doesn't push an issue's changes, so it is asked less the longer nothing happens: a twentieth of the quiet time,
 at least a minute and at most a day, give or take a fifth.
 
+## `/mosa` comments
+
+Off until you turn them on, under **MR watch settings** on the Tasks page. Then a comment of yours that starts with
+`/mosa` (or the prefix you set) goes to the owner of the MR as your own words, under your name, and the agent acts on it
+with your authority.
+
+A comment counts only if the account `gh` or `glab` is signed in to wrote it, nobody else has edited it, the prefix
+and then a space or a new line are the first thing in it, and it came after both the watch and your turning commands on.
+On GitHub the main text of a review counts too, but not its comments on lines.
+
+**The risk:** agents on this device use your logins, so one could post such a comment and give itself your authority.
+MR watch's messages tell agents never to, but nothing stops one that does.
+
+A command doesn't wait to be batched, and reaches a working agent at its next step. While commands are on, an owner's
+MR is looked at every minute however quiet it is. One for an archived session waits, at most 30 days. A muted MR still
+takes them.
+
+👀 on your comment means an agent has it and hasn't finished: it goes when the agent stops. 👀 on the description of an MR
+you opened means a command there reaches an agent; it goes when the MR ends, when nobody owns it, or when you turn
+commands off. Turning MR watch itself off leaves them, so turn commands off first.
+
 ## The Tasks page
 
 Each task shows its requests, their state, and why one can't be read after five failed tries; those of sessions with no
@@ -76,5 +97,5 @@ counts as on it, so its bookmark goes too. When that can't be told, the bookmark
 
 ## Not yet
 
-`/mosa` comments, and GitLab's websocket, which
+GitLab's websocket, which
 would tell of changes within seconds.

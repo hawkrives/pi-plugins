@@ -34,6 +34,9 @@ export type Comment = {
 	/** What it says, and its link: only for showing, never stored. */
 	body?: string;
 	url?: string;
+	/** Its own text, without a review's comments on lines, and whether someone else may have changed it: never stored. */
+	said?: string;
+	edited?: boolean;
 };
 
 /** Why an issue was closed, as GitHub records it. */
@@ -129,7 +132,7 @@ export function settle(old: MrState, next: MrState): MrState {
  * The comments in `next` that weren't there before. Only the newest are fetched, so deleting one can bring an older one
  * back into view; its time tells it from a new one.
  */
-function added(old: readonly Comment[], next: readonly Comment[]): Comment[] {
+export function added(old: readonly Comment[], next: readonly Comment[]): Comment[] {
 	const newest = Math.max(...old.map((c) => c.at), Number.NEGATIVE_INFINITY);
 	return next.filter((c) => c.at >= newest && !old.some((o) => o.id === c.id));
 }
@@ -187,7 +190,7 @@ export function stillTrue(event: Event, state: MrState): boolean {
 /** `state` without what comments say, for storing. */
 export const stripped = (state: MrState): MrState => ({
 	...state,
-	comments: state.comments.map(({ body: _, url: __, ...comment }) => comment),
+	comments: state.comments.map(({ body: _, url: __, said: ___, edited: ____, ...comment }) => comment),
 });
 
 /** The MR's state on one line. */

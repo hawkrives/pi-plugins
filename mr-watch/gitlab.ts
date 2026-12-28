@@ -3,7 +3,9 @@
 import {
 	type Answer,
 	batches,
+	checkedId,
 	comparedFiles,
+	editedByOther,
 	type Forge,
 	type Found,
 	graphql,
@@ -13,6 +15,7 @@ import {
 	list,
 	printable,
 	type Run,
+	reacting,
 	rest,
 	textOf,
 	timeOf,
@@ -21,10 +24,11 @@ import { type MrRef, mrRef } from "./refs.ts";
 import { type Job, type MrState, type Pipeline, type PipelineStatus, writerOf } from "./state.ts";
 
 /** GitLab limits how complex one query may be: it allows 4 of these, and refuses 6. */
-const BATCH = 4;
+const BATCH = 3;
 
 const MERGE_REQUEST = `state conflicts detailedMergeStatus approved
- notes(last: 20, filter: ONLY_COMMENTS) { nodes { id createdAt url body author { username bot } } }
+ notes(last: 20, filter: ONLY_COMMENTS) { nodes { id createdAt url body author { username bot }
+  lastEditedAt lastEditedBy { username } } }
  resolvableDiscussionsCount resolvedDiscussionsCount
  headPipeline { id status
   jobs(statuses: [FAILED], first: 50) { nodes { name allowFailure retried webPath } }
@@ -83,6 +87,8 @@ export function stateOf(host: string, me: string, project: Json): MrState | unde
 				at: timeOf(note.createdAt),
 				body: textOf(note.body),
 				url: textOf(note.url),
+				said: textOf(note.body),
+				edited: editedByOther(me, note, note.lastEditedBy?.username),
 			};
 		}),
 		...(pipeline === undefined ? {} : { pipeline }),
@@ -124,8 +130,38 @@ async function foundFor(run: Run, host: string, project: string, branch: string)
 const projectQuery = (ref: MrRef, i: number, fields: string) =>
 	`m${i}: project(fullPath: ${JSON.stringify(ref.project)}) { mr: mergeRequest(iid: "${ref.number}") { ${fields} } }`;
 
+const emoji = "awardEmoji { nodes { name user { username } } }";
+const hasEyes = (me: string, subject: Json) =>
+	list(subject?.awardEmoji).some((each) => each.name === "eyes" && each.user?.username === me);
+
 export const gitlab: Forge = {
 	kind: "gitlab",
+	async eyes(run, ref) {
+		const fields = `id author { username } ${emoji}`;
+		const query = `query { me: currentUser { username } ${projectQuery(ref, 0, fields)} }`;
+		const [asked] = await graphql(run, "glab", ref.host, query, 1, (me, project) => {
+			const mr = project?.mr;
+			return typeof mr?.id === "string"
+				? { id: mr.id, mine: mr.author?.username === me, on: hasEyes(me, mr) }
+				: undefined;
+		});
+		if (asked === undefined || "error" in asked) throw new Error(asked?.error ?? "no answer");
+		return asked.value;
+	},
+	async react(run, ref, id, on) {
+		const change = on ? "awardEmojiAdd" : "awardEmojiRemove";
+		const mutation = `mutation { ${change}(input: {awardableId: "${checkedId(id)}", name: "eyes"}) { errors } }`;
+		await reacting(run, "glab", ref.host, mutation, async () => {
+			// A note is a comment; anything else here is the MR itself.
+			if (!id.includes("Note/")) return (await gitlab.eyes(run, ref)).on === on;
+			const look = `query { currentUser { username } note(id: "${checkedId(id)}") { ${emoji} } }`;
+			const out = await run(["glab", "api", "graphql", "--hostname", ref.host, "-f", `query=${look}`]);
+			const { data, errors } = JSON.parse(out.stdout);
+			const me = textOf(data?.currentUser?.username);
+			if (data?.note === null) return !on && me !== "" && errors === undefined;
+			return hasEyes(me, data?.note) === on;
+		});
+	},
 	async find(run, host, asked) {
 		const answers: Answer<Found[]>[] = [];
 		for (const { project, branch } of asked) {

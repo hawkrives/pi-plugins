@@ -90,6 +90,11 @@ test("shows a task's merge request and that it is ready", { skip, timeout: 180_0
 		assert.match(await browser.text("[data-mr-watch-others]"), /o\/api#7 · open, no pipeline[\s\S]*Open session/);
 		await looks(page, "/tmp/pi-mr-watch", "others", VIEW);
 
+		await browser.click("[data-mr-watch-settings] summary");
+		await browser.click("[data-mr-watch-commands]");
+		await looks(page, "/tmp/pi-mr-watch", "settings", VIEW);
+		await browser.click("[data-mr-watch-save]");
+		await browser.wait('document.querySelector("[data-mr-watch-save]").disabled');
 		forge.write([{ ...pr, state: "MERGED", endedAt: new Date().toISOString() }, unrelated]);
 		await browser.wait('document.querySelector("[data-mr-watch-ready]") !== null');
 		await looks(page, "/tmp/pi-mr-watch", "ready", VIEW);

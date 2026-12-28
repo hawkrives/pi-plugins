@@ -27,7 +27,14 @@ export type Found = {
 /** An answer for one of several things asked about, or why there is none. */
 export type Answer<T> = { value: T } | { error: string };
 
+/** An MR's own reactions: its id on the forge, whether the person opened it, and whether their 👀 is on it. */
+export type Eyes = { id: string; mine: boolean; on: boolean };
+
 export type Forge = {
+	/** Whose `ref` is, and whether the person's 👀 is on it. */
+	eyes(run: Run, ref: MrRef): Promise<Eyes>;
+	/** Puts 👀 on `id`, a comment on `ref` or the MR itself, or takes it off. */
+	react(run: Run, ref: MrRef, id: string, on: boolean): Promise<void>;
 	kind: ForgeKind;
 	/** The MRs from each branch, in the project and in the one it was forked from. */
 	find(run: Run, host: string, asked: readonly Branch[]): Promise<Answer<Found[]>[]>;
@@ -97,6 +104,47 @@ export async function rest(run: Run, program: "gh" | "glab", host: string, path:
 	const out = await run([program, "api", "--hostname", host, path]);
 	if (out.exitCode !== 0) throw new Error(`${program}: ${printable(out.stderr || out.stdout)}`);
 	return JSON.parse(out.stdout);
+}
+
+/** Whether someone else may have changed what a comment says. The forge doesn't always say who did. */
+export function editedByOther(me: string, value: Json, editor: unknown): boolean {
+	if (typeof editor === "string") return editor !== me;
+	return typeof value.lastEditedAt === "string" && value.lastEditedAt !== value.createdAt;
+}
+
+/** An id that can't change the query it is put in. */
+export function checkedId(id: string): string {
+	if (!/^[A-Za-z0-9_=:/-]+$/.test(id)) throw new Error(`${JSON.stringify(id)} isn't an ID`);
+	return id;
+}
+
+/**
+ * Sends a reaction, and is content when it turns out to be as wanted anyway: GitLab refuses to do it twice, as after a
+ * try whose answer was lost.
+ */
+export async function reacting(
+	run: Run,
+	program: "gh" | "glab",
+	host: string,
+	mutation: string,
+	already: () => Promise<boolean>,
+): Promise<void> {
+	const out = await run([program, "api", "graphql", "--hostname", host, "-f", `query=${mutation}`]);
+	let answer: Json;
+	try {
+		answer = JSON.parse(out.stdout);
+	} catch {
+		answer = undefined;
+	}
+	const errors = [
+		answer?.errors?.[0]?.message,
+		answer?.data?.awardEmojiAdd?.errors?.[0],
+		answer?.data?.awardEmojiRemove?.errors?.[0],
+	];
+	const why = errors.find((each) => typeof each === "string") ?? (out.exitCode === 0 ? undefined : out.stderr);
+	if (why === undefined && answer !== undefined) return;
+	if (await already().catch(() => false)) return;
+	throw new Error(`${program}: ${printable(String(why ?? "the answer isn't JSON"))}`);
 }
 
 /** A branch's name as part of a URL. */
