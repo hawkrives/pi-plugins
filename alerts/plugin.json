@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.alerts",
+	"version": "0.1.0",
+	"title": "Alerts",
+	"description": "Tells your phone when something in Pi waits for you: a request, a failed session, or a long run that ended.",
+	"icon": "bolt",
+	"requires": ["pi.coding", "pi.harness", "pi.secrets", "pi.sessions", "pi.transcript"]
+}

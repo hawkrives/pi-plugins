@@ -2,6 +2,7 @@
 
 Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 
+- [`alerts/`](alerts/README.md): tells your phone when something waits for you, by Web Push.
 - [`autocompact/`](autocompact/README.md): configure auto-compaction window, thresholds, and global or workspace defaults via `/autocompact`, settings, and an agent tool.
 - [`dictation/`](dictation/README.md): a microphone button in the composer, using Claude's speech to text.
 - [`ideas/`](ideas/README.md): a list of proposed work that agents add to and only you start, as tasks.

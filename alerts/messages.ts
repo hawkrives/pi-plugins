@@ -1,0 +1,40 @@
+// The texts people read. An alert's own words are in `policy.ts`: the server sends them.
+
+import { alertsPlugin } from "./plugin.ts";
+
+export const messages = alertsPlugin.messages({
+	en: {
+		title: "Alerts",
+		loading: "Loading alerts",
+		thisPhone: "This device",
+		connect: "Alert this device",
+		connected: "This device gets alerts.",
+		install: "On an iPhone: open Pi in Safari, then Share, Add to Home Screen, and come back here from that icon.",
+		unsupported: "This browser can't receive alerts.",
+		denied: "Notifications are turned off for Pi. Turn them on in the device's settings.",
+		devices: "Devices",
+		noDevices: "No device gets alerts yet.",
+		added: (when: string) => `Added ${when}`,
+		remove: "Remove",
+		test: "Send a test",
+		settings: "What to send",
+		requests: "Requests waiting for you",
+		failures: "Failed sessions",
+		longRuns: "Long runs that ended",
+		longMinutes: "A run is long after (minutes)",
+		delay: "Wait before alerting (seconds)",
+		names: "Show session names",
+		namesHint: 'A session\'s name comes from its first message. Without names, an alert says "A session".',
+		quiet: "Quiet hours",
+		quietHint: "Held until quiet hours end, in the time zone of the device that saved them.",
+		from: "From",
+		to: "To",
+		save: "Save",
+		elsewhere: "These settings were saved elsewhere while you typed. Save writes yours over them.",
+		recent: "Sent lately",
+		nothing: "Nothing has been sent.",
+		sent: "Sent",
+		gone: "Not sent: the device no longer takes alerts, so it was removed.",
+		failed: (why: string) => `Not sent: ${why}`,
+	},
+});
