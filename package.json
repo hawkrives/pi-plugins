@@ -19,7 +19,8 @@
 			"tasks",
 			"ideas",
 			"mr-watch",
-			"one-line-composer"
+			"one-line-composer",
+			"alerts"
 		]
 	},
 	"engines": {
@@ -50,6 +51,7 @@
 		"./mr-watch/contract": "./mr-watch/contract.ts",
 		"./tasks/contract": "./tasks/contract.ts",
 		"./tasks/contract.server": "./tasks/contract.server.ts",
-		"./tasks/contract.web": "./tasks/contract.web.ts"
+		"./tasks/contract.web": "./tasks/contract.web.ts",
+		"./alerts/contract": "./alerts/contract.ts"
 	}
 }
