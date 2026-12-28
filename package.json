@@ -17,7 +17,8 @@
 			"dictation",
 			"tasks",
 			"ideas",
-			"mr-watch"
+			"mr-watch",
+			"one-line-composer"
 		]
 	},
 	"engines": {

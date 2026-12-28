@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.one-line-composer",
+	"version": "0.1.0",
+	"title": "One-line composer",
+	"description": "A message box one line high, with + and Send at its edges. Its text takes the full width once it wraps, and a button shows the row under it.",
+	"icon": "chat_bubble",
+	"requires": ["pi.transcript"]
+}
