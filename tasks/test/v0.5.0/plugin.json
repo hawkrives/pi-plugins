@@ -1,0 +1,7 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.tasks",
+	"version": "0.5.0",
+	"title": "Tasks",
+	"description": "What 0.5.0 stored of its start request, for the upgrade test."
+}

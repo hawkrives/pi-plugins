@@ -2,6 +2,7 @@
 
 ## [0.6.1]
 
+- An agent can propose a task again on a Pi that had a version before 0.6.0.
 - Other plugins no longer add parts below the tasks: MR watch, which did, has its own page.
 
 ## [0.6.0]
