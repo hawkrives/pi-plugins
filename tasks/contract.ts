@@ -51,23 +51,43 @@ export const Settings = obj({
 });
 export type Settings = Static<typeof Settings>;
 
-/** What finishing would leave behind in one repository. */
+/**
+ * What finishing would leave behind in one repository (`details`: its commits not pushed or with conflicts, or why it
+ * is broken), and the files it would delete.
+ */
 export const RepoState = obj({
 	name: str(),
 	state: oneOf("clean", "unpushed", "conflicts", "untracked", "broken"),
 	details: arr(str()),
+	untracked: opt(arr(str())),
+	ignored: opt(arr(str())),
+	/** Repositories inside its checkout. */
+	nested: opt(arr(str())),
 });
 export type RepoState = Static<typeof RepoState>;
 
 export const FinishReport = obj({ repos: arr(RepoState), others: arr(str()) });
 export type FinishReport = Static<typeof FinishReport>;
 
-/** What a person must accept to finish with work left: each blocked repository's name and state, and each other entry. */
+/**
+ * What a person accepts by finishing: every line they were shown of what stays behind or goes. Anything with a line not
+ * among them refuses to finish.
+ */
 export function leftBy({ repos, others }: FinishReport): string[] {
 	return [
-		...repos.flatMap(({ name, state }) => (state === "clean" ? [] : [`${name}:${state}`])),
+		...repos.flatMap(({ name, state, details, untracked = [], ignored = [], nested = [] }) => [
+			...(state === "clean" ? [] : details.map((line) => `${name}:${state}:${line}`)),
+			...untracked.map((line) => `${name}:untracked:${line}`),
+			...nested.map((line) => `${name}:nested:${line}`),
+			...ignored.map((line) => `${name}:ignored:${line}`),
+		]),
 		...others.map((name) => `/${name}`),
 	];
+}
+
+/** Whether something is left that a person should think about: ignored files alone only inform. */
+export function blocks({ repos, others }: FinishReport): boolean {
+	return others.length > 0 || repos.some(({ state, nested = [] }) => state !== "clean" || nested.length > 0);
 }
 
 const Sources = arr(Path, { min: 1, max: 20 });
@@ -183,16 +203,22 @@ export const FINISH_TOOL = agentTool(TasksKind.name, "finish");
 
 /** Finish the session's own task, leaving behind what `report` says? */
 export const FinishRequest = tasksPlugin.request("finish", {
-	version: 1,
+	// Version 2: the report's files. A version 1 report has none, and stays answerable: finishing refuses whatever it
+	// didn't show, such as ignored files, and the task then stays.
+	version: 2,
 	input: obj({ report: FinishReport }),
 	answer: obj({ allow: bool() }),
+	migrate: {
+		input: (old) => old as { report: FinishReport },
+		answer: (old) => old as { allow: boolean },
+	},
 	answeredBy: { atLeast: admin },
 	raisedBy: "agents",
 	workerRaise: true,
 	notice: false,
 	title: messages.message("finishTitle"),
 	describe: ({ report }) =>
-		leftBy(report).length === 0 ? "Finish this task: everything is pushed" : "Finish this task and leave work behind",
+		blocks(report) ? "Finish this task and leave work behind" : "Finish this task: everything is pushed",
 	waiting: "Waiting for a person to allow finishing",
 });
 

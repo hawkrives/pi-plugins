@@ -25,10 +25,20 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { firstOffered, ModelPicker, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
+import {
+	Fragment,
+	type ReactNode,
+	type RefObject,
+	useEffect,
+	useEffectEvent,
+	useLayoutEffect,
+	useRef,
+	useState,
+} from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import {
 	AddRequest,
+	blocks,
 	type FinishReport,
 	FinishRequest,
 	type FoundRepo,
@@ -428,13 +438,26 @@ function Left({
 }) {
 	const { t } = useMessages(messages);
 	const left = leftBy(report);
-	const clean = left.length === 0;
+	const clean = !blocks(report);
+	const deleted =
+		report.others.length > 0 ||
+		report.repos.some((repo) => repo.untracked?.length || repo.ignored?.length || repo.nested?.length);
 	return (
 		<Stack align="stretch" data-tasks-report gap="medium">
 			<div>{t(clean ? "safe" : "unsafe")}</div>
 			{report.repos.map(({ name, state, details }) =>
-				state === "clean" ? null : <Details key={name} lines={details} title={t(state, name)} />,
+				state === "clean" || details.length === 0 ? null : (
+					<Details key={name} lines={details} title={t(state === "untracked" ? "unpushed" : state, name)} />
+				),
 			)}
+			{deleted ? <strong>{t("deleted")}</strong> : null}
+			{report.repos.map(({ name, untracked = [], ignored = [], nested = [] }) => (
+				<Fragment key={name}>
+					{nested.length === 0 ? null : <Details lines={nested} title={t("nested", name)} />}
+					{untracked.length === 0 ? null : <Details lines={untracked} title={t("untracked", name)} />}
+					{ignored.length === 0 ? null : <Details lines={ignored} title={t("ignored", name)} />}
+				</Fragment>
+			))}
 			{report.others.length === 0 ? null : <Details lines={report.others} title={t("others")} />}
 			{canAnswer ? (
 				<Stack direction="row" gap="small" wrap="wrap">

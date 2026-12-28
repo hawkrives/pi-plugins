@@ -1,7 +1,7 @@
 // The Tasks page in a real browser. It needs Chromium: CHROMIUM_BIN names it, and without one the test is skipped.
 
 import assert from "node:assert/strict";
-import { existsSync, realpathSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -67,11 +67,21 @@ test("starts a task from the page, shows its changes, finishes it", { skip, time
 		assert.doesNotMatch(await browser.text("body"), /No base branch/);
 		await browser.screenshot("/tmp/pi-tasks/changes.png");
 
+		// What finishing would delete, too: ignored files among it.
+		writeFileSync(join(folder, "notes.txt"), "x\n");
+		writeFileSync(join(dir, "clones/api/.git/info/exclude"), ".env\nnode_modules/\n", { flag: "a" });
+		writeFileSync(join(folder, "api/.env"), "x\n");
+		mkdirSync(join(folder, "api/node_modules/dep"), { recursive: true });
+		writeFileSync(join(folder, "api/node_modules/dep/index.js"), "x\n");
+
 		await page.open("/?app=natsume.tasks.app");
 		await browser.click("[data-tasks-check]");
 		await browser.wait('document.querySelector("[data-tasks-report]") !== null');
 		await looks(page, "/tmp/pi-tasks", "finish", VIEW);
 		assert.match(await browser.text("[data-tasks-report]"), /api: commits that aren't pushed/);
+		const listed = await browser.text("[data-tasks-report]");
+		assert.match(listed, /api: ignored files\s*\.env\s*node_modules\/ \(generated\)/);
+		assert.match(listed, /Outside the repositories\s*notes\.txt/);
 		await browser.click("[data-tasks-finish]");
 		await browser.wait('document.querySelector("[data-tasks-task]") === null');
 		assert.ok(!existsSync(folder));

@@ -24,6 +24,7 @@ import { fileURLToPath } from "node:url";
 import { parseArgs } from "node:util";
 
 const REPOSITORY = fileURLToPath(new URL("../", import.meta.url));
+const REFUSED = /incompatible request declaration for [\w.-]+/g;
 /** Each half is stopped after this long. */
 const TIMEOUT_MS = 8 * 60_000;
 
@@ -145,8 +146,20 @@ function half(which: "write" | "check", commit: string | undefined): string[] {
 			work,
 			...seeds,
 		],
-		{ cwd: tree, stdio: "inherit", timeout: TIMEOUT_MS, env: { ...process.env, TMPDIR: join(work, "tmp") } },
+		{
+			cwd: tree,
+			encoding: "utf8",
+			maxBuffer: 256 * 1024 * 1024,
+			timeout: TIMEOUT_MS,
+			env: { ...process.env, TMPDIR: join(work, "tmp") },
+		},
 	);
+	process.stdout.write(ran.stdout ?? "");
+	process.stderr.write(ran.stderr ?? "");
+	// Pi only logs these, and then refuses every request of the type: they aren't among the server's errors. Looked for
+	// first, so that a half that also hangs still says it.
+	const refused = new Set(`${ran.stdout}${ran.stderr}`.match(REFUSED));
+	if (refused.size > 0) throw new Error([...refused].join("; "));
 	if (ran.status !== 0) {
 		throw new Error(`the ${which} half failed (${ran.signal ?? `exit ${ran.status}`})`);
 	}
