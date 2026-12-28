@@ -3,8 +3,36 @@
 - One folder per plugin, listed in `chord.plugins` of `package.json` (its `contract.ts` in `exports`) and in
   `README.md`. Each has its own `README.md`, and a `CHANGELOG.md` entry per version.
 - The repository is public: no secrets or private details. Version control is `jj`.
-- Check with `nix develop`, then `npm run format`, `npm run check` and `npm test`. The browser tests need `CHROMIUM_BIN`.
+- Check before you open a pull request: see "Checks".
 - Code two plugins need lives in `shared/`. A plugin imports another's `contract*.ts` only.
+
+## Checks
+
+Before you open a pull request, in `nix develop`:
+
+```sh
+npm run format
+npm run check
+CHROMIUM_BIN=<a Chromium> npm run test:ci   # as `npm test`, but a skipped or todo test fails
+npm run upgrade-check                      # your working copy on the data of main
+actionlint && zizmor .                     # after a change under .github/
+```
+
+`.github/workflows/ci.yml` runs the same on every pull request and push to main. In a workflow: `permissions: {}` at
+the top and per job only what it needs, no secrets, no `pull_request_target`, `persist-credentials: false`, actions
+pinned by full commit with the version in a comment, a timeout per job, and no untrusted text inside a `run`.
+
+**The upgrade check** starts main's plugins on a test server, lets each `<plugin>/test/seed.ts` write, then starts
+yours on the same data and lets the seeds read and write again. It fails when something declared with `thingValue`,
+`table` or `document` was never written: so a plugin that stores something needs a seed, and a new stored thing needs
+a line in it.
+
+- `write` runs from main's copy of the seed and `check` from yours, so `check` reads what main's `write` left. A
+  plugin main has no seed for uses yours for both.
+- `scripts/upgrade/world.ts` is what a seed gets. Add to it; a change to what is there breaks main's seeds.
+- It goes one step, from main (`-- --base <commit>` for another), and sees only the data the seeds write. A stored
+  schema of `unknown()` hides changes inside it. A changed stored shape still needs its version, its migration and a
+  test ([versions and migrations](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/data.md)).
 
 ## Pages
 

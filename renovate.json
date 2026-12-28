@@ -1,0 +1,11 @@
+{
+	"$schema": "https://docs.renovatebot.com/renovate-schema.json",
+	"extends": ["config:best-practices"],
+	"packageRules": [
+		{
+			"description": "flake.nix pins the same Biome, with hashes Renovate can't compute: change both by hand",
+			"matchPackageNames": ["@biomejs/biome"],
+			"enabled": false
+		}
+	]
+}
