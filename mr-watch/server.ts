@@ -4,18 +4,23 @@
 import {
 	arr,
 	BACKGROUND_CONTEXT,
+	bool,
 	type Ctx,
 	contribute,
 	defineFacet,
 	forbidden,
 	invalid,
+	num,
 	obj,
+	opt,
+	type PersonId,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	reportError,
 	type Schema,
 	type SessionId,
 	sleep,
+	str,
 	unknown,
 	until,
 	Workspace,
@@ -34,9 +39,11 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { MergedWorkSources } from "../tasks/contract.server.ts";
 import { type Task, TasksKind } from "../tasks/contract.ts";
+import { type Commands, NO_COMMANDS, orderText } from "./commands.ts";
 import { Board, MrWatchHome, MrWatchKind, type Row } from "./contract.ts";
 import { details } from "./details.ts";
 import { FORGES, forgeOf, holdsWork, jj, projectOf, runner } from "./device.ts";
+import { commentMark, showEyes } from "./eyes.ts";
 import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
 import type { Memory, Repo, Seen } from "./memory.ts";
@@ -54,8 +61,17 @@ type ServerCtx = Ctx<PiRoamPrincipal>;
 const MemoryValue = mrWatchPlugin.thingValue(MrWatchKind, "memory", {
 	version: 1,
 	// Only this file writes it, so only its shape is checked.
-	schema: obj({ tasks: arr(unknown()), watches: arr(unknown()) }) as unknown as Schema<Memory>,
+	schema: obj({
+		tasks: arr(unknown()),
+		watches: arr(unknown()),
+		marks: opt(arr(unknown())),
+	}) as unknown as Schema<Memory>,
 	empty: { tasks: [], watches: [] },
+});
+const CommandsValue = mrWatchPlugin.thingValue(MrWatchKind, "commands", {
+	version: 1,
+	schema: obj({ on: bool(), prefix: str(), since: num(), person: str(), name: str() }),
+	empty: NO_COMMANDS,
 });
 const EMPTY: Board = { rows: [], ready: [], problems: [] };
 const BoardValue = mrWatchPlugin.thingValue(MrWatchKind, "board", {
@@ -116,7 +132,8 @@ function remember(memory: Memory, tasks: readonly Task[], now: number): Memory {
 			(watch.repo === "" ||
 				seen.some((task) => task.session === watch.session && task.repos.some((repo) => repo.name === watch.repo))),
 	);
-	return { tasks: seen, watches };
+	// Reactions already made stay remembered, to be taken off.
+	return { tasks: seen, watches, marks: memory.marks ?? [] };
 }
 
 /** Searches the branches that are due for MRs, and starts watching the new ones. */
@@ -183,14 +200,15 @@ async function search(
 					continue;
 				}
 				if (repo.dropped?.includes(url) || otherOwner(memory, url, seen.session) !== undefined) continue;
-				memory.watches.push(newWatch(seen.session, repo.name, mr.ref, now));
+				// A command on it counts from when the task was first seen.
+				memory.watches.push({ ...newWatch(seen.session, repo.name, mr.ref, now), since: seen.firstSeen });
 			}
 		}
 	}
 }
 
 /** Looks at the watched MRs that are due, and at those whose news is about to be sent. */
-async function look(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
+async function look(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx) {
 	const now = Date.now();
 	const due = memory.watches.filter(
 		(watch) => (!ended(watch) && watch.nextAt <= now) || (waited(watch, now, t) && now - watch.lookedAt > t.fresh),
@@ -209,7 +227,7 @@ async function look(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCtx
 			const next =
 				answer === undefined || "error" in answer
 					? failed(watch, answer?.error ?? "no answer", Date.now(), t)
-					: saw(watch, answer.value, Date.now(), t);
+					: saw(watch, answer.value, Date.now(), t, commands);
 			memory.watches[memory.watches.indexOf(watch)] = next;
 			// Once it is over, what merged can be read, and the branch may get another.
 			if (!ended(watch) && ended(next)) {
@@ -223,7 +241,7 @@ async function look(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCtx
 }
 
 /** Writes a message for each watch whose news has waited long enough; `save`d before it is sent. */
-async function write(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
+async function write(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx) {
 	const things = await ctx.get(Things, {});
 	for (const [index, watch] of memory.watches.entries()) {
 		const now = Date.now();
@@ -263,7 +281,7 @@ async function write(env: ExecutionEnv, memory: Memory, t: Timing, ctx: ServerCt
 						? composeIssue(watch.ref, events)
 						: watch.untilMerged
 							? composeEnd(watch.ref, events)
-							: compose(watch.ref, events, left),
+							: compose(watch.ref, events, left, commands.on ? commands.prefix : undefined),
 				retryAt: 0,
 			},
 		};
@@ -294,6 +312,87 @@ async function send(memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
 			memory.watches[index] = { ...watch, outbox: { ...watch.outbox, retryAt: Date.now() + t.shortestWait } };
 		}
 	}
+}
+
+/**
+ * Gives each owner the commands that wait, at once and in order, as the person who turned commands on. One whose session
+ * is archived waits for it, at most as long as news does.
+ */
+async function give(memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx): Promise<void> {
+	const things = await ctx.get(Things, {});
+	for (const watch of memory.watches) {
+		const orders = watch.orders ?? [];
+		// Off again: one given days later, once this is on, would surprise.
+		if (!commands.on) watch.orders = [];
+		if (!commands.on || orders.length === 0) continue;
+		const session = watch.session as SessionId;
+		const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
+		if (row === undefined || row.archived) {
+			watch.orders = orders.filter((order) => Date.now() - order.at <= t.held);
+			continue;
+		}
+		for (const order of orders) {
+			if (order.retryAt > Date.now()) break;
+			try {
+				const control = await ctx.get(SessionControl, { session });
+				await control.send(
+					{
+						text: orderText(order, commands.prefix),
+						author: { kind: "person", person: commands.person as PersonId, name: commands.name },
+						requestId: `mr-watch:command:${session}:${order.id}`,
+						whenBusy: "steer",
+					},
+					ctx,
+				);
+				watch.orders = (watch.orders ?? []).filter((each) => each.id !== order.id);
+				(memory.marks ??= []).push(commentMark(watch, order.id));
+			} catch (error) {
+				ctx.abortSignal?.throwIfAborted();
+				reportError("mr-watch: couldn't give a command", error, ctx);
+				order.retryAt = Date.now() + t.shortestWait;
+				break;
+			}
+		}
+	}
+}
+
+/** The 👀 reactions, asked of each forge through its program on this device. */
+async function react(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx): Promise<void> {
+	const things = await ctx.get(Things, {});
+	const working = async (id: string) => {
+		const session = id as SessionId;
+		const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
+		if (row === undefined || row.archived) return undefined;
+		try {
+			const control = await ctx.get(SessionControl, { session });
+			return (await control.answer({}, ctx)).state === "working";
+		} catch {
+			ctx.abortSignal?.throwIfAborted();
+			return undefined;
+		}
+	};
+	const on = async (ref: MrRef) => ({
+		forge: await forgeOf(env, ref.host, ctx),
+		run: runner(env, ref.forge, ref.host, ctx),
+	});
+	await showEyes(
+		memory,
+		commands.on,
+		{ working },
+		{
+			eyes: async (ref) => {
+				const { run } = await on(ref);
+				return FORGES[ref.forge].eyes(run, ref);
+			},
+			react: async (ref, id, add) => {
+				const { run } = await on(ref);
+				await FORGES[ref.forge].react(run, ref, id, add);
+			},
+		},
+		Date.now(),
+		t,
+		(error) => reportError("mr-watch: couldn't change a reaction", error, ctx),
+	);
 }
 
 /** Marks each task whose work has all merged. */
@@ -350,7 +449,7 @@ async function prune(memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
 	for (const watch of [...memory.watches]) {
 		if (watch.repo !== "") continue;
 		const [row] = await things.archivedOf({ workspaces: [watch.session as SessionId] }, ctx);
-		const told = watch.pending.length === 0 && watch.outbox === undefined;
+		const told = watch.pending.length === 0 && watch.outbox === undefined && (watch.orders ?? []).length === 0;
 		const over = ended(watch) && told && now - watch.changedAt > t.keepEnded;
 		const tooLong = watch.heldSince > 0 && now - watch.heldSince > t.held;
 		if (row === undefined || over || tooLong) memory.watches.splice(memory.watches.indexOf(watch), 1);
@@ -432,10 +531,12 @@ export default defineFacet((host) => {
 	});
 
 	thingServer(host, MrWatchKind, {
-		values: [MemoryValue, BoardValue],
+		values: [MemoryValue, BoardValue, CommandsValue],
 		implement: ({ thing, caller, self }) => {
 			const stored = MemoryValue.at(self, thing);
 			const board = BoardValue.at(self, thing);
+			const settings = CommandsValue.at(self, thing);
+			const shown = self.derive([settings.value], ([{ on, prefix }]) => ({ commands: on, prefix }));
 			const machines = self.registry(MachineConnections);
 			const runtime = self.registry(ServerRuntime);
 
@@ -490,16 +591,19 @@ export default defineFacet((host) => {
 
 				const t = timing(SCALE);
 				const memory = remember(structuredClone(stored.value.value), tasks, Date.now());
-				if (tasks.length > 0 || memory.watches.length > 0) {
+				const commands = settings.value.value;
+				if (tasks.length > 0 || memory.watches.length > 0 || (memory.marks ?? []).length > 0) {
 					const env = await deviceOf(ctx);
 					if (env === undefined) return;
 					await search(env, memory, tasks, t, ctx);
-					await look(env, memory, t, ctx);
-					await write(env, memory, t, ctx);
+					await look(env, memory, t, commands, ctx);
+					await write(env, memory, t, commands, ctx);
 					await prune(memory, t, ctx);
 					// Written before it is sent: a restart in between sends the same message, which arrives once.
 					await save(memory, ctx);
 					await send(memory, t, ctx);
+					await give(memory, t, commands, ctx);
+					await react(env, memory, t, commands, ctx);
 					await judge(env, memory, tasks, t, ctx);
 				}
 				await save(memory, ctx);
@@ -507,6 +611,21 @@ export default defineFacet((host) => {
 
 			return {
 				board: () => board.value,
+				settings: () => shown,
+				configure: async ({ commands, prefix }, { principal }) => {
+					// The signed-in person whose call this is: commands go in under their name, and nobody else's.
+					if (principal?.kind !== "person") throw forbidden("mr-watch: only a person turns commands on");
+					const { person, name } = principal;
+					await queued(() =>
+						runtime.value.host.root(async (ctx) => {
+							const now = settings.value.value;
+							// Comments written while it was off, or under another prefix, don't count.
+							const since = now.on && now.prefix === prefix ? now.since : Date.now();
+							await settings.update(() => ({ on: commands, prefix, since, person, name }), ctx);
+						}, BACKGROUND_CONTEXT),
+					);
+					return null;
+				},
 				check: async () => {
 					await queued(() => runtime.value.host.root(check, BACKGROUND_CONTEXT));
 					return null;

@@ -1,6 +1,7 @@
 // What is remembered between checks: the watches, and what is known of each task's repositories.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { Mark } from "./eyes.ts";
 import type { Watch } from "./watch.ts";
 
 /** What is remembered of one repository of a task. */
@@ -16,4 +17,4 @@ export type Repo = {
 	dropped?: string[];
 };
 export type Seen = { session: SessionId; firstSeen: number; repos: Repo[]; ready: boolean; judgeAt: number };
-export type Memory = { tasks: Seen[]; watches: Watch[] };
+export type Memory = { tasks: Seen[]; watches: Watch[]; marks?: Mark[] };

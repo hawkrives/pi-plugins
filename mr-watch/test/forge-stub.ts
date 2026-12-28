@@ -15,7 +15,7 @@ export type FakeMr = {
 	conflict?: boolean;
 	/** It is an issue, not a pull request. */
 	issue?: boolean;
-	comments?: { id: string; author: string; body: string; at: string }[];
+	comments?: { id: string; author: string; body: string; at: string; editor?: string }[];
 };
 
 /** Puts fake `gh` and `glab` first on PATH; `write` sets what they answer. */
@@ -54,6 +54,10 @@ const parts = () => {
 function github() {
 	if (args[0] === "auth") return args.includes("unknown.example") ? process.exit(1) : say("token\\n");
 	if (args[1] !== "graphql") return say({ files: [] });
+	if (query.startsWith("mutation")) {
+		fs.appendFileSync(FILE + ".reactions", query + "\\n");
+		return say({ data: {} });
+	}
 	const data = { me: { login: "me" } };
 	for (const [alias, own] of parts()) {
 		const [, owner, name] = /repository\\(owner: "([^"]+)", name: "([^"]+)"\\)/.exec(own);
@@ -77,6 +81,10 @@ function github() {
 			data[alias] = { issue: { state: stateOf(mr), stateReason: "COMPLETED", comments: nodes([]) } };
 			continue;
 		}
+		if (own.includes("reactionGroups")) {
+			data[alias] = { pr: { id: "PR_" + mr.number, author: { login: "me" }, reactionGroups: [] } };
+			continue;
+		}
 		data[alias] = { pr: {
 			state: stateOf(mr),
 			mergeable: mr.conflict ? "CONFLICTING" : "MERGEABLE",
@@ -86,6 +94,8 @@ function github() {
 			reviewThreads: nodes([]),
 			comments: nodes((mr.comments ?? []).map((c) => ({
 				id: c.id, createdAt: c.at, body: c.body, author: { login: c.author, __typename: "User" },
+				url: "https://github.com/" + repo + "/pull/" + mr.number + "#issuecomment-" + c.id,
+				editor: c.editor === undefined ? null : { login: c.editor },
 			}))),
 			reviews: nodes([]),
 			commits: nodes([{ commit: { statusCheckRollup: mr.checks === undefined ? null : {

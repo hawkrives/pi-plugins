@@ -1,8 +1,9 @@
 // One session's watch of one MR: what was last seen, what waits to be told, and when to look and send. Ported from
 // mosa (rex-orca), src/mrwatch/watcher.rs and schedule.rs. Times are milliseconds since the epoch.
 
+import { type Commands, type Order, orderIn } from "./commands.ts";
 import type { MrRef } from "./refs.ts";
-import { diff, type Event, type MrState, NOTHING_SEEN, settle, stillTrue, stripped } from "./state.ts";
+import { added, diff, type Event, type MrState, NOTHING_SEEN, settle, stillTrue, stripped } from "./state.ts";
 
 const SECOND = 1000;
 const MINUTE = 60 * SECOND;
@@ -20,6 +21,10 @@ export type Timing = {
 	longestWait: number;
 	/** How long a task waits between searches for a branch's MRs, at most. */
 	longestSearch: number;
+	/** How long an agent must have stopped before a comment's 👀 goes, */
+	peek: number;
+	/** and how long when it can't be asked. */
+	gone: number;
 	/** The longest wait between looks at a quiet issue. */
 	longestIssueWait: number;
 	/** How long an ended MR an agent asked for is still listed. */
@@ -37,6 +42,8 @@ export function timing(scale = 1): Timing {
 		longestWait: 15 * MINUTE,
 		longestSearch: 5 * MINUTE,
 		longestIssueWait: DAY,
+		peek: 5 * SECOND,
+		gone: 2 * MINUTE,
 		keepEnded: DAY,
 		held: 30 * DAY,
 	};
@@ -65,6 +72,10 @@ export type Watch = {
 	lastEventAt: number;
 	/** A message composed and not yet known to have arrived. Its id lets the session take it once. */
 	outbox?: { id: string; text: string; retryAt: number };
+	/** When the watch began: a command from before it doesn't count. */
+	since?: number;
+	/** Commands read and not yet given to the session. */
+	orders?: Order[];
 	/** How many messages were composed. */
 	sent: number;
 	/** Since when its news has waited for an archived session; 0: it doesn't. */
@@ -85,6 +96,7 @@ export function newWatch(session: string, repo: string, ref: MrRef, now: number)
 		pending: [],
 		firstEventAt: 0,
 		lastEventAt: 0,
+		since: now,
 		sent: 0,
 		heldSince: 0,
 	};
@@ -94,21 +106,35 @@ export function newWatch(session: string, repo: string, ref: MrRef, now: number)
 export const ended = (watch: Watch) => watch.state.lifecycle !== "open";
 
 /** Seconds until the next look: longer the longer nothing happened, but never while a pipeline runs. */
-export function nextWait(watch: Watch, now: number, t: Timing, random = Math.random): number {
+export function nextWait(watch: Watch, now: number, t: Timing, random = Math.random, commands = false): number {
 	// GitHub doesn't push an issue's changes: ask less and less often, and not all at once.
 	if (watch.state.issue !== undefined && watch.pending.length === 0) {
 		const wait = Math.min(t.longestIssueWait, Math.max(t.shortestWait, (now - watch.changedAt) / 20));
 		return wait * (0.8 + 0.4 * random());
 	}
 	const p = watch.state.pipeline;
-	if (watch.pending.length > 0 || p?.status === "running") return t.shortestWait;
+	// With commands on, the person waits for theirs to be read.
+	if (watch.pending.length > 0 || p?.status === "running" || (commands && !watch.untilMerged)) return t.shortestWait;
 	return Math.min(t.longestWait, Math.max(t.shortestWait, (now - watch.changedAt) / 20));
 }
 
 /** `watch` after a look that read `read`. */
-export function saw(watch: Watch, read: MrState, now: number, t: Timing): Watch {
-	const state = stripped(settle(watch.state, read));
-	const all = diff(watch.state, state);
+export function saw(watch: Watch, read: MrState, now: number, t: Timing, commands?: Commands): Watch {
+	const settled = settle(watch.state, read);
+	const state = stripped(settled);
+	// Only an MR's owner takes commands, muted or not.
+	const taking = commands?.on === true && !watch.untilMerged && state.issue === undefined;
+	const since = Math.max(watch.since ?? 0, commands?.since ?? 0);
+	const orders = taking
+		? added(watch.state.comments, settled.comments).flatMap((comment): Order[] => {
+				const text = comment.at >= since ? orderIn(comment, commands.prefix) : undefined;
+				const url = comment.url ?? watch.ref.url;
+				return text === undefined ? [] : [{ id: comment.id, url, text, at: now, retryAt: 0 }];
+			})
+		: [];
+	// A command is no news besides.
+	const told = { ...state, comments: state.comments.filter((c) => !orders.some((order) => order.id === c.id)) };
+	const all = diff(watch.state, told);
 	const events = watch.muted
 		? []
 		: watch.untilMerged
@@ -122,11 +148,12 @@ export function saw(watch: Watch, read: MrState, now: number, t: Timing): Watch 
 		lookedAt: now,
 		failures: 0,
 		problem: "",
+		...(orders.length === 0 ? {} : { orders: [...(watch.orders ?? []), ...orders] }),
 		pending: [...watch.pending, ...events],
 		firstEventAt: watch.pending.length > 0 ? watch.firstEventAt : events.length > 0 ? now : 0,
 		lastEventAt: events.length > 0 ? now : watch.lastEventAt,
 	};
-	return { ...next, nextAt: now + nextWait(next, now, t) };
+	return { ...next, nextAt: now + nextWait(next, now, t, Math.random, commands?.on === true) };
 }
 
 /** `watch` after a look that failed for `why`. */

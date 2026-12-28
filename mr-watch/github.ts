@@ -2,7 +2,9 @@
 
 import {
 	batches,
+	checkedId,
 	comparedFiles,
+	editedByOther,
 	type Forge,
 	type Found,
 	graphql,
@@ -10,6 +12,7 @@ import {
 	inUrl,
 	type Json,
 	list,
+	reacting,
 	rest,
 	textOf,
 	timeOf,
@@ -21,8 +24,9 @@ const BATCH = 20;
 
 const PULL_REQUEST = `state mergeable reviewDecision headRefOid
  reviewThreads(last: 100) { nodes { isResolved } }
- comments(last: 20) { nodes { id createdAt url body author { login __typename } } }
- reviews(last: 20) { nodes { id state submittedAt url body author { login __typename }
+ comments(last: 20) { nodes { id createdAt url body author { login __typename } lastEditedAt editor { login } } }
+ reviews(last: 20) { nodes { id state createdAt submittedAt url body author { login __typename }
+  lastEditedAt editor { login }
   comments(first: 30) { totalCount nodes { path body replyTo { id } } } } }
  commits(last: 1) { nodes { commit { statusCheckRollup { state contexts(first: 100) {
   pageInfo { hasNextPage } nodes {
@@ -82,6 +86,8 @@ function commentOf(me: string, value: Json, at: string, body: string): Comment {
 		at: timeOf(value[at]),
 		body,
 		url: textOf(value.url),
+		said: body,
+		edited: editedByOther(me, value, value.editor?.login),
 	};
 }
 
@@ -114,6 +120,8 @@ function reviewOf(me: string, review: Json): Comment[] {
 	const rest = more > 0 ? [`(${more} more inline comment${more === 1 ? "" : "s"})`] : [];
 	const comment = {
 		...commentOf(me, review, "submittedAt", first),
+		// Its comments on lines aren't commands.
+		said: summary,
 		body: [...(summary === "" ? [] : [summary]), ...inline, ...rest].join("\n\n"),
 	};
 	const findings = comment.writer === "bot" ? botFindings(review) : undefined;
@@ -218,8 +226,35 @@ function foundIn(host: string, repo: Json): Found[] | undefined {
 	});
 }
 
+const reactions = "reactionGroups { content viewerHasReacted }";
+const hasEyes = (subject: Json) =>
+	Array.isArray(subject?.reactionGroups) &&
+	subject.reactionGroups.some((group: Json) => group.content === "EYES" && group.viewerHasReacted === true);
+
 export const github: Forge = {
 	kind: "github",
+	async eyes(run, ref) {
+		const query = `query { me: viewer { login } m0: ${repository(ref.project)} {
+ pr: pullRequest(number: ${ref.number}) { id author { login } ${reactions} } } }`;
+		const [asked] = await graphql(run, "gh", ref.host, query, 1, (me, repo) => {
+			const pr = repo?.pr;
+			return typeof pr?.id === "string" ? { id: pr.id, mine: pr.author?.login === me, on: hasEyes(pr) } : undefined;
+		});
+		if (asked === undefined || "error" in asked) throw new Error(asked?.error ?? "no answer");
+		return asked.value;
+	},
+	async react(run, ref, id, on) {
+		const change = on ? "addReaction" : "removeReaction";
+		const mutation = `mutation { ${change}(input: {subjectId: "${checkedId(id)}", content: EYES}) { reaction { content } } }`;
+		await reacting(run, "gh", ref.host, mutation, async () => {
+			const look = `query { node(id: "${checkedId(id)}") { ... on Reactable { ${reactions} } } }`;
+			const out = await run(["gh", "api", "graphql", "--hostname", ref.host, "-f", `query=${look}`]);
+			const answer = JSON.parse(out.stdout);
+			// A comment that is gone has none.
+			if (answer.data?.node === null) return !on && answer.errors?.[0]?.type === "NOT_FOUND";
+			return hasEyes(answer.data?.node) === on;
+		});
+	},
 	async find(run, host, asked) {
 		const answers = [];
 		for (const some of batches(asked, BATCH)) {

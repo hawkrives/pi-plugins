@@ -77,6 +77,8 @@ export function watchFor(
 		state: stripped(state),
 		lookedAt: now,
 		sent: mine?.sent ?? 0,
+		// What still waits for the owner goes to whoever owns it next.
+		...(untilMerged ? {} : { orders: mine?.orders ?? lost?.orders ?? [] }),
 	};
 	const watch = { ...fresh, nextAt: now + nextWait(fresh, now, t) };
 	if (mine === undefined) memory.watches.push(watch);
@@ -144,6 +146,9 @@ export function describe(memory: Memory, nameOf: (session: string) => string): s
 				const notes = [watch.muted ? "muted" : "", watch.heldSince > 0 ? "news held, the session is archived" : ""];
 				const said = notes.filter((note) => note !== "").join(", ");
 				lines.push(`  ${role}${nameOf(watch.session)}${said === "" ? "" : ` (${said})`}`);
+				for (const order of watch.orders ?? []) {
+					lines.push(`    a command waits: ${JSON.stringify(order.text.split("\n")[0]!.slice(0, 80))}`);
+				}
 			}
 			return lines.join("\n");
 		})

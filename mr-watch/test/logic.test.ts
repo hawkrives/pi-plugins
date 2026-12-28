@@ -249,7 +249,7 @@ const answering =
 
 describe("queries", () => {
 	// GitLab refuses a query that is too complex, and with it every MR asked about.
-	test("ask GitLab about four MRs at a time", async () => {
+	test("ask GitLab about three MRs at a time", async () => {
 		const asked: number[] = [];
 		const run: Run = async (argv) => {
 			asked.push(argv.at(-1)!.split("mergeRequest(").length - 1);
@@ -257,7 +257,7 @@ describe("queries", () => {
 		};
 		const refs = Array.from({ length: 9 }, (_, i) => mrRef("gitlab", "gitlab.com", "g/r", i + 1));
 		assert.equal((await gitlab.look(run, "gitlab.com", refs)).length, 9);
-		assert.deepEqual(asked, [4, 4, 1]);
+		assert.deepEqual(asked, [3, 3, 3]);
 	});
 });
 
