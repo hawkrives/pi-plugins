@@ -46,6 +46,10 @@
                 pkgs.nodejs_26
                 pkgs.jujutsu
                 pkgs.git
+                # What CI checks the workflows with.
+                pkgs.actionlint
+                pkgs.shellcheck
+                pkgs.zizmor
               ];
             }
             // lib.optionalAttrs (build != null) { BIOME_BINARY = biome; }
