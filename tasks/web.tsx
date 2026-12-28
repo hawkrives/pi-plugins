@@ -2,14 +2,7 @@
 // the coding app's sidebar lead to it.
 
 import { Button, Field, Fieldset, Heading, Input, Stack, TextArea } from "@earendil-works/elanor-react";
-import {
-	defineFacet,
-	type IdOf,
-	PI_WORKSPACE,
-	type SessionId,
-	Translations,
-	type WorkspaceId,
-} from "@earendil-works/pi-roam/v1";
+import { defineFacet, type IdOf, PI_WORKSPACE, Translations, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
@@ -47,7 +40,7 @@ import {
 	TasksHome,
 	TasksKind,
 } from "./contract.ts";
-import { PageParts, TaskParts } from "./contract.web.ts";
+import { TaskParts } from "./contract.web.ts";
 import { TasksIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
@@ -59,7 +52,6 @@ const NOTHING = [] as const;
 
 export default defineFacet((host, self) => {
 	host.serve(TaskParts, { compose: (table) => table.flatMap(({ value }) => value) });
-	host.serve(PageParts, { compose: (table) => table.flatMap(({ value }) => value) });
 	thingPage(self, TasksKind, {
 		title: messages.message("title"),
 		icon: TasksIcon,
@@ -211,17 +203,10 @@ function TasksPage() {
 	return (
 		<PageColumn>
 			<Current held={held} />
-			<Parts tasks={held.data.tasks.map((task) => task.session)} />
 			<NewTask held={held} />
 			<SettingsForm held={held} />
 		</PageColumn>
 	);
-}
-
-/** What other plugins add below the tasks. */
-function Parts({ tasks }: { readonly tasks: readonly SessionId[] }) {
-	const parts = useRegistry(PageParts);
-	return parts?.map(({ part, component: Part }) => <Part key={part} tasks={tasks} />);
 }
 
 function Labelled({ label, children }: { readonly label: string; readonly children: ReactNode }) {

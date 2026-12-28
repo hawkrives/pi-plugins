@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1]
+
+- Other plugins no longer add parts below the tasks: MR watch, which did, has its own page.
+
 ## [0.6.0]
 
 - Choose the model and thinking level when you start a task. An agent that proposes one may name a model.

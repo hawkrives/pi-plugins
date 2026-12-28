@@ -56,7 +56,7 @@ import { mrWatchPlugin } from "./plugin.ts";
 import { isReady, type RepoMerge, repoMerge } from "./ready.ts";
 import { isGitLabIssue, type MrRef, type Project, parseIssueUrl, parseMrUrl } from "./refs.ts";
 import { isPass, type MrState, NOTHING_SEEN, outcome, settle } from "./state.ts";
-import { ended, failed, newWatch, saw, type Timing, take, timing, waited } from "./watch.ts";
+import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, waited } from "./watch.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
@@ -78,9 +78,10 @@ const CommandsValue = mrWatchPlugin.thingValue(MrWatchKind, "commands", {
 	empty: NO_COMMANDS,
 });
 const EMPTY: Board = { rows: [], ready: [], problems: [] };
-// Version 2 (0.5.1): a row's `muted`, `untilMerged` and `issue`, all optional.
+// Version 2 (0.5.1): a row's `muted`, `untilMerged` and `issue`; version 3 (0.6.0): its `name`, `archived` and
+// `commands`, and a problem's `name`. All optional.
 const BoardValue = mrWatchPlugin.thingValue(MrWatchKind, "board", {
-	version: 2,
+	version: 3,
 	schema: Board,
 	empty: EMPTY,
 	migrate: (old) => old as unknown as Board,
@@ -519,13 +520,17 @@ async function sessionsOf(ids: readonly string[], ctx: ServerCtx) {
 	const gone = new Set<string>();
 	for (const id of new Set(ids)) {
 		const [row] = await things.archivedOf({ workspaces: [id as SessionId] }, ctx);
-		if (row === undefined || row.archived) gone.add(id);
-		if (row === undefined) continue;
+		// An archived workspace gives nobody anything, its name included: asking is refused.
+		if (row === undefined || row.archived) {
+			gone.add(id);
+			continue;
+		}
 		const { info } = await ctx.get(Workspace, { workspace: id as SessionId });
 		names.set(id, info.value.name);
 	}
 	return {
 		gone: (id: string) => gone.has(id),
+		title: (id: string) => names.get(id),
 		nameOf: (id: string) => {
 			const name = names.get(id);
 			return name === undefined ? `session ${id}` : `session ${JSON.stringify(name)}`;
@@ -533,7 +538,19 @@ async function sessionsOf(ids: readonly string[], ctx: ServerCtx) {
 	};
 }
 
-function boardOf(memory: Memory): Board {
+async function boardOf(memory: Memory, before: Board, ctx: ServerCtx): Promise<Board> {
+	const { gone, title } = await sessionsOf(
+		[
+			...memory.watches.map((watch) => watch.session),
+			...memory.tasks.flatMap((task) => (task.repos.some((repo) => repo.problem !== "") ? [task.session] : [])),
+		],
+		ctx,
+	);
+	const named = (id: string) => {
+		// An archived session keeps the name it had.
+		const name = title(id) ?? before.rows.find((row) => row.session === id)?.name;
+		return name === undefined ? {} : { name };
+	};
 	const rows = memory.watches.map((watch): Row => {
 		const { pipeline } = watch.state;
 		return {
@@ -549,6 +566,9 @@ function boardOf(memory: Memory): Board {
 			muted: watch.muted === true,
 			untilMerged: watch.untilMerged === true,
 			issue: watch.state.issue !== undefined,
+			...named(watch.session),
+			archived: gone(watch.session),
+			commands: watch.orders?.length ?? 0,
 		};
 	});
 	return {
@@ -556,7 +576,9 @@ function boardOf(memory: Memory): Board {
 		ready: memory.tasks.flatMap((task) => (task.ready ? [task.session] : [])),
 		problems: memory.tasks.flatMap((task) =>
 			task.repos.flatMap((repo) =>
-				repo.problem === "" ? [] : [{ session: task.session, repo: repo.name, words: repo.problem }],
+				repo.problem === ""
+					? []
+					: [{ session: task.session, repo: repo.name, words: repo.problem, ...named(task.session) }],
 			),
 		),
 	};
@@ -584,7 +606,7 @@ export default defineFacet((host) => {
 			};
 			const save = async (memory: Memory, ctx: ServerCtx) => {
 				await stored.update(() => memory, ctx);
-				const next = boardOf(memory);
+				const next = await boardOf(memory, board.value.value, ctx);
 				if (JSON.stringify(next) !== JSON.stringify(board.value.value)) await board.update(() => next, ctx);
 			};
 			const ownSession = (): SessionId => {
@@ -619,6 +641,16 @@ export default defineFacet((host) => {
 				}
 				return ref;
 			};
+
+			/** Changes the watch `session` has of `url`; one already gone needs nothing. */
+			const change = (session: SessionId, url: string, work: (memory: Memory, watch: Watch) => void) =>
+				asServer(async (ctx) => {
+					const memory = structuredClone(stored.value.value);
+					const watch = memory.watches.find((each) => each.session === session && each.ref.url === url);
+					if (watch !== undefined) work(memory, watch);
+					await save(memory, ctx);
+					return null;
+				});
 
 			const check = async (ctx: ServerCtx) => {
 				const home = (await ctx.get(OneThing, { kind: TasksKind.name })).thing;
@@ -669,6 +701,9 @@ export default defineFacet((host) => {
 					await queued(() => runtime.value.host.root(check, BACKGROUND_CONTEXT));
 					return null;
 				},
+
+				muteFor: ({ session, url, muted }) => change(session, url, (memory, watch) => mute(memory, watch, muted)),
+				stopFor: ({ session, url }) => change(session, url, drop),
 
 				watch: async ({ url, untilMerged, take }) => {
 					const session = ownSession();
