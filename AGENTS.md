@@ -22,6 +22,10 @@ actionlint && zizmor .                     # after a change under .github/
 the top and per job only what it needs, no secrets, no `pull_request_target`, `persist-credentials: false`, actions
 pinned by full commit with the version in a comment, a timeout per job, and no untrusted text inside a `run`.
 
+CI also sends every test's outcome to [flakiness.io](https://flakiness.io), to tell a flaky test from one a change broke.
+`scripts/flakiness-report.ts` writes them, and the repository's variable `FLAKINESS_PROJECT` names the project there;
+without it nothing is sent. Each run keeps its reports as artifacts for a week either way.
+
 **The upgrade check** starts main's plugins on a test server, lets each `<plugin>/test/seed.ts` write, then starts
 yours on the same data and lets the seeds read and write again. It fails when something declared with `thingValue`,
 `table` or `document` was never written: so a plugin that stores something needs a seed, and a new stored thing needs
