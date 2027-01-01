@@ -24,7 +24,8 @@
 			"alerts",
 			"dreaming",
 			"guardian",
-			"titles"
+			"titles",
+			"session-reader"
 		]
 	},
 	"engines": {
@@ -68,6 +69,8 @@
 		"./tasks/contract.server": "./tasks/contract.server.ts",
 		"./tasks/contract.web": "./tasks/contract.web.ts",
 		"./titles/contract": "./titles/contract.ts",
-		"./alerts/contract": "./alerts/contract.ts"
+		"./alerts/contract": "./alerts/contract.ts",
+		"./session-reader/contract": "./session-reader/contract.ts",
+		"./session-reader/contract.web": "./session-reader/contract.web.ts"
 	}
 }

@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.session-reader",
+	"version": "0.1.0",
+	"title": "Session reader",
+	"description": "An agent reads another session's transcript, once a person allows it.",
+	"icon": "search",
+	"requires": ["natsume.tasks", "pi.harness", "pi.sessions", "pi.transcript"]
+}
