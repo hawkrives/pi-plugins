@@ -71,6 +71,9 @@ test("an idea changed before version 2 counts as edited by a person", async () =
 			const store = await host.get(IdeasStore, {}, context);
 			assert.equal(await store.edited({ idea: "untouched" }, context), false);
 			assert.equal(await store.edited({ idea: "changed" }, context), true);
+			// Version 3: merged into nothing, and nobody's text but its author's.
+			const [read] = await store.read({ idea: "untouched" }, context);
+			assert.deepEqual([read!.into, read!.rewritten], ["", false]);
 		});
 	} finally {
 		await rm(dir, { recursive: true, force: true });

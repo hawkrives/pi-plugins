@@ -23,8 +23,9 @@ import {
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Content, EndedAs, Idea, IdeaId, messages, OPEN_PER_SESSION } from "./contract.ts";
-import { problem, titleKey, trimmed } from "./own.ts";
+import { Suggested, Taken } from "./contract.server.ts";
+import { Content, EndedAs, Evidence, Idea, IdeaId, messages, OPEN_PER_SESSION, Suggestion } from "./contract.ts";
+import { problem, revealed, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 
 /** A refusal whose words people and agents read. */
@@ -55,17 +56,41 @@ export const RowsV1 = ideasPlugin.table("ideas", { version: 1, columns, key: ["i
  * Version 2: whether a person has edited the idea. Version 1 didn't keep it, and a drop or restore raised the revision
  * too, so every changed idea counts as edited.
  */
-const Rows = evolveTable(RowsV1, (t) =>
+export const RowsV2 = evolveTable(RowsV1, (t) =>
 	t.add("edited", bool({ default: false })).rows((row) => ({ edited: row.revision > 1 })),
 );
 
-type Row = RowOf<typeof columns> & { readonly edited: boolean };
+/** Version 3: what an idea was merged into, and whether a model wrote its text anew. */
+const Rows = evolveTable(RowsV2, (t) => t.add("into", str({ default: "" })).add("rewritten", bool({ default: false })));
+
+type Row = RowOf<typeof columns> & { readonly edited: boolean; readonly into: string; readonly rewritten: boolean };
+
+/** What waits for a person, and what they turned down. Both go when one of their ideas changes. */
+const Suggestions = ideasPlugin.table("suggestions", {
+	version: 1,
+	columns: {
+		suggestion: str(),
+		kind: str(),
+		ideas: json(arr(str()), { version: 1 }),
+		keep: str(),
+		title: str(),
+		text: str(),
+		why: str(),
+		evidence: json(arr(Evidence), { version: 1 }),
+		mark: str(),
+		/** `waiting`, or `declined`. */
+		state: str(),
+		at: int(),
+	},
+	key: ["suggestion"],
+});
 
 export const IdeasStore = ideasPlugin.local("store", {
 	version: 2,
 	params: {},
 	members: {
 		rows: queries(Idea, { open: obj({}), ended: obj({}) }),
+		suggestions: queries(Suggestion, { waiting: obj({}) }),
 		/** The open and dropped ideas. */
 		known: method(obj({}), arr(Idea)),
 		read: method(obj({ idea: IdeaId }), arr(Idea)),
@@ -95,6 +120,14 @@ export const IdeasStore = ideasPlugin.local("store", {
 		restore: method(obj({ idea: IdeaId })),
 		/** Ends them all, or none when one is no longer open at its `revision`. */
 		endAll: method(obj({ as: EndedAs, ideas: arr(obj({ idea: IdeaId, revision: int() })) })),
+		/** The open ideas, and those started at or after `since`. */
+		current: method(obj({ since: int() }), arr(Idea)),
+		/** The ideas a suggestion waits on. */
+		suggested: method(obj({}), arr(IdeaId)),
+		/** Keeps each that can be taken; `dry`: only says which. */
+		suggest: method(obj({ suggestions: arr(Suggested), dry: bool() }), arr(Taken)),
+		accept: method(obj({ suggestion: IdeaId, title: str(), text: str() })),
+		decline: method(obj({ suggestion: IdeaId })),
 		/** Takes the idea off the list as started, unless it is no longer open at `revision`. */
 		started: method(obj({ idea: IdeaId, revision: int(), task: str() })),
 	},
@@ -119,6 +152,19 @@ function checked(draft: Content) {
 export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(IdeasStore, (_params, self) => {
 		const rows = self.table(Rows);
+		const suggestions = self.table(Suggestions);
+		const allSuggestions = async (tx: Tx) => {
+			const found = [];
+			for await (const row of tx.rows(suggestions, query(Suggestions))) found.push(row);
+			return found;
+		};
+		/** Writes a change of an idea. What was suggested of it no longer fits. */
+		const change = async (tx: Tx, row: Row, next: Partial<Omit<Row, "idea" | "revision">>) => {
+			tx.update(rows, { idea: row.idea }, { ...next, revision: row.revision + 1 });
+			for (const { suggestion, ideas } of await allSuggestions(tx)) {
+				if (ideas.includes(row.idea)) tx.delete(suggestions, { suggestion });
+			}
+		};
 		const all = async (tx: Tx, where: ReturnType<typeof inState>) => {
 			const found: Row[] = [];
 			for await (const row of tx.rows(rows, where)) found.push(row);
@@ -134,8 +180,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				tx,
 				query(Rows).where((row) => eq(row.key, key)),
 			);
-		const free = async (tx: Tx, key: string, own: string) => {
-			if ((await titled(tx, key)).some((row) => row.state === "open" && row.idea !== own)) {
+		/** Refuses a title that an open idea has, `own` apart. */
+		const free = async (tx: Tx, key: string, ...own: readonly string[]) => {
+			if ((await titled(tx, key)).some((row) => row.state === "open" && !own.includes(row.idea))) {
 				throw refused("An open idea has this title already.");
 			}
 		};
@@ -146,7 +193,69 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if (row.revision !== revision) throw refused("This idea changed since you opened it.");
 			return row;
 		};
+		/** Why `each` can't be suggested. What a model wrote is checked as an agent's own edit is. */
+		const unfit = async (
+			tx: Tx,
+			{ kind, ideas, keep, title, text, mark }: Suggested,
+			marks: ReadonlySet<string>,
+			busy: ReadonlySet<string>,
+		): Promise<string | undefined> => {
+			if (marks.has(mark)) return "it was suggested before";
+			if (new Set(ideas.map(({ idea: id }) => id)).size !== ideas.length) return "it names an idea twice";
+			if (ideas.length < (kind === "merge" ? 2 : 1) || (kind !== "merge" && ideas.length > 1)) {
+				return "it names too few or too many ideas";
+			}
+			if (ideas.some(({ idea: id }) => busy.has(id))) return "another suggestion waits on one of its ideas";
+			const about: Row[] = [];
+			for (const { idea: id, revision } of ideas) {
+				const row = await tx.get(rows, { idea: id });
+				if (row?.revision !== revision) return "one of its ideas changed";
+				if (row.state !== "open" && !(kind === "merge" && row.state === "started" && id === keep)) {
+					return "one of its ideas isn't open";
+				}
+				about.push(row);
+			}
+			if (kind === "done") return undefined;
+			const stays = about.find((row) => row.idea === keep);
+			if (stays === undefined) return "it doesn't say which idea stays";
+			const clones = (row: Row) => JSON.stringify([...row.sources].sort());
+			if (about.some((row) => clones(row) !== clones(stays))) return "its ideas are for different repositories";
+			// A running task's prompt isn't touched.
+			if (stays.state === "started") return text === "" ? undefined : "it changes a started idea";
+			if (revealed(text) !== text || revealed(title) !== title) return "its text has hidden characters";
+			const wrong = problem(title.trim(), trimmed(text));
+			if (wrong !== undefined) return wrong;
+			if (kind === "trim" && trimmed(text) === stays.text) return "it changes nothing";
+			const key = titleKey(title);
+			const clash = (await titled(tx, key)).some(
+				(row) => row.state === "open" && !about.some((each) => each.idea === row.idea),
+			);
+			return clash ? "an open idea has its title" : undefined;
+		};
 		return {
+			suggestions: self.queries(
+				suggestions,
+				{
+					map: ({ suggestion, kind, ideas, keep, title, text, why, evidence, at }): Suggestion => ({
+						suggestion,
+						kind: kind as Suggestion["kind"],
+						ideas: [...ideas],
+						keep,
+						title,
+						text,
+						why,
+						evidence: [...evidence],
+						at,
+					}),
+					reads: ["suggestion", "kind", "ideas", "keep", "title", "text", "why", "evidence", "at"],
+				},
+				{
+					waiting: (_args: Record<never, never>) =>
+						query(Suggestions)
+							.where((row) => eq(row.state, "waiting"))
+							.orderBy((row) => row.at, "desc"),
+				},
+			),
 			rows: self.queries(
 				rows,
 				{
@@ -164,13 +273,22 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						"state",
 						"endedAt",
 						"task",
+						"into",
+						"rewritten",
 					],
 				},
 				{
 					open: (_args: Record<never, never>) => inState("open").orderBy((row) => row.createdAt, "desc"),
 					ended: (_args: Record<never, never>) =>
 						query(Rows)
-							.where((row) => or(eq(row.state, "dropped"), eq(row.state, "done"), eq(row.state, "started")))
+							.where((row) =>
+								or(
+									eq(row.state, "dropped"),
+									eq(row.state, "done"),
+									eq(row.state, "merged"),
+									eq(row.state, "started"),
+								),
+							)
 							.orderBy((row) => row.endedAt, "desc"),
 				},
 			),
@@ -214,15 +332,17 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						endedAt: 0,
 						task: "",
 						edited: false,
+						into: "",
+						rewritten: false,
 					});
 					return { idea: id };
 				}, ctx),
 			edit: ({ idea: id, revision, draft }, ctx) =>
 				self.tx(async (tx) => {
-					await openAt(tx, id, revision);
+					const row = await openAt(tx, id, revision);
 					const made = checked(draft);
 					await free(tx, made.key, id);
-					tx.update(rows, { idea: id }, { ...made, revision: revision + 1, edited: true });
+					await change(tx, row, { ...made, edited: true });
 					return null;
 				}, ctx),
 			revise: ({ idea: id, revision, title, text, sources, session, allowed, dry }, ctx) =>
@@ -243,7 +363,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const asks = row.session !== session || row.edited;
 					if (!dry) {
 						if (asks && !allowed) throw refused("A person has to allow this edit first.");
-						tx.update(rows, { idea: id }, { ...made, revision: revision + 1 });
+						await change(tx, row, made);
 					}
 					return { asks, before, after };
 				}, ctx),
@@ -251,7 +371,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const row = await rowOf(tx, id);
 					if (row.state !== "open" && !(as === "done" && row.state === "dropped")) return null;
-					tx.update(rows, { idea: id }, { state: as, endedAt: epochNow(), revision: row.revision + 1 });
+					await change(tx, row, { state: as, endedAt: epochNow() });
 					return null;
 				}, ctx),
 			restore: ({ idea: id }, ctx) =>
@@ -259,8 +379,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await rowOf(tx, id);
 					if (row.state === "open") return null;
 					await free(tx, row.key, id);
-					const next = { state: "open", endedAt: 0, task: "", revision: row.revision + 1 };
-					tx.update(rows, { idea: id }, next);
+					await change(tx, row, { state: "open", endedAt: 0, task: "", into: "" });
 					return null;
 				}, ctx),
 			endAll: ({ as, ideas }, ctx) =>
@@ -277,15 +396,87 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					const endedAt = epochNow();
 					for (const row of found) {
-						tx.update(rows, { idea: row.idea }, { state: as, endedAt, revision: row.revision + 1 });
+						await change(tx, row, { state: as, endedAt });
 					}
+					return null;
+				}, ctx),
+			current: ({ since }, ctx) =>
+				self.tx(async (tx) => {
+					const started = (await all(tx, inState("started"))).filter(({ endedAt }) => endedAt >= since);
+					return [...(await all(tx, inState("open"))), ...started].map(idea);
+				}, ctx),
+			suggested: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const waiting = (await allSuggestions(tx)).filter(({ state }) => state === "waiting");
+					return [...new Set(waiting.flatMap(({ ideas }) => ideas))];
+				}, ctx),
+			suggest: ({ suggestions: made, dry }, ctx) =>
+				self.tx(async (tx) => {
+					const before = await allSuggestions(tx);
+					const marks = new Set(before.map(({ mark }) => mark));
+					const busy = new Set(before.flatMap(({ state, ideas }) => (state === "waiting" ? ideas : [])));
+					const taken: { refused: string }[] = [];
+					for (const each of made) {
+						const why = await unfit(tx, each, marks, busy);
+						taken.push({ refused: why ?? "" });
+						if (why !== undefined) continue;
+						marks.add(each.mark);
+						for (const { idea: id } of each.ideas) busy.add(id);
+						if (dry) continue;
+						const { kind, keep, title, text, why: reason, evidence, mark } = each;
+						tx.put(suggestions, {
+							suggestion: uuidv7(),
+							kind,
+							ideas: each.ideas.map(({ idea: id }) => id),
+							keep,
+							title: title.trim(),
+							text: trimmed(text),
+							why: reason,
+							evidence: [...evidence],
+							mark,
+							state: "waiting",
+							at: epochNow(),
+						});
+					}
+					return taken;
+				}, ctx),
+			accept: ({ suggestion: id, title, text }, ctx) =>
+				self.tx(async (tx) => {
+					const found = await tx.get(suggestions, { suggestion: id });
+					if (found?.state !== "waiting") throw refused("This suggestion is gone: one of its ideas changed.");
+					// Every one is as it was suggested: a change would have taken the suggestion away.
+					const about = await Promise.all(found.ideas.map((each) => rowOf(tx, each)));
+					const ended = about.filter((row) => row.idea !== found.keep);
+					const endedAt = epochNow();
+					for (const row of ended) {
+						await change(
+							tx,
+							row,
+							found.kind === "done"
+								? { state: "done", endedAt }
+								: { state: "merged", endedAt, into: found.keep },
+						);
+					}
+					const keep = about.find((row) => row.idea === found.keep);
+					if (keep !== undefined && found.text !== "") {
+						const made = checked({ title, text, sources: [...keep.sources] });
+						// A query in this commit still finds the merged ones open.
+						await free(tx, made.key, ...found.ideas);
+						await change(tx, keep, { ...made, edited: true, rewritten: true });
+					}
+					return null;
+				}, ctx),
+			decline: ({ suggestion: id }, ctx) =>
+				self.tx(async (tx) => {
+					const found = await tx.get(suggestions, { suggestion: id });
+					if (found?.state === "waiting") tx.update(suggestions, { suggestion: id }, { state: "declined" });
 					return null;
 				}, ctx),
 			started: ({ idea: id, revision, task }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { idea: id });
 					if (row?.state !== "open" || row.revision !== revision) return null;
-					tx.update(rows, { idea: id }, { state: "started", endedAt: epochNow(), task, revision: revision + 1 });
+					await change(tx, row, { state: "started", endedAt: epochNow(), task });
 					return null;
 				}, ctx),
 		};

@@ -16,6 +16,12 @@ A list of proposed work. Agents add to it without asking; only you start an idea
 - **Mark as done** is for what the code has already; **Drop** says no. Agents can't record a dropped title again, and can
   record a done one, in case the problem comes back. A dropped idea can be marked as done later, and you can restore
   either.
+- **Suggestions**, from other plugins' server code (`contract.server.ts`), stand at the top of the page: an idea that looks
+  done, one to trim to what is left, or several that are the same. Nothing changes until you accept one, and you can
+  change its text first. **Keep as is** turns it down: the same isn't suggested again until the idea changes, or what the
+  suggestion rests on does. A suggestion goes when one of its ideas changes. Ideas are only merged within the same
+  repositories; the ones that go end as merged, and restoring one brings back its own text without undoing the combined
+  one. A text that a model wrote says so to the agent that starts on it.
 - **Agents** have five tools: `natsume__ideas__ideas__list` (open and dropped titles), `record`, `get` (one idea's
   text), `edit` and `drop`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas.
   No tool starts one.

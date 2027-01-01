@@ -32,6 +32,7 @@ import { archive } from "../shared/archive.ts";
 // The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
 // name.
 import { TasksKind } from "../tasks/contract.ts";
+import { IdeasReview } from "./contract.server.ts";
 import { DropRequest, EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
 import { promptOf, revealed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
@@ -53,6 +54,14 @@ const ChatsValue = ideasPlugin.thingValue(IdeasKind, "chats", { version: 1, sche
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRequestTypes(self, [EditRequest, DropRequest]);
+	host.serve(IdeasReview, (_params, self) => {
+		const store = self.get(IdeasStore, {});
+		return {
+			ideas: (args, ctx) => store.current(args, ctx),
+			suggested: (args, ctx) => store.suggested(args, ctx),
+			suggest: (args, ctx) => store.suggest(args, ctx),
+		};
+	});
 	/** The yeses acted on: each counts once. */
 	const used = new Set<RequestId>();
 	/** The ideas whose task is being made: a second Start must not make another. */
@@ -66,6 +75,7 @@ export default defineFacet((host, self) => {
 			const runtime = self.registry(ServerRuntime);
 			const open = () => self.liveQuery(store.rows.open, {}, { first: 500 });
 			const ended = () => self.liveQuery(store.rows.ended, {}, { first: 100 });
+			const waiting = () => self.liveQuery(store.suggestions.waiting, {}, { first: 100 });
 
 			const ownSession = (): SessionId => {
 				if (caller.kind !== "agent") throw forbidden("ideas: only a session's agents list and record this way");
@@ -166,6 +176,7 @@ export default defineFacet((host, self) => {
 				open: () => self.derive([open()], ([{ rows }]) => [...rows]),
 				ended: () => self.derive([ended()], ([{ rows }]) => [...rows]),
 				chats: () => chats.value,
+				suggestions: () => self.derive([waiting()], ([{ rows }]) => [...rows]),
 
 				add: async (draft, ctx) => {
 					const { name } = person(ctx);
@@ -180,6 +191,8 @@ export default defineFacet((host, self) => {
 				drop: ({ idea }, ctx) => store.end({ idea, as: "dropped" }, ctx),
 				markDone: ({ idea }, ctx) => store.end({ idea, as: "done" }, ctx),
 				restore: (args, ctx) => store.restore(args, ctx),
+				accept: (args, ctx) => store.accept(args, ctx),
+				decline: (args, ctx) => store.decline(args, ctx),
 
 				start: async ({ idea, revision }, ctx) => {
 					const principal = person(ctx);

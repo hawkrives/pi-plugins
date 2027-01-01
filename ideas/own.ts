@@ -3,6 +3,12 @@
 
 import { type Idea, TEXT_MAX, TITLE_MAX } from "./contract.ts";
 
+/** How long an opened idea's buttons wait, so that a double tap on the list can't start or end it unread. */
+export const ARM_AFTER = 500;
+
+/** A clone's path, the home folder as `~`. */
+export const place = (source: string) => revealed(source.replace(/^\/(?:home|Users)\/[^/]+/, "~"));
+
 /** Why `title` and `text` can't be an idea; none: they can. */
 export function problem(title: string, text: string): string | undefined {
 	if (title === "") return "An idea needs a title.";
@@ -30,13 +36,15 @@ export function titleKey(title: string): string {
 }
 
 /**
- * The new agent's first prompt. An agent's idea says so, because the new agent takes its first prompt as the person's
- * own words.
+ * The new agent's first prompt. An agent's idea says so, and one that a model wrote anew, because the new agent takes
+ * its first prompt as the person's own words.
  */
-export function promptOf({ session, by, createdAt, text }: Idea): string {
-	if (session === "") return text;
+export function promptOf({ session, by, createdAt, text, rewritten }: Idea): string {
+	if (session === "" && !rewritten) return text;
 	const day = new Date(createdAt).toISOString().slice(0, 10);
-	return `This task began as an idea that the agent of session ${JSON.stringify(by)} recorded on ${day}. The person chose to start it. Check that it still applies before you change anything.\n\n${text}`;
+	const who = session === "" ? "the person" : `the agent of session ${JSON.stringify(by)}`;
+	const anew = rewritten ? " A model wrote its text anew since, which the person accepted." : "";
+	return `This task began as an idea that ${who} recorded on ${day}.${anew} The person chose to start it. Check that it still applies before you change anything.\n\n${text}`;
 }
 
 /** Characters that show nothing, or change the order of what does, whatever they stand on. Not U+FE0F. */
