@@ -51,6 +51,7 @@ import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 // Another plugin's contract is imported by path: a folder of this repository can't import another by the package's name.
 import { IdeasReview, type Suggested } from "../ideas/contract.server.ts";
 import { type Idea, IdeasKind } from "../ideas/contract.ts";
+import { askModel, type Providers, type Usage } from "../shared/model.ts";
 import { TasksKind } from "../tasks/contract.ts";
 import { clarify, restedIdeas } from "./clarify.ts";
 import {
@@ -68,8 +69,7 @@ import {
 	Settings,
 } from "./contract.ts";
 import { Memento } from "./memento.ts";
-import { askModel, type Providers } from "./model.ts";
-import { type Ask, isWaiting, type Message, type Proposed, plan, reconciled, submit, type Usage } from "./night.ts";
+import { type Ask, isWaiting, type Message, type Proposed, plan, reconciled, submit } from "./night.ts";
 import { Feed } from "./own.ts";
 import { dreamingPlugin } from "./plugin.ts";
 import { type Reader, type Repo, readerOf, readRepo } from "./repos.ts";

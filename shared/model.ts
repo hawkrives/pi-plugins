@@ -41,7 +41,6 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import type { ModelDefinitionSource } from "@earendil-works/pi-roam/v1/server/providers";
-import type { Usage } from "./night.ts";
 
 /** The providers plugin's definitions with their revisions, which a configured provider's requests are bound to. */
 const WorkerDefinitions = plugin("pi.providers").remote("worker-definitions", {
@@ -113,6 +112,9 @@ async function boundTo(choice: ModelChoice, sessions: readonly WorkspaceId[], ct
 	return undefined;
 }
 
+/** What one request took: tokens in and out, and its price in dollars. */
+export type Usage = { readonly input: number; readonly output: number; readonly cost: number };
+
 export type Answer = { readonly text: string; readonly usage: Usage };
 
 export async function askModel(
@@ -123,6 +125,7 @@ export async function askModel(
 	sessions: readonly WorkspaceId[],
 	context: Context,
 	onUsage: (usage: Usage) => void,
+	timeoutMs = TIMEOUT_MS,
 ): Promise<Answer> {
 	const ctx = context as Ctx<PiRoamPrincipal>;
 	const things = await ctx.get(Things, {});
@@ -154,7 +157,7 @@ export async function askModel(
 	}
 
 	const provider = await providerFor(kind, model.api);
-	if (provider === undefined) throw new Error(`Dreaming can't call a model of the API ${model.api}.`);
+	if (provider === undefined) throw new Error(`A model of the API ${model.api} can't be called here.`);
 	const sent: Model<Api> = { ...model, baseUrl: auth.auth.baseUrl ?? model.baseUrl, provider: provider.id };
 	const merged = mergeHeaders(headers, auth.auth.headers);
 	const thinking = model.reasoning && choice.thinking !== "off" ? clampThinkingLevel(model, choice.thinking) : "off";
@@ -171,7 +174,7 @@ export async function askModel(
 				...(auth.env === undefined ? {} : { env: auth.env }),
 				...(thinking === "off" ? {} : { reasoning: thinking }),
 				maxTokens: Math.min(model.maxTokens || MAX_TOKENS, MAX_TOKENS),
-				signal: AbortSignal.timeout(TIMEOUT_MS),
+				signal: AbortSignal.timeout(timeoutMs),
 			},
 		)
 		.result();

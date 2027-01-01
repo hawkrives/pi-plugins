@@ -1,6 +1,7 @@
 // One night: what the model is asked about the messages read, and what becomes of its answers. It changes nothing
 // itself: `plan` says what to propose, and `submit` proposes it.
 
+import type { Usage } from "../shared/model.ts";
 import { type Candidate, candidatesOf, changeKey, type Fact, factKey, factsOf, refusal } from "./checks.ts";
 import type { Memento, Page, Proposal } from "./memento.ts";
 import { hide } from "./secrets.ts";
@@ -28,8 +29,6 @@ export type Proposed = {
 	readonly status: string;
 	readonly at: number;
 };
-
-export type Usage = { readonly input: number; readonly output: number; readonly cost: number };
 
 export type Ask = (system: string, user: string) => Promise<{ readonly text: string; readonly usage: Usage }>;
 
