@@ -22,11 +22,11 @@ async function installed(): Promise<string> {
 
 /** The speech service: one segment heard per audio frame, and the stream's end on CloseStream. */
 class FakeSpeech extends EventTarget {
-	static asked: string[] = [];
+	static asked: { url: string; auth: string | undefined }[] = [];
 	readyState = 0;
 	constructor(url: string, init: { headers: Record<string, string> }) {
 		super();
-		FakeSpeech.asked.push(`${new URL(url).pathname} ${init.headers["Authorization"]}`);
+		FakeSpeech.asked.push({ url, auth: init.headers.Authorization });
 		setImmediate(() => {
 			this.readyState = 1;
 			this.dispatchEvent(new Event("open"));
@@ -88,7 +88,11 @@ test("sign in, dictate, sign out", { timeout: 60_000 }, async (t) => {
 			await ref.send({ id, audio }, ctx);
 			assert.deepEqual(await ref.finish({ id }, ctx), { text: "heard 8 heard 8", problem: "" });
 			assert.equal((await ref.send({ id, audio }, ctx)).problem, "ended");
-			assert.deepEqual(FakeSpeech.asked, ["/api/ws/speech_to_text/voice_stream Bearer tok"]);
+			assert.equal(FakeSpeech.asked.length, 1);
+			const url = new URL(FakeSpeech.asked[0]!.url);
+			assert.equal(url.pathname, "/api/ws/speech_to_text/voice_stream");
+			assert.equal(url.searchParams.get("use_conversation_engine"), "true");
+			assert.equal(FakeSpeech.asked[0]!.auth, "Bearer tok");
 			await ref.signOut(ctx);
 			await until(ref.status, (s) => !s.signedIn, within("signed out", ctx));
 		}, context);

@@ -1,6 +1,6 @@
 // The composer's microphone button, and the sign-in in the board's settings.
 
-import { Button, IconButton, Text } from "@earendil-works/elanor-react";
+import { Button, Popover as ElanorPopover, IconButton, Text } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
@@ -168,37 +168,44 @@ function Mic({ held, insert }: ComposerButtonProps & { held: Held }) {
 	const note =
 		problem !== "" ? t(problem) : state === "idle" ? "" : heard || t(state === "writing" ? "writing" : "listening");
 	return (
-		<span style={{ position: "relative", display: "inline-flex" }}>
-			{note === "" ? null : (
-				<output
-					style={{
-						position: "absolute",
-						bottom: "calc(100% + 0.5rem)",
-						right: 0,
-						width: "max-content",
-						maxWidth: "min(20rem, 70vw)",
-						padding: "0.25rem 0.5rem",
-						borderRadius: "0.5rem",
-						background: "Canvas",
-						color: "CanvasText",
-						border: "1px solid GrayText",
-						zIndex: 1,
-					}}
-				>
-					<Text>{note}</Text>
-				</output>
-			)}
-			<IconButton
-				aria-label={t(state === "listening" ? "stop" : "start")}
-				aria-pressed={state === "listening"}
-				data-dictation=""
-				disabled={state === "writing"}
-				hierarchy={state === "listening" ? "primary" : "tertiary"}
-				onClick={() => (state === "listening" ? recording.current?.stop() : void start())}
+		<ElanorPopover.Root
+			modal={false}
+			onOpenChange={(open) => {
+				if (!open && state === "idle") setProblem("");
+			}}
+			open={note !== ""}
+		>
+			<ElanorPopover.Trigger
+				nativeButton
+				render={
+					<IconButton
+						aria-label={t(state === "listening" ? "stop" : "start")}
+						aria-pressed={state === "listening"}
+						data-dictation=""
+						disabled={state === "writing"}
+						hierarchy={state === "listening" ? "primary" : "tertiary"}
+						onClick={() => (state === "listening" ? recording.current?.stop() : void start())}
+					/>
+				}
 			>
 				{state === "listening" ? <StopIcon /> : <MicIcon />}
-			</IconButton>
-		</span>
+			</ElanorPopover.Trigger>
+			<ElanorPopover.Portal>
+				<ElanorPopover.Positioner align="end" collisionPadding={8} side="top" sideOffset={8}>
+					<ElanorPopover.Popup finalFocus={false} initialFocus={false}>
+						<output
+							style={{
+								display: "block",
+								maxWidth: "min(20rem, calc(100vw - 1rem))",
+								padding: "var(--semantic-dimension-space-gap-small)",
+							}}
+						>
+							<Text>{note}</Text>
+						</output>
+					</ElanorPopover.Popup>
+				</ElanorPopover.Positioner>
+			</ElanorPopover.Portal>
+		</ElanorPopover.Root>
 	);
 }
 
