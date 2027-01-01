@@ -14,6 +14,8 @@ export type Sources = {
 	readonly session: SessionId;
 	readonly harness: RegistryValue<OpenHarness | undefined>;
 	readonly settings: RegistryValue<SessionSettings | undefined | null>;
+	/** Aborted once this code is replaced by an update of the plugin, or the plugin goes. */
+	readonly replaced: AbortSignal;
 };
 
 /** Where `conversation` works now. */

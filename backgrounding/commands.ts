@@ -28,6 +28,8 @@ export type Command = {
 
 export const CommandsDoc = defineDoc<{ commands: { [id: string]: Command } }>({
 	kind: backgroundingPlugin.id("commands"),
+	// Raise it only if you must. A `bash` call under way in an update runs the old code to its end, can't store its command
+	// then, and fails: the command goes on with nobody to tell of its end. The watcher hands over (`Sources.replaced`).
 	version: 2,
 	scope: "session",
 	initial: () => ({ commands: {} }),
