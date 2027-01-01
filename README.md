@@ -11,8 +11,6 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`jj/`](jj/README.md): Jujutsu repositories in the Changes tab.
 - [`mr-watch/`](mr-watch/README.md): tells a task's agent when its merge or pull requests need it, on GitLab and GitHub.
 - [`one-line-composer/`](one-line-composer/README.md): a message box one line high, with + and Send at its edges.
-- [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used,
-  and the OpenRouter credit left.
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
 
