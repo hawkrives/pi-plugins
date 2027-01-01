@@ -31,9 +31,12 @@
 		"@earendil-works/pi-roam": "^1.12.0"
 	},
 	"devDependencies": {
-		"@earendil-works/pi-roam": "1.12.0",
 		"@biomejs/biome": "2.3.5",
+		"@earendil-works/pi-roam": "1.12.0",
+		"@flakiness/flakiness-report": "0.36.0",
+		"@flakiness/sdk": "3.6.0",
 		"@types/node": "22.19.19",
+		"flakiness": "0.349.0",
 		"typescript": "7.1.1-rc"
 	},
 	"scripts": {
@@ -44,7 +47,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"*/test/*.test.ts\"",
 		"upgrade-check": "node scripts/upgrade-check.ts",
-		"test:ci": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-concurrency=2 --test-shard=${TEST_SHARD:-1/1} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-skips.ts --test-reporter-destination=stdout \"*/test/*.test.ts\""
+		"test:ci": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-concurrency=2 --test-shard=${TEST_SHARD:-1/1} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-skips.ts --test-reporter-destination=stdout --test-reporter=./scripts/flakiness-report.ts --test-reporter-destination=stdout \"*/test/*.test.ts\""
 	},
 	"exports": {
 		"./autocompact/contract": "./autocompact/contract.ts",

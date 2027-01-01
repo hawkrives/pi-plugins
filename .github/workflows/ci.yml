@@ -77,8 +77,45 @@ jobs:
       - name: npm test, with the browser tests
         env:
           TEST_SHARD: ${{ matrix.shard }}/4
+          FLAKINESS_REPORT: flakiness-report
         # The runner's own Chrome: Ubuntu lets it make its sandbox.
         run: CHROMIUM_BIN="$(command -v google-chrome)" nix develop -c npm run test:ci
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: flakiness-report-${{ matrix.shard }}
+          path: flakiness-report
+          retention-days: 7
+
+  flakiness:
+    name: Send results to flakiness.io
+    needs: test
+    # Failed tests are what it is for. A pull request from a fork gets no id token. The variable is the project's
+    # `organization/name` there; without it nothing is sent.
+    if: >-
+      ${{ !cancelled() && vars.FLAKINESS_PROJECT != '' &&
+      (github.event_name == 'push' || github.event.pull_request.head.repo.full_name == github.repository) }}
+    # Their trouble is no reason for a red run.
+    continue-on-error: true
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # Signs in to flakiness.io, in place of a secret. Only here, where no test runs.
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - run: nix develop -c npm ci --ignore-scripts
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: flakiness-report-*
+          path: flakiness-reports
+      - env:
+          FLAKINESS_PROJECT: ${{ vars.FLAKINESS_PROJECT }}
+        run: nix develop -c npx --no-install flakiness upload flakiness-reports/*
 
   upgrade:
     name: Upgrade
