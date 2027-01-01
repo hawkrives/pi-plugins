@@ -218,14 +218,18 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 	methods: {
 		/** The clones on this device, under the settings' roots. */
 		repos: method(obj({}), arr(FoundRepo)),
-		/** Makes the task's folder with a workspace of each clone (there may be none), its session, and sends `prompt`. */
+		/**
+		 * Makes the task's folder with a workspace of each clone (there may be none), its session, and sends `prompt`.
+		 * With no `name`, `titleModel` reads the prompt and names it; failing that, the prompt's first words do.
+		 */
 		create: method(
 			obj({
-				name: str({ min: 1, max: 200 }),
+				name: opt(str({ min: 1, max: 200 })),
 				prompt: str({ max: 100_000 }),
 				sources: arr(Path, { max: 20 }),
 				model: opt(ModelChoice),
 				ownUser: opt(bool()),
+				titleModel: opt(ModelChoice),
 			}),
 			obj({ session: SessionId }),
 		),

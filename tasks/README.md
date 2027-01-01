@@ -4,8 +4,12 @@ One session that works across several repositories. Each task is a folder with a
 each repository, so tasks never touch each other or your own clones. Needs `jj` 0.48 and the Jujutsu plugin (`jj/`), on
 the device Pi runs on.
 
-- **Start**: New task in the sidebar, or the Tasks tile on Home (owners only). Pick a name, a prompt, the
+- **Start**: New task in the sidebar, or the Tasks tile on Home (owners only). Write a prompt, and pick the
   model (your usual default is preselected) and the repositories. The session appears in a project named Tasks.
+- **Names**: a small model of the chosen model's provider reads the prompt and names the task: its newest Haiku, else
+  its cheapest model. That is one more request to that provider, with up to 4000 characters of the prompt. A name in
+  use gets a number. When the model can't be asked, the prompt's first words name the task; so it is on the first task
+  with a provider you set up yourself (a compatible one), which can only be asked through a task that already exists.
 - **Changes tab**: all of the task's repositories as one review: `api: …` commits, `api/…` files, comments on any of
   them. It works in any folder with a `.pi-task.json`.
 - **Prompt**: the agent gets each repository's `AGENTS.md` (or `CLAUDE.md`) and the skills in its `.pi/skills` and

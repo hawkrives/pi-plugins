@@ -32,7 +32,6 @@ test("a task starts on the model picked, the usual one preselected", { skip, tim
 		await browser.evaluate(`${option}.setAttribute("data-test-pick", "")`);
 		await browser.click("[data-test-pick]");
 		await browser.wait(`document.querySelector("${picker}").innerText.includes("faux-thinking")`);
-		await browser.type("[data-tasks-name]", "Think");
 		await browser.type("[data-tasks-prompt]", "Go.");
 		await browser.click("[data-tasks-repo=api]");
 		await browser.click("[data-tasks-start]");

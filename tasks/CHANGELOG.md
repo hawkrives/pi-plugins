@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.0]
+
+- A new task needs no name: write the prompt, and a small model of the chosen provider names the task from it.
+
 ## [0.10.0]
 
 - A task can have a user of its own, on a Linux machine set up for it: its agent can't reach your files, logins, sudo or

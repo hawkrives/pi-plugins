@@ -66,6 +66,7 @@ import { Details, Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
+import { titleModel } from "./title.ts";
 
 const READ = ["tasks", "settings"] as const;
 const HOME_READ = ["thing"] as const;
@@ -397,7 +398,6 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 	const starting = useAction(held);
 	const [found, setFound] = useState<readonly FoundRepo[]>();
 	const [picked, setPicked] = useState<readonly string[]>([]);
-	const [name, setName] = useState("");
 	const [prompt, setPrompt] = useState("");
 	const [place, setPlace] = useState<WorkspaceId>();
 	const [model, setModel] = useState<ModelChoice>();
@@ -428,17 +428,16 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 	if (manage === undefined) return null;
 	const start = async () => {
 		const chosen = shownModel === null ? {} : { model: shownModel };
+		const small = titleModel(models, shownModel);
+		const titler = small === undefined ? {} : { titleModel: small };
 		const result = await starting.run((ctx) =>
-			manage.create({ name, prompt, sources: [...picked], ownUser, ...chosen }, ctx),
+			manage.create({ prompt, sources: [...picked], ownUser, ...chosen, ...titler }, ctx),
 		);
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
 	return (
 		<Stack align="stretch" gap="medium">
 			<Heading level={2}>{t("newTask")}</Heading>
-			<Labelled label={t("name")}>
-				<Input data-tasks-name onValueChange={(value: string) => setName(value)} value={name} />
-			</Labelled>
 			<Labelled label={t("prompt")}>
 				<TextArea data-tasks-prompt onValueChange={(value: string) => setPrompt(value)} rows={5} value={prompt} />
 			</Labelled>
@@ -476,7 +475,7 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 			<Stack align="center" direction="row" gap="small" wrap="wrap">
 				<Button
 					data-tasks-start
-					disabled={name.trim() === "" || picked.length === 0}
+					disabled={prompt.trim() === "" || picked.length === 0}
 					onClick={start}
 					pending={starting.pending}
 				>
