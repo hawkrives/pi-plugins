@@ -61,7 +61,7 @@ test("a person reads each idea and why before they allow dropping them", { skip,
 	try {
 		const drop = callAnswer("codemode", {
 			code: `const { ideas } = await tools.natsume__ideas__ideas__list({ repos: [] });
-				return await tools.natsume__ideas__ideas__drop({ ideas: ideas.map((each) => each.idea), why: "Both are done." });`,
+				return await tools.natsume__ideas__ideas__drop({ ideas: ideas.map((each) => each.idea), as: "done", why: "Both are done." });`,
 		});
 		const made = await provider(page, [drop, "Cleaned."], "Boss");
 		await asOwner(dir, page, async (tasks, ctx) => {
@@ -86,6 +86,7 @@ test("a person reads each idea and why before they allow dropping them", { skip,
 		assert.match(shown, /Both are done\./);
 		assert.match(shown, /Retry the fetch[\s\S]*Retry it\./);
 		assert.match(shown, /Cache the list[\s\S]*Cache it\.\\u\{200b\}/);
+		assert.match(shown, /can record these titles again[\s\S]*Mark as done/);
 		await looks(page, "/tmp/pi-ideas", "drop-request", VIEW);
 		await browser.click("[data-ideas-drop-request] [data-ideas-allow]");
 		await browser.wait('document.body.innerText.includes("Cleaned.")');

@@ -10,7 +10,6 @@ import {
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	Request,
-	RequestInbox,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -28,6 +27,7 @@ import { TasksKind } from "../../tasks/contract.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { conversationOf } from "../../tasks/test/sessions.ts";
 import { DropRequest, EditRequest, IdeasKind } from "../contract.ts";
+import { asked } from "./asked.ts";
 
 /** A script that reads the idea titled `title`, edits it with `change`, and answers what came of it. */
 const edit = (title: string, change: object) =>
@@ -160,13 +160,13 @@ test("an agent edits its own ideas, and others once a person allows it", { timeo
 	}
 });
 
-/** A script that asks to drop the ideas titled `titles`, and answers what came of it. */
-const drop = (titles: readonly string[]) =>
+/** A script that asks to end the ideas titled `titles` as `as`, and answers what came of it. */
+const drop = (titles: readonly string[], as: "dropped" | "done" = "dropped") =>
 	callAnswer("codemode", {
 		code: `const { ideas } = await tools.natsume__ideas__ideas__list({ repos: [] });
 			const found = ${JSON.stringify(titles)}.map((title) => ideas.find((each) => each.title === title).idea);
 			try {
-				const done = await tools.natsume__ideas__ideas__drop({ ideas: found, why: "Done already." });
+				const done = await tools.natsume__ideas__ideas__drop({ ideas: found, as: "${as}", why: "Done already." });
 				return "dropped " + done.titles.join(" and ");
 			} catch (error) {
 				return "kept: " + String(error.message ?? error);
@@ -193,6 +193,8 @@ test("an agent drops ideas only once a person allows it, all or none", { timeout
 			"Step 1.",
 			drop(["One", "Two"]),
 			"Step 2.",
+			drop(["One"], "done"),
+			"Step 3.",
 		];
 		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
 		const provider = await testModelProvider(t, { workspace: pi, by: ann, script }, context);
@@ -238,6 +240,7 @@ test("an agent drops ideas only once a person allows it, all or none", { timeout
 			// Declined: both stay.
 			await send();
 			assert.deepEqual(await answer(false), {
+				as: "dropped",
 				why: "Done already.",
 				ideas: [
 					{ idea: one.idea, revision: 1, title: "One", text: "First.", sources: [] },
@@ -261,25 +264,19 @@ test("an agent drops ideas only once a person allows it, all or none", { timeout
 			await open(0);
 			await ideas.restore({ idea: one.idea }, ctx);
 			await open(1);
+
+			// As done, the person sees so, and so does the list.
+			await send();
+			assert.equal(((await answer(true)) as { as: string }).as, "done");
+			await done(3);
+			const ended = await until(ideas.ended, (rows) => rows.length === 2, within("both ended", ctx));
+			assert.deepEqual(
+				new Set(ended.map(({ title, state }) => `${title} ${state}`)),
+				new Set(["One done", "Two dropped"]),
+			);
 		}, context);
 	} finally {
 		await t.close(context);
 		await rm(dir, { recursive: true, force: true });
 	}
 });
-
-/** The next request the person is asked, once it is there. */
-async function asked(ctx: Ctx<PiRoamPrincipal>) {
-	const inbox = await ctx.get(RequestInbox, {});
-	const watching = await inbox.revision.watch(ctx);
-	try {
-		for (;;) {
-			const revision = inbox.revision.value;
-			const [row] = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
-			if (row !== undefined) return row.request;
-			await until(inbox.revision, (now) => now !== revision, within("a request", ctx));
-		}
-	} finally {
-		await watching.stop();
-	}
-}

@@ -85,6 +85,11 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 		await browser.wait('document.activeElement?.innerText.includes("Ideas")');
 		await browser.click("[data-ideas-ended] summary");
 		await press(row);
+		// Dropped because it was done: said so afterwards, in the open sheet.
+		await looks(page, "/tmp/pi-ideas", "dropped", VIEW);
+		await press("[data-ideas-done]");
+		await browser.wait('document.querySelector("[data-ideas-one] [data-ideas-done]") === null');
+		await browser.wait(`document.querySelector('${row}').innerText.includes("Done")`);
 		await press("[data-ideas-restore]");
 		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') !== null`);
 

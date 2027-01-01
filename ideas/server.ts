@@ -164,7 +164,8 @@ export default defineFacet((host, self) => {
 					await checkClones(draft.sources, ctx);
 					return store.edit({ idea, revision, draft }, ctx);
 				},
-				drop: (args, ctx) => store.drop(args, ctx),
+				drop: ({ idea }, ctx) => store.end({ idea, as: "dropped" }, ctx),
+				markDone: ({ idea }, ctx) => store.end({ idea, as: "done" }, ctx),
 				restore: (args, ctx) => store.restore(args, ctx),
 
 				start: async ({ idea, revision }, ctx) => {
@@ -227,7 +228,7 @@ export default defineFacet((host, self) => {
 					const { after } = await reviseAs(args, { allowed: request !== undefined, dry: false }, ctx);
 					return { title: after.title };
 				},
-				previewDrop: async ({ ideas, why }) => {
+				previewDrop: async ({ ideas, as, why }) => {
 					ownSession();
 					const found = [];
 					for (const id of new Set(ideas)) {
@@ -236,16 +237,16 @@ export default defineFacet((host, self) => {
 						const { idea, revision, title, text, sources, state } = each;
 						if (state !== "open") {
 							throw refused(
-								`${JSON.stringify(revealed(title))} is ${state} already: only an open idea can be dropped.`,
+								`${JSON.stringify(revealed(title))} is ${state} already: only an open idea can be ended.`,
 							);
 						}
 						found.push({ idea, revision, title, text, sources });
 					}
-					return { why, ideas: found };
+					return { as, why, ideas: found };
 				},
-				dropAllowed: async ({ request, ideas }, ctx) => {
+				dropAllowed: async ({ request, as, ideas }, ctx) => {
 					await checkAllowed(request as RequestId, DropRequest.name, ctx);
-					await store.dropAll({ ideas }, BACKGROUND_CONTEXT);
+					await store.endAll({ as, ideas }, BACKGROUND_CONTEXT);
 					return null;
 				},
 			};

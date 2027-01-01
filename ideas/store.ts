@@ -23,7 +23,7 @@ import {
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Content, Idea, IdeaId, messages, OPEN_PER_SESSION } from "./contract.ts";
+import { Content, EndedAs, Idea, IdeaId, messages, OPEN_PER_SESSION } from "./contract.ts";
 import { problem, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 
@@ -90,10 +90,11 @@ export const IdeasStore = ideasPlugin.local("store", {
 			}),
 			obj({ asks: bool(), before: Content, after: Content }),
 		),
-		drop: method(obj({ idea: IdeaId })),
+		/** Ends an open idea; as done, a dropped one too. Any other stays as it is. */
+		end: method(obj({ idea: IdeaId, as: EndedAs })),
 		restore: method(obj({ idea: IdeaId })),
-		/** Drops them all, or none when one is no longer open at its `revision`. */
-		dropAll: method(obj({ ideas: arr(obj({ idea: IdeaId, revision: int() })) })),
+		/** Ends them all, or none when one is no longer open at its `revision`. */
+		endAll: method(obj({ as: EndedAs, ideas: arr(obj({ idea: IdeaId, revision: int() })) })),
 		/** Takes the idea off the list as started, unless it is no longer open at `revision`. */
 		started: method(obj({ idea: IdeaId, revision: int(), task: str() })),
 	},
@@ -169,7 +170,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					open: (_args: Record<never, never>) => inState("open").orderBy((row) => row.createdAt, "desc"),
 					ended: (_args: Record<never, never>) =>
 						query(Rows)
-							.where((row) => or(eq(row.state, "dropped"), eq(row.state, "started")))
+							.where((row) => or(eq(row.state, "dropped"), eq(row.state, "done"), eq(row.state, "started")))
 							.orderBy((row) => row.endedAt, "desc"),
 				},
 			),
@@ -246,11 +247,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					}
 					return { asks, before, after };
 				}, ctx),
-			drop: ({ idea: id }, ctx) =>
+			end: ({ idea: id, as }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await rowOf(tx, id);
-					if (row.state !== "open") return null;
-					tx.update(rows, { idea: id }, { state: "dropped", endedAt: epochNow(), revision: row.revision + 1 });
+					if (row.state !== "open" && !(as === "done" && row.state === "dropped")) return null;
+					tx.update(rows, { idea: id }, { state: as, endedAt: epochNow(), revision: row.revision + 1 });
 					return null;
 				}, ctx),
 			restore: ({ idea: id }, ctx) =>
@@ -262,21 +263,21 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					tx.update(rows, { idea: id }, next);
 					return null;
 				}, ctx),
-			dropAll: ({ ideas }, ctx) =>
+			endAll: ({ as, ideas }, ctx) =>
 				self.tx(async (tx) => {
 					const found: Row[] = [];
 					for (const { idea: id, revision } of ideas) {
 						const row = await rowOf(tx, id);
 						if (row.state !== "open" || row.revision !== revision) {
 							throw refused(
-								`${JSON.stringify(row.title)} changed since the person was asked: nothing was dropped.`,
+								`${JSON.stringify(row.title)} changed since the person was asked: every idea stays as it was.`,
 							);
 						}
 						found.push(row);
 					}
 					const endedAt = epochNow();
 					for (const row of found) {
-						tx.update(rows, { idea: row.idea }, { state: "dropped", endedAt, revision: row.revision + 1 });
+						tx.update(rows, { idea: row.idea }, { state: as, endedAt, revision: row.revision + 1 });
 					}
 					return null;
 				}, ctx),
