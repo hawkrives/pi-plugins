@@ -10,6 +10,7 @@ import {
 	ErrorLine,
 	homePath,
 	navigate,
+	pageHold,
 	type RequestFormProps,
 	requestForm,
 	type ThingViewProps,
@@ -21,13 +22,12 @@ import {
 	useRegistry,
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
-import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
+import { CodingRailActions, CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { firstOffered, ModelPicker, shownChoice, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useNearestDefaults } from "@earendil-works/pi-roam/v1/web/sessions";
 import {
 	type CSSProperties,
-	Fragment,
 	type ReactNode,
 	type RefObject,
 	useEffect,
@@ -39,11 +39,9 @@ import {
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import {
 	AddRequest,
-	blocks,
 	type FinishReport,
 	FinishRequest,
 	type FoundRepo,
-	leftBy,
 	type StartInput,
 	StartRequest,
 	StartWorkersRequest,
@@ -55,7 +53,9 @@ import {
 	type WorkerInput,
 } from "./contract.ts";
 import { TaskParts } from "./contract.web.ts";
+import { FinishHold, finishAction } from "./finish.tsx";
 import { TasksIcon } from "./icon.tsx";
+import { Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
@@ -77,6 +77,8 @@ export default defineFacet((host, self) => {
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: tasksPlugin.id("rail"), order: 3, component: RailButton },
 	]);
+	self.contribute(CodingRailActions, [finishAction]);
+	pageHold(self, FinishHold);
 	requestForm(self, AddRequest);
 	requestForm(self, StartRequest, StartForm);
 	requestForm(self, StartWorkersRequest, WorkersForm);
@@ -492,82 +494,6 @@ function TaskRow({
 			)}
 			<ErrorLine text={checking.error ?? finishing.error} />
 		</Stack>
-	);
-}
-
-/** What finishing leaves behind, and the choice: the review of what is lost stands in for a confirmation. */
-function Left({
-	report,
-	canAnswer = true,
-	later,
-	pending,
-	onFinish,
-	onCancel,
-}: {
-	readonly report: FinishReport;
-	/** Left out: the choice shows. */
-	readonly canAnswer?: boolean;
-	/** The other choice's words; left out: Cancel. */
-	readonly later?: string;
-	readonly pending: boolean;
-	readonly onFinish: (accepted: string[]) => void;
-	readonly onCancel: () => void;
-}) {
-	const { t } = useMessages(messages);
-	const left = leftBy(report);
-	const clean = !blocks(report);
-	const deleted =
-		report.others.length > 0 ||
-		report.repos.some((repo) => repo.untracked?.length || repo.ignored?.length || repo.nested?.length);
-	return (
-		<Stack align="stretch" data-tasks-report gap="medium">
-			<div>{t(clean ? "safe" : "unsafe")}</div>
-			{report.repos.map(({ name, state, details }) =>
-				state === "clean" || details.length === 0 ? null : (
-					<Details key={name} lines={details} title={t(state === "untracked" ? "unpushed" : state, name)} />
-				),
-			)}
-			{deleted ? <strong>{t("deleted")}</strong> : null}
-			{report.repos.map(({ name, untracked = [], ignored = [], nested = [] }) => (
-				<Fragment key={name}>
-					{nested.length === 0 ? null : <Details lines={nested} title={t("nested", name)} />}
-					{untracked.length === 0 ? null : <Details lines={untracked} title={t("untracked", name)} />}
-					{ignored.length === 0 ? null : <Details lines={ignored} title={t("ignored", name)} />}
-				</Fragment>
-			))}
-			{report.others.length === 0 ? null : <Details lines={report.others} title={t("others")} />}
-			{canAnswer ? (
-				<Stack direction="row" gap="small" wrap="wrap">
-					<Button
-						data-tasks-finish
-						hierarchy="secondary"
-						onClick={() => onFinish(left)}
-						pending={pending}
-						semantic={clean ? "neutral" : "negative"}
-					>
-						{t(clean ? "finishNow" : "discard")}
-					</Button>
-					<Button disabled={pending} hierarchy="tertiary" onClick={onCancel}>
-						{later ?? t("cancel")}
-					</Button>
-				</Stack>
-			) : null}
-		</Stack>
-	);
-}
-
-function Details({ title, lines }: { readonly title: string; readonly lines: readonly string[] }) {
-	return (
-		<div data-selectable>
-			<div>{title}</div>
-			<ul
-				style={{ overflowWrap: "anywhere", paddingInlineStart: "var(--semantic-dimension-space-padding-x-large)" }}
-			>
-				{lines.map((line) => (
-					<li key={line}>{line}</li>
-				))}
-			</ul>
-		</div>
 	);
 }
 
