@@ -28,6 +28,7 @@ export function openStream(token: string, language: string, onEnd: () => void): 
 		endpointing_ms: "300",
 		utterance_end_ms: "1000",
 		language,
+		use_conversation_engine: "true",
 	});
 	const socket = new (WebSocket as unknown as NodeSocket)(`${URL_BASE}?${query}`, {
 		headers: { Authorization: `Bearer ${token}`, "x-app": "cli" },
