@@ -47,7 +47,7 @@ test("starts a task from the page, shows its changes, finishes it", { skip, time
 		assert.match(await browser.evaluate<string>('document.querySelector("[data-tasks-roots]").value'), /\/typed/);
 		await page.open("/?app=natsume.tasks.app");
 		await browser.wait('document.querySelector("[data-tasks-repo=web]") !== null');
-		await browser.type("[data-tasks-name]", "Both ends");
+		await browser.type("[data-tasks-prompt]", "Both ends");
 		await browser.click("[data-tasks-repo=api]");
 		await browser.click("[data-tasks-repo=web]");
 		await looks(page, "/tmp/pi-tasks", "new", VIEW);

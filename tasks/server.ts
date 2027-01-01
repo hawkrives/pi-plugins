@@ -26,6 +26,7 @@ import {
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	admitOwner,
 	type ExecutionEnv,
@@ -36,13 +37,16 @@ import {
 	ServerRuntime,
 	serveRequestTypes,
 	Things,
+	thingAs,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
+import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type VcsBackend, VcsBackends, vcsBackend } from "@earendil-works/pi-roam/v1/server/vcs";
 import { AgentKind, type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { archive } from "../shared/archive.ts";
+import { askModel, type Providers } from "../shared/model.ts";
 import { taskBackend } from "./backend.ts";
 import { ANYWHERE, cloneAt, keep, makeCheckout, push, pushOf, tell } from "./carry.ts";
 import { MergedWorkSources } from "./contract.server.ts";
@@ -70,6 +74,7 @@ import { socketFolder } from "./own-user.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
 import { jj, refused, run } from "./run.ts";
+import { TITLE_SYSTEM, titleOf } from "./title.ts";
 import { addRepo, committedHead, finishRepo, namedIn, stateOf, undoRepo } from "./work.ts";
 import { workerMethods } from "./workers.ts";
 
@@ -91,6 +96,10 @@ const SettingsValue = tasksPlugin.thingValue(TasksKind, "settings", {
 });
 /** The project the tasks' sessions live in (`""`: not made yet). */
 const ProjectValue = tasksPlugin.thingValue(TasksKind, "project", { version: 1, schema: str(), empty: "" });
+
+/** The most of a prompt a name is read from, and how long a person waits for it. */
+const TITLED_CHARS = 4000;
+const TITLE_MS = 30_000;
 
 /** One change at a time: two could take one name, or finish a task that is getting a repository. */
 let queue: Promise<unknown> = Promise.resolve();
@@ -123,6 +132,8 @@ export default defineFacet((host, self) => {
 			const machines = self.registry(MachineConnections);
 			const runtime = self.registry(ServerRuntime);
 			const mergedWork = self.registry(MergedWorkSources);
+			const definitions = self.registry(ModelDefinitions);
+			const providers: Providers = { definitions: () => definitions.value, hold: thingAs(self, ModelProvider) };
 
 			/** Runs `change` to its end as the server, whether or not the page that asked is still there. */
 			const whole = <T>(change: (ctx: ServerCtx) => Promise<T>): Promise<T> =>
@@ -375,10 +386,54 @@ export default defineFacet((host, self) => {
 				const agent = await ctx.get(AgentKind.contract, { workspace: session, thing: idOf(AgentKind, rows[0]!)! });
 				return (await until(agent.model, () => true, ctx)) ?? undefined;
 			};
+			/** The name of a task that was given none: `choice`'s, else the first words of its prompt. */
+			const titled = async (prompt: string, choice: ModelChoice | undefined): Promise<string> => {
+				if (prompt.trim() === "") throw refused("Say what the agent should do: the task is named from it.");
+				if (choice !== undefined) {
+					try {
+						// A provider with its own configuration is asked through a session that may use it: a task's.
+						const sessions = tasks.value.value.map((task) => task.session);
+						const input = `<request>\n${prompt.slice(0, TITLED_CHARS)}\n</request>`;
+						const { text } = await runtime.value.host.root(
+							(ctx) => askModel(providers, choice, TITLE_SYSTEM, input, sessions, ctx, () => {}, TITLE_MS),
+							BACKGROUND_CONTEXT,
+						);
+						const title = titleOf(text);
+						if (slugOf(title) !== "") return title;
+					} catch (error) {
+						// The task still starts: a name is not worth losing what the person wrote.
+						console.error("tasks: no title from the model", error);
+					}
+				}
+				const first = titleOf(prompt);
+				return slugOf(first) === "" ? "Task" : first;
+			};
+			/** `title`, numbered where a task, a folder or a clone has its folder's name already. */
+			const freeName = async (
+				env: ExecutionEnv,
+				root: string,
+				title: string,
+				sources: readonly string[],
+				ctx: ServerCtx,
+			): Promise<string> => {
+				const { bookmark } = settings.value.value;
+				for (let number = 1; ; number++) {
+					const name = number === 1 ? title : `${title} ${number}`;
+					const slug = slugOf(name);
+					if (tasks.value.value.some((task) => task.slug === slug)) continue;
+					const folder = await env.exists(`${root}/${slug}`, ctx);
+					if (!folder.ok) throw refused(`${root}/${slug}: ${folder.error.message}`);
+					if (folder.value) continue;
+					const theirs = bookmark.replaceAll("{task}", slug);
+					const named = await Promise.all(sources.map((source) => namedIn(env, source, slug, theirs, ctx)));
+					if (!named.includes(true)) return name;
+				}
+			};
 			/** Makes a task and its session for `person`, and sends it `text` as `author`'s. */
 			const startTask = (
 				{
-					name,
+					name: wanted,
+					numbered = false,
 					text,
 					sources,
 					model,
@@ -387,6 +442,8 @@ export default defineFacet((host, self) => {
 					like,
 				}: {
 					name: string;
+					/** Nobody chose the name: where it is in use, the task takes it with a number. */
+					numbered?: boolean;
 					text: string;
 					sources: readonly string[];
 					model: ModelChoice | undefined;
@@ -400,12 +457,13 @@ export default defineFacet((host, self) => {
 				author: ServerInput["author"],
 			): Promise<{ session: SessionId }> => {
 				return whole(async (ctx) => {
-					const slug = slugOf(name);
-					if (slug === "") throw refused("The name needs a letter or a digit.");
+					if (slugOf(wanted) === "") throw refused("The name needs a letter or a digit.");
 					if (ownUser && socketFolder() === undefined)
 						throw refused("This computer can't give a task a user of its own.");
 					const { env, machine } = await deviceOf(ctx);
 					const root = await fullPath(env, settings.value.value.folder, ctx);
+					const name = numbered ? await freeName(env, root, wanted, sources, ctx) : wanted;
+					const slug = slugOf(name);
 					const folder = `${root}/${slug}`;
 					const taken = await env.exists(folder, ctx);
 					if (!taken.ok || taken.value) throw refused(`${folder} exists already: choose another name`);
@@ -634,12 +692,14 @@ export default defineFacet((host, self) => {
 						}
 						return things.pi({}, root);
 					}, ctx),
-				create: async ({ name, prompt, sources, model, ownUser = false }, { principal }) => {
+				create: async ({ name, prompt, sources, model, ownUser = false, titleModel }, { principal }) => {
 					// The signed-in person whose call this is.
 					if (principal?.kind !== "person") throw forbidden("tasks: only a person starts a task without asking");
 					const { person, name: called } = principal;
 					const author = { kind: "person", person, name: called } as const;
-					return startTask({ name, text: prompt, sources, model, ownUser }, person, author);
+					const numbered = name === undefined;
+					const given = name ?? (await titled(prompt, titleModel));
+					return startTask({ name: given, numbered, text: prompt, sources, model, ownUser }, person, author);
 				},
 				start: async ({ request, task: { name, prompt, sources, model, ownUser = false } }, asking) => {
 					const session = ownSession();

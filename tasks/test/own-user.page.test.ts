@@ -38,7 +38,7 @@ return await tools.natsume__tasks__tasks__push({ pulls: ${pulls} });`,
 		await page.open("/?app=natsume.tasks.app");
 		await browser.wait('document.querySelector("[data-tasks-own-user]") !== null');
 		await browser.wait('document.querySelector("[data-tasks-repo=api]") !== null');
-		await browser.type("[data-tasks-name]", "Hello");
+		await browser.type("[data-tasks-prompt]", "Hello");
 		await browser.click("[data-tasks-repo=api]");
 		await browser.click("[data-tasks-own-user]");
 		await looks(page, "/tmp/pi-tasks", "own-user-new", VIEW);
