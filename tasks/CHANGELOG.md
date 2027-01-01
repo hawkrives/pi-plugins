@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.0]
+
+- Finish a task from its session's menu in the sidebar. A sheet over the session shows how it goes: it finishes at once
+  when nothing would be lost, and otherwise says why not and lists what would be left or deleted, for you to decide.
+
 ## [0.8.0]
 
 - A task's agent can propose workers, each a task of its own, which you allow as a set. The coordinator hears when

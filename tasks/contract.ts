@@ -102,6 +102,12 @@ export function blocks({ repos, others }: FinishReport): boolean {
 	return others.length > 0 || repos.some(({ state, nested = [] }) => state !== "clean" || nested.length > 0);
 }
 
+/** Whether finishing takes anything that only a person can bring back: all but what tools filled, and fill again. */
+export function loses(report: FinishReport): boolean {
+	const ignored = report.repos.flatMap((repo) => repo.ignored ?? []);
+	return blocks(report) || ignored.some((line) => !line.endsWith("/ (generated)"));
+}
+
 const Sources = arr(Path, { min: 1, max: 20 });
 
 /** A task an agent proposes: short enough that a person can read all of it. */

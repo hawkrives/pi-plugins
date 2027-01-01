@@ -17,13 +17,16 @@ the device Pi runs on.
   repositories, model and whole prompt, and it starts only if you allow it. The new agent is told that an agent wrote the prompt.
 - **Status**: the Tasks page shows each task's agent as working, idle, failed or needing you (your Inbox has a request from
   its session), and lists those that need you first.
-- **Finish**: on the Tasks page, or when the agent asks (`natsume__tasks__tasks__finish`) and you allow it. It says first what isn't pushed. It then lets the agent end its answer, or stops it, removes the folder and archives the session.
+- **Finish**: on the Tasks page, with Finish task… in the session's menu in the sidebar, or when the agent asks (`natsume__tasks__tasks__finish`) and you allow it. It says first what isn't pushed. It then lets the agent end its answer, or stops it, removes the folder and archives the session.
   Commits you didn't push stay in your clone, with their bookmark. Before you say yes it lists what is deleted and
   exists nowhere else: files jj doesn't track, ignored files such as `.env`, and what lies outside the repositories.
   A folder like `node_modules` is one line; `build`, `dist`, `out`, `coverage` and other ignored folders name the
   `.env`, key and database files inside. A repository inside a checkout counts as work left, as jj doesn't commit it.
   Ignored files alone don't stop you. A new line since the list you saw does, but a new file inside a folder shown as
   one line adds none, so it goes unless it is one of the files named.
+  From the sidebar's menu, a sheet over the session shows how it goes. A task that loses nothing finishes at once: all
+  is pushed, and only folders that tools fill, such as `node_modules`, are ignored. For any other it says why not, and
+  you choose there. Archive alone keeps the folder, so that a restored session still has it.
 
 ## Coordinators and workers
 
