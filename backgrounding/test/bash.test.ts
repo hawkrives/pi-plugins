@@ -132,6 +132,31 @@ test("a script stops at a command that moved, and can wait for one it started in
 	assert.match(waited!.text, /\["running","ended",4,"built\\n"\]/);
 });
 
+test("an end that wait has told brings no message, and one that it hasn't does", async () => {
+	const s = await session(w, [
+		script(`
+			const { background } = await tools.bash({ command: "sleep 3; echo told", run_in_background: true });
+			return await ${TOOLS}wait({ id: background.id });`),
+	]);
+	await s.ask();
+	assert.match(s.h.results()[0]!.text, /"state":"ended"/);
+	await sleep(4000);
+	assert.equal(s.heard.length, 2, "no message after the answer");
+
+	s.respond([
+		script(`
+			const { background } = await tools.bash({ command: "touch begun; sleep 5; echo untold", run_in_background: true });
+			return await ${TOOLS}wait({ id: background.id });`),
+	]);
+	const turn = s.ask();
+	await eventually(() => existsSync(mark("begun")), "the command");
+	await sleep(1500);
+	const open = await s.h.harness(context);
+	await (await open.durable.conversation(1 as never, context))!.abort(context);
+	await turn;
+	assert.match(await s.told(/has ended/), /untold/);
+});
+
 test("a person's message moves the command and is read at once; a plugin's isn't worth it", async () => {
 	const s = await session(w, [bash("sleep 6; echo done")]);
 	const turn = s.ask();
@@ -224,5 +249,8 @@ test("a subagent is told to wait, as its answer is its report", { timeout: 120_0
 		"agent thing",
 	);
 	await s.ask();
-	assert.match(await s.told(/was moved to the background/), /natsume__backgrounding__tools__wait/);
+	assert.match(
+		await s.told(/was moved to the background/),
+		/`await tools\.natsume__backgrounding__tools__wait\(\{ id: "\d+" \}\)`/,
+	);
 });

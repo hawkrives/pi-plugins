@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { CommandsDoc } from "../commands.ts";
 import { insist } from "../machine.ts";
 import { readReport } from "../shell.ts";
 import { gap } from "../watcher.ts";
@@ -61,6 +62,21 @@ test("reads a report, and refuses what is none", () => {
 	assert.throws(() => readReport(""), /gave no report/);
 });
 
-test("says a time in its largest fitting unit", () => {
-	assert.deepEqual([4_000, 119_000, 600_000, 9_000_000].map(duration), ["4 s", "119 s", "10 min", "2.5 h"]);
+test("says a time in its two largest units", () => {
+	assert.deepEqual([4_000, 119_000, 150_000, 600_000, 7_170_000, 7_200_000, 9_000_000].map(duration), [
+		"4 s",
+		"1 min 59 s",
+		"2 min 30 s",
+		"10 min",
+		"1 h 59 min",
+		"2 h",
+		"2 h 30 min",
+	]);
+});
+
+test("commands kept by 0.1.0 have no wait, and nobody was told of their end", () => {
+	const old = { id: "7", key: "s-7", command: "make", folder: "/", checkIns: false, stopping: false };
+	assert.deepEqual(CommandsDoc.definition.migrate!({ commands: { 7: old } } as never, 1), {
+		commands: { 7: { ...old, waits: [], told: false } },
+	});
 });
