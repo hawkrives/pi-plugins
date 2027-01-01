@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.1.1]
+
+- Speaks the MCP version Memento answers with; before, a real Memento refused every request.
+- Takes Memento's answer for a page that isn't there as that, so that new pages can be proposed.
+
 ## [0.1.0]
 
 - Once a night, reads what is new in the sessions of the places you tick and proposes what is worth remembering to

@@ -42,7 +42,12 @@ export async function mementoStub(token: string) {
 		}
 		if (name === "memory_read") {
 			const page = pages.get(args.id_or_path);
-			if (page === undefined) return { status: "error", error_class: "not_found", message: "no such page" };
+			if (page === undefined)
+				return {
+					status: "error",
+					error_class: "validation_error",
+					message: `path does not exist: ${args.id_or_path}`,
+				};
 			return ok({ path: args.id_or_path, frontmatter: { title: page.title }, body: page.body });
 		}
 		const [{ op, args: given }] = args.plan.operations;
@@ -63,11 +68,16 @@ export async function mementoStub(token: string) {
 			return;
 		}
 		const message = JSON.parse(body);
+		// As Memento does: it speaks an older version than the client offers, and wants it named from then on.
+		if (message.method !== "initialize" && request.headers["mcp-protocol-version"] !== "2025-03-26") {
+			response.writeHead(400).end();
+			return;
+		}
 		if (message.id === undefined) {
 			response.writeHead(202).end();
 			return;
 		}
-		let result: Json = { protocolVersion: "2025-06-18", capabilities: {}, serverInfo: { name: "stub" } };
+		let result: Json = { protocolVersion: "2025-03-26", capabilities: {}, serverInfo: { name: "stub" } };
 		if (message.method === "tools/call") {
 			calls.push({ name: message.params.name, args: message.params.arguments });
 			result = { structuredContent: answer(message.params.name, message.params.arguments) };
