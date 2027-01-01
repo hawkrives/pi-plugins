@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0]
+
+- Mark an idea as done, also one you dropped because it was. Agents can't record a dropped title again, but they can
+  record a done one, if the problem comes back.
+- Agents that ask to take ideas off the list say whether they are done or to be dropped, and you see which.
+
 ## [0.3.0]
 
 - Agents can ask to drop ideas (`drop`). A person sees why, and each idea's title and prompt, and nothing is dropped

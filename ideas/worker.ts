@@ -1,5 +1,5 @@
-// The agents' tools and when to use them. Dropping ideas always waits for a person, and so does an edit of an idea that
-// isn't the session's own, or that a person has edited; there is no tool to start one.
+// The agents' tools and when to use them. Dropping ideas or marking them done always waits for a person, and so does an
+// edit of an idea that isn't the session's own, or that a person has edited; there is no tool to start one.
 
 import {
 	arr,
@@ -42,6 +42,7 @@ import {
 	EDIT_TOOL,
 	type EditInput,
 	EditRequest,
+	EndedAs,
 	IdeaId,
 	IdeasKind,
 	Listed,
@@ -72,7 +73,8 @@ export default defineFacet((_host, self) => {
 		prompt: [{ key: ideasPlugin.id("guide"), tag: false, render: async () => GUIDE }],
 	}));
 	thingTools(self, IdeasKind, {
-		description: "Ideas: proposals for new tasks that only the person starts: list them, record, edit or drop them.",
+		description:
+			"Ideas: proposals for new tasks that only the person starts: list them, record, edit or drop them, or mark them done.",
 		tools: ({ here }) => {
 			place = here;
 			return [list(here), record(here), get(here), edit(here), drop(here)];
@@ -175,24 +177,27 @@ function allowedChange({ request, input: { idea, revision, before, after } }: As
 	};
 }
 
-const Drop = obj({ ideas: arr(IdeaId, { min: 1, max: DROP_MAX }), why: str({ min: 1, max: 2000 }) });
+const Drop = obj({ ideas: arr(IdeaId, { min: 1, max: DROP_MAX }), as: EndedAs, why: str({ min: 1, max: 2000 }) });
 
 function drop(here: Here) {
 	return defineTool({
 		name: "drop",
 		description:
-			"Drops open ideas, for those that are done, duplicated or no longer apply: check that first. `ideas`: ids " +
-			`from \`list\` or \`record\`, at most ${DROP_MAX}. \`why\`: the reason the person reads, for each idea if it ` +
-			"differs. A person sees each one's title and prompt with it and decides, also for your own; all are dropped, " +
-			"or none. The person can restore a dropped idea.",
+			'Takes open ideas off the list. `as`: "done" for what the code has already, and "dropped" for a duplicate or ' +
+			"what no longer applies; check that first. A dropped title can't be recorded again; a done one can, if the " +
+			`problem comes back. \`ideas\`: ids from \`list\` or \`record\`, at most ${DROP_MAX}. \`why\`: the reason ` +
+			"the person reads, for each idea if it differs. A person sees each one's title and prompt with it and decides, also for your own; all are ended, " +
+			"or none. The person can restore them.",
 		parameters: Drop,
 		structuredOutputSchema: obj({ titles: arr(str()) }),
 		execute: async (_args, api, context) => {
 			const asked = await api.memo<Asked<DropInput>>(ASKED, context);
 			if (asked === undefined) throw forbidden("ideas: a person has to allow this first");
 			const { request, input } = asked;
+			// Asked by a version before 0.4.0: to drop them.
+			const as = input.as ?? "dropped";
 			const ideas = input.ideas.map(({ idea, revision }) => ({ idea, revision }));
-			await chord(async (ctx) => (await work(here, ctx)).dropAllowed({ request, ideas }, ctx), context);
+			await chord(async (ctx) => (await work(here, ctx)).dropAllowed({ request, as, ideas }, ctx), context);
 			return answered({ titles: input.ideas.map(({ title }) => revealed(title)) });
 		},
 	});
@@ -273,7 +278,7 @@ const askBeforeDrop = (place: () => Here | undefined) =>
 	askFirst(place, {
 		tool: DROP_TOOL,
 		type: DropRequest,
-		why: "The agent wants to drop ideas.",
+		why: "The agent wants to take ideas off the list.",
 		prepare: (granted, args, ctx) => granted.previewDrop(args as Static<typeof Drop>, ctx),
 	});
 

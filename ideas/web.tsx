@@ -105,7 +105,7 @@ function EditForm({ input, canAnswer, pending, refreshing, answer }: RequestForm
 	);
 }
 
-/** Why an agent would drop ideas, and each one whole, then the choice. */
+/** Why an agent would end ideas, and each one whole, then as what and the choice. */
 function DropForm({ input, canAnswer, pending, refreshing, answer }: RequestFormProps<DropInput, { allow: boolean }>) {
 	const { t } = useMessages(messages);
 	const shown = [input.why, ...input.ideas.flatMap(({ title, text }) => [title, text])];
@@ -129,8 +129,8 @@ function DropForm({ input, canAnswer, pending, refreshing, answer }: RequestForm
 				</Stack>
 			))}
 			{shown.every((each) => revealed(each) === each) ? null : <Secondary>{t("escaped")}</Secondary>}
-			<Secondary>{t("restorable")}</Secondary>
-			<Choice {...{ canAnswer, pending, refreshing, answer }} label={t("drop")} />
+			<Secondary>{t(input.as === "done" ? "endDone" : "endDropped")}</Secondary>
+			<Choice {...{ canAnswer, pending, refreshing, answer }} label={t(input.as === "done" ? "markDone" : "drop")} />
 		</Stack>
 	);
 }
@@ -431,6 +431,11 @@ function One({
 		const result = await action.run((ctx) => manage!.drop({ idea: idea.idea }, ctx));
 		if (result.kind === "done") onGone();
 	};
+	const markDone = async () => {
+		const result = await action.run((ctx) => manage!.markDone({ idea: idea.idea }, ctx));
+		// A dropped one stays among the ended, and in the sheet.
+		if (result.kind === "done" && idea.state === "open") onGone();
+	};
 	const restore = () => action.run((ctx) => manage!.restore({ idea: idea.idea }, ctx));
 	const prompt = promptOf(idea);
 	const shown = revealed(prompt);
@@ -460,6 +465,9 @@ function One({
 					<Button data-ideas-edit disabled={action.pending} hierarchy="secondary" onClick={onEdit}>
 						{t("edit")}
 					</Button>
+					<Button data-ideas-done disabled={!armed || action.pending} hierarchy="tertiary" onClick={markDone}>
+						{t("markDone")}
+					</Button>
 					<Button data-ideas-drop disabled={!armed || action.pending} hierarchy="tertiary" onClick={drop}>
 						{t("drop")}
 					</Button>
@@ -469,6 +477,11 @@ function One({
 					<Button data-ideas-restore onClick={restore} pending={action.pending}>
 						{t("restore")}
 					</Button>
+					{idea.state === "dropped" ? (
+						<Button data-ideas-done disabled={action.pending} hierarchy="tertiary" onClick={markDone}>
+							{t("markDone")}
+						</Button>
+					) : null}
 					{idea.task === "" ? null : (
 						<Button
 							hierarchy="tertiary"

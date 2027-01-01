@@ -49,8 +49,9 @@ export const Idea = obj({
 	createdAt: int(),
 	/** Raised by every change: what a person saw is named by it. */
 	revision: int(),
-	state: oneOf("open", "dropped", "started"),
-	/** When it was started or dropped; 0 while open. */
+	/** `dropped`: a person said no to it, so agents can't record its title again. `done`: it is there already; they can. */
+	state: oneOf("open", "dropped", "done", "started"),
+	/** When it was started, dropped or marked done; 0 while open. */
 	endedAt: int(),
 	/** The session of the task it became; `""` otherwise. */
 	task: str(),
@@ -66,7 +67,7 @@ export const Read = obj({
 	title: str(),
 	prompt: str(),
 	repos: arr(str()),
-	state: oneOf("open", "dropped", "started"),
+	state: oneOf("open", "dropped", "done", "started"),
 	revision: int(),
 	asks: bool(),
 });
@@ -89,13 +90,18 @@ const Change = {
 	repos: opt(Sources),
 };
 
+/** How an idea ends without a task. */
+export const EndedAs = oneOf("dropped", "done");
+export type EndedAs = Static<typeof EndedAs>;
+
 /** The most ideas one call may ask to drop. */
 export const DROP_MAX = 20;
 const DropIds = arr(IdeaId, { min: 1, max: DROP_MAX });
 const Why = str({ min: 1, max: 2000 });
 
-/** An agent's wish to drop ideas: why, and each as it was when the person was asked. */
+/** An agent's wish to take ideas off the list: as what, why, and each as it was when the person was asked. */
 export const DropInput = obj({
+	as: EndedAs,
 	why: Why,
 	ideas: arr(obj({ idea: IdeaId, revision: int(), title: str(), text: str(), sources: arr(str()) }), {
 		min: 1,
@@ -113,13 +119,15 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 	state: {
 		/** The open ideas, newest first. */
 		open: arr(Idea),
-		/** The started and dropped ones, the latest first. */
+		/** The started, dropped and done ones, the latest first. */
 		ended: arr(Idea),
 	},
 	methods: {
 		add: method(obj(Draft), obj({ idea: IdeaId })),
 		edit: method(obj({ idea: IdeaId, revision: int(), ...Draft })),
 		drop: method(obj({ idea: IdeaId })),
+		/** Ends an open or dropped idea as done. */
+		markDone: method(obj({ idea: IdeaId })),
 		restore: method(obj({ idea: IdeaId })),
 		/** Starts the idea's task, for the person who calls: only while it is still at `revision`. */
 		start: method(obj({ idea: IdeaId, revision: int() }), obj({ session: SessionId })),
@@ -136,21 +144,25 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		 * edited it; any other once a person said yes to `request`.
 		 */
 		revise: method(obj({ ...Change, request: opt(str()) }), obj({ title: str() })),
-		/** For the calling agents: what a person is asked before these are dropped; each must be open. */
-		previewDrop: method(obj({ ideas: DropIds, why: Why }), DropInput),
+		/** For the calling agents: what a person is asked before these end as `as`; each must be open. */
+		previewDrop: method(obj({ ideas: DropIds, as: EndedAs, why: Why }), DropInput),
 		/**
-		 * For the calling agents: drops the ideas a person was shown, once they said yes to `request`. All of them, or none
-		 * if one changed since.
+		 * For the calling agents: ends the ideas a person was shown as they were shown it, once they said yes to
+		 * `request`. All of them, or none if one changed since.
 		 */
 		dropAllowed: method(
-			obj({ request: str(), ideas: arr(obj({ idea: IdeaId, revision: int() }), { max: DROP_MAX }) }),
+			obj({
+				request: str(),
+				as: EndedAs,
+				ideas: arr(obj({ idea: IdeaId, revision: int() }), { max: DROP_MAX }),
+			}),
 		),
 	},
 	ticks: {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["open", "ended", "add", "edit", "drop", "restore", "start"],
+			gives: ["open", "ended", "add", "edit", "drop", "markDone", "restore", "start"],
 			atLeast: admin,
 		},
 		work: {
@@ -184,9 +196,13 @@ export const EditRequest = ideasPlugin.request("edit", {
 /** The dropping tool's installed name: the gate's key. */
 export const DROP_TOOL = agentTool(IdeasKind.name, "drop");
 
-/** Drop these ideas? Asked every time, also for the agent's own. */
+/** Drop these ideas, or mark them as done? Asked every time, also for the agent's own. Version 2: the input's `as`. */
 export const DropRequest = ideasPlugin.request("drop", {
-	version: 1,
+	version: 2,
+	migrate: {
+		input: (old) => ({ ...(old as Omit<DropInput, "as">), as: "dropped" as const }),
+		answer: (old) => old as { allow: boolean },
+	},
 	input: DropInput,
 	answer: obj({ allow: bool() }),
 	answeredBy: { atLeast: admin },
@@ -195,9 +211,11 @@ export const DropRequest = ideasPlugin.request("drop", {
 	// The parked call learns the answer itself.
 	notice: false,
 	title: messages.message("dropTitle"),
-	describe: ({ ideas }) =>
-		ideas.length === 1 ? `Drop the idea ${JSON.stringify(ideas[0]!.title)}` : `Drop ${ideas.length} ideas`,
-	waiting: "Waiting for a person to allow dropping",
+	describe: ({ as, ideas }) => {
+		const which = ideas.length === 1 ? `the idea ${JSON.stringify(ideas[0]!.title)}` : `${ideas.length} ideas`;
+		return as === "done" ? `Mark ${which} as done` : `Drop ${which}`;
+	},
+	waiting: "Waiting for a person to decide on the ideas",
 });
 
 /** Owners only: the ideas thing's id (`""` until it is made). */

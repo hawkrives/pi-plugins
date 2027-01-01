@@ -68,6 +68,8 @@ test("agents record ideas, and only a person starts one", { timeout: 180_000 }, 
 			"Refused.",
 			record("Retry the fetch", { repos: ["web"] }),
 			"Refused.",
+			record("Retry the fetch"),
+			"Recorded.",
 			callAnswer("codemode", {
 				code: `const made = [];
 					for (let i = 0; i < 16; i++) {
@@ -136,6 +138,14 @@ test("agents record ideas, and only a person starts one", { timeout: 180_000 }, 
 			assert.match(await say("Refused.", 2), /dropped an idea with this title/);
 			await assert.rejects(ideas.start({ idea: first!.idea, revision: 3 }, ctx), /isn't open/);
 			await say("Refused.", 3);
+			// Marked as done, the title is free again: the agent records it, and a started or done idea isn't dropped.
+			await ideas.markDone({ idea: first!.idea }, ctx);
+			await ideas.drop({ idea: first!.idea }, ctx);
+			await say("Recorded.", 2);
+			const again = (await open((titles) => titles.length === 1))[0]!;
+			await assert.rejects(ideas.restore({ idea: first!.idea }, ctx), /title already/);
+			await ideas.markDone({ idea: again.idea }, ctx);
+			await open((titles) => titles.length === 0);
 			await ideas.restore({ idea: first!.idea }, ctx);
 			await open((titles) => titles.includes("Retry the fetch"));
 
@@ -172,7 +182,7 @@ test("agents record ideas, and only a person starts one", { timeout: 180_000 }, 
 				session: SessionId;
 			}>;
 			await open((titles) => !titles.includes("Retry the fetch"));
-			const ended = await until(ideas.ended, (rows) => rows.length === 1, within("the archive", ctx));
+			const ended = await until(ideas.ended, (rows) => rows.length === 2, within("the archive", ctx));
 			assert.deepEqual([ended[0]!.state, ended[0]!.task], ["started", made.value.session]);
 			assert.ok(existsSync(join(root, "retry-the-fetch/api/AGENTS.md")));
 			const started = withTicks(await conversationOf(made.value.session, ctx), "read")!;
