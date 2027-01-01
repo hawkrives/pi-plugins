@@ -49,7 +49,8 @@ Memento.
 2. For at most 5 ideas a night, it gets those files as they are on main and says what is done. **Every part it calls done
    needs a line copied from a file, and code checks that the line is there.** A commit's title never counts.
 3. For at most 3 groups it says whether they are the same work, and writes one text for all.
-4. At most 5 suggestions go to the Ideas page, where you accept or decline them.
+4. At most 5 suggestions go to the Ideas page, where you accept or decline them. The morning's request in the Inbox
+   counts them too.
 
 An idea is looked at again once it or main changes. Main is read as the clone last fetched it, and nothing in the clone
 changes. Only clones that are jj repositories can be read, which a clone becomes with its first task; any other is named

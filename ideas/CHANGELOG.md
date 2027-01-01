@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.6.1]
+
+- Other plugins can ask how many suggestions wait.
+
 ## [0.6.0]
 
 - Suggestions at the top of the page: an idea that looks done, one to trim to what is left, or several that are the same.

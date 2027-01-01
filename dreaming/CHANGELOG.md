@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.4.0]
+
+- The morning's line in the Inbox also says how many suggestions about your ideas wait, with a button to them.
+
 ## [0.3.0]
 
 - Reviews the ideas of the Ideas plugin at night: which are done, partly done or the same, each claim backed by a line

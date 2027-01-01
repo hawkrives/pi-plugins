@@ -6,7 +6,7 @@ export const messages = dreamingPlugin.messages({
 	en: {
 		title: "Dreaming",
 		tickManage: "Set up and run dreaming",
-		requestTitle: "Memory proposals",
+		requestTitle: "From last night",
 		loading: "Loading dreaming…",
 		about: "Once a night, reads what is new in the sessions of the places you tick and proposes what is worth remembering to Memento. You approve each proposal in Memento's editor.",
 		on: "Dream every night",
@@ -84,7 +84,10 @@ export const messages = dreamingPlugin.messages({
 		dropped: (count: number) => `${count} left out by the checks`,
 		open: "Open Memento",
 		done: "Done",
+		openIdeas: "Open Ideas",
 		waiting: (count: number) =>
 			`${count} memory ${count === 1 ? "proposal waits" : "proposals wait"} for your review.`,
+		ideasWaiting: (count: number) =>
+			`${count} ${count === 1 ? "suggestion about your ideas waits" : "suggestions about your ideas wait"} for your answer.`,
 	},
 });

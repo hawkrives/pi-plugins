@@ -166,7 +166,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 			assert.equal(rows.length, 1);
 			assert.equal(rows[0]!.description, "1 memory proposal to review");
 			const editor = new URL(memento.url).origin;
-			assert.deepEqual(rows[0]!.input, { count: 1, url: `${editor}/editor/proposals` });
+			assert.deepEqual(rows[0]!.input, { count: 1, url: `${editor}/editor/proposals`, ideas: 0 });
 
 			// Rejected, it isn't proposed again, and Memento is told what was turned down.
 			memento.proposals[0]!.status = "rejected";
