@@ -53,9 +53,15 @@ jobs:
       - run: nix develop -c npm run check
 
   test:
-    name: Test
+    name: Test (${{ matrix.shard }}/4)
+    strategy:
+      # One part's failure says nothing about the others.
+      fail-fast: false
+      matrix:
+        # Node deals the test files out to the parts.
+        shard: [1, 2, 3, 4]
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -69,6 +75,8 @@ jobs:
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: nix develop -c npm ci --ignore-scripts
       - name: npm test, with the browser tests
+        env:
+          TEST_SHARD: ${{ matrix.shard }}/4
         # The runner's own Chrome: Ubuntu lets it make its sandbox.
         run: CHROMIUM_BIN="$(command -v google-chrome)" nix develop -c npm run test:ci
 

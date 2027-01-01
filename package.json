@@ -41,7 +41,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"*/test/*.test.ts\"",
 		"upgrade-check": "node scripts/upgrade-check.ts",
-		"test:ci": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-concurrency=2 --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-skips.ts --test-reporter-destination=stdout \"*/test/*.test.ts\""
+		"test:ci": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-concurrency=2 --test-shard=${TEST_SHARD:-1/1} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-skips.ts --test-reporter-destination=stdout \"*/test/*.test.ts\""
 	},
 	"exports": {
 		"./autocompact/contract": "./autocompact/contract.ts",
