@@ -70,6 +70,8 @@ async function write(w: World): Promise<void> {
 			await until(manage.board, (now) => now.queued >= 2, within("more to read", ctx));
 			await manage.run({ preview: true }, ctx);
 			await until(manage.board, (now) => now.preview !== null && now.running === "", within("a preview", ctx));
+			await manage.review({ preview: false }, ctx);
+			await until(manage.board, (now) => now.reviews.length === 1 && now.running === "", within("a review", ctx));
 		});
 	} finally {
 		await memento.close();
@@ -86,6 +88,10 @@ async function check(w: World): Promise<void> {
 		await manage.check({}, ctx);
 		const board = await until(manage.board, (now) => now.queued >= 2, within("the stored queue", context));
 		assert.equal(board.nights[0]!.proposals[0]!.path, "/systems/backups.md");
+		// Main before 0.3.0 has no reviews: one more is there than was.
+		await manage.review({ preview: false }, ctx);
+		const more = board.reviews.length + 1;
+		await until(manage.board, (now) => now.reviews.length === more && now.running === "", within("a review", ctx));
 		// Turning it off reads and writes the settings, what is collected and the queue.
 		await manage.configure({ ...settings, on: false }, ctx);
 		await until(manage.board, (now) => now.queued === 0, within("an empty queue", ctx));

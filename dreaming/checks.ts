@@ -37,7 +37,7 @@ export type Candidate = Change & {
 };
 
 /** `text`'s JSON object; a code fence around it is allowed, nothing else. */
-function parsed(text: string): Record<string, unknown> {
+export function parsed(text: string): Record<string, unknown> {
 	const bare = text.trim().replace(/^```(?:json)?\s*\n([\s\S]*)\n```$/, "$1");
 	let value: unknown;
 	try {
@@ -51,12 +51,12 @@ function parsed(text: string): Record<string, unknown> {
 	return value as Record<string, unknown>;
 }
 
-const rows = (value: unknown, name: string): Record<string, unknown>[] => {
+export const rows = (value: unknown, name: string): Record<string, unknown>[] => {
 	if (!Array.isArray(value)) throw new Error(`The model's answer has no list of ${name}.`);
 	return value.filter((row): row is Record<string, unknown> => typeof row === "object" && row !== null);
 };
-const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
-const words = (value: unknown) => (Array.isArray(value) ? value.map(word).filter((each) => each !== "") : []);
+export const word = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+export const words = (value: unknown) => (Array.isArray(value) ? value.map(word).filter((each) => each !== "") : []);
 
 /** Whether `text` can be shown and kept as it is: no secret, no unseen character. */
 export function clean(text: string): boolean {
