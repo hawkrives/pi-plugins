@@ -143,8 +143,11 @@ test("agents record ideas, and only a person starts one", { timeout: 180_000 }, 
 			await say("Filled.", 1);
 			const filled = await open((titles) => titles.length === 15);
 			assert.equal(filled.filter((row) => row.title.startsWith("Extra")).length, 14);
-			// No tool starts, edits or drops one.
-			assert.match(await say("Looked.", 1), /tools:natsume__ideas__ideas__list,natsume__ideas__ideas__record\\?"/);
+			// No tool starts or drops one.
+			assert.match(
+				await say("Looked.", 1),
+				/tools:natsume__ideas__ideas__edit,natsume__ideas__ideas__get,natsume__ideas__ideas__list,natsume__ideas__ideas__record\\?"/,
+			);
 			// The person has no limit.
 			await ideas.add({ title: "Mine", text: "Write the docs.", sources: [] }, ctx);
 			await assert.rejects(ideas.add({ title: "mine!", text: "x", sources: [] }, ctx), /title already/);

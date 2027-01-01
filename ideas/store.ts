@@ -3,25 +3,27 @@
 
 import {
 	arr,
+	bool,
 	epochNow,
 	eq,
+	evolveTable,
 	type FacetHost,
 	int,
 	invalid,
 	json,
 	method,
 	obj,
+	opt,
 	or,
 	type PiRoamPrincipal,
 	queries,
 	query,
 	type RowOf,
-	type Static,
 	str,
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Idea, IdeaId, messages, OPEN_PER_SESSION } from "./contract.ts";
+import { Content, Idea, IdeaId, messages, OPEN_PER_SESSION } from "./contract.ts";
 import { problem, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 
@@ -30,8 +32,6 @@ export function refused(words: string) {
 	const text = words.slice(0, 1000);
 	return invalid("args", `ideas: ${text}`, { message: messages.message("failed", text) });
 }
-
-export const Draft = obj({ title: str(), text: str(), sources: arr(str()) });
 
 const columns = {
 	idea: str(),
@@ -49,20 +49,47 @@ const columns = {
 	task: str(),
 };
 
-const Rows = ideasPlugin.table("ideas", { version: 1, columns, key: ["idea"] });
+export const RowsV1 = ideasPlugin.table("ideas", { version: 1, columns, key: ["idea"] });
 
-type Row = RowOf<typeof columns>;
+/**
+ * Version 2: whether a person has edited the idea. Version 1 didn't keep it, and a drop or restore raised the revision
+ * too, so every changed idea counts as edited.
+ */
+const Rows = evolveTable(RowsV1, (t) =>
+	t.add("edited", bool({ default: false })).rows((row) => ({ edited: row.revision > 1 })),
+);
+
+type Row = RowOf<typeof columns> & { readonly edited: boolean };
 
 export const IdeasStore = ideasPlugin.local("store", {
-	version: 1,
+	version: 2,
 	params: {},
 	members: {
 		rows: queries(Idea, { open: obj({}), ended: obj({}) }),
 		/** The open and dropped ideas. */
 		known: method(obj({}), arr(Idea)),
 		read: method(obj({ idea: IdeaId }), arr(Idea)),
-		add: method(obj({ draft: Draft, session: str(), by: str() }), obj({ idea: IdeaId })),
-		edit: method(obj({ idea: IdeaId, revision: int(), draft: Draft })),
+		/** Whether a person has edited the idea. */
+		edited: method(obj({ idea: IdeaId }), bool()),
+		add: method(obj({ draft: Content, session: str(), by: str() }), obj({ idea: IdeaId })),
+		edit: method(obj({ idea: IdeaId, revision: int(), draft: Content })),
+		/**
+		 * A session's agent's edit. `asks`: a person has to allow it, and without `allowed` it is refused. `dry`: checks
+		 * and answers only.
+		 */
+		revise: method(
+			obj({
+				idea: IdeaId,
+				revision: int(),
+				title: opt(str()),
+				text: opt(str()),
+				sources: opt(arr(str())),
+				session: str(),
+				allowed: bool(),
+				dry: bool(),
+			}),
+			obj({ asks: bool(), before: Content, after: Content }),
+		),
 		drop: method(obj({ idea: IdeaId })),
 		restore: method(obj({ idea: IdeaId })),
 		/** Takes the idea off the list as started, unless it is no longer open at `revision`. */
@@ -71,14 +98,14 @@ export const IdeasStore = ideasPlugin.local("store", {
 });
 
 /** A row as the plugin's readers get it. */
-function idea({ key: _key, state, sources, ...row }: Row): Idea {
+function idea({ key: _key, edited: _edited, state, sources, ...row }: Row): Idea {
 	return { ...row, sources: [...sources], state: state as Idea["state"] };
 }
 
 const inState = (state: Idea["state"]) => query(Rows).where((row) => eq(row.state, state));
 
 /** The draft as it is kept; refused when it can't be an idea. */
-function checked(draft: Static<typeof Draft>) {
+function checked(draft: Content) {
 	const title = draft.title.trim();
 	const text = trimmed(draft.text);
 	const why = problem(title, text);
@@ -108,6 +135,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if ((await titled(tx, key)).some((row) => row.state === "open" && row.idea !== own)) {
 				throw refused("An open idea has this title already.");
 			}
+		};
+		/** An open idea that is still at `revision`. */
+		const openAt = async (tx: Tx, id: string, revision: number) => {
+			const row = await rowOf(tx, id);
+			if (row.state !== "open") throw refused("Only an open idea can be edited.");
+			if (row.revision !== revision) throw refused("This idea changed since you opened it.");
+			return row;
 		};
 		return {
 			rows: self.queries(
@@ -147,6 +181,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await tx.get(rows, { idea: id });
 					return row === undefined ? [] : [idea(row)];
 				}, ctx),
+			edited: ({ idea: id }, ctx) => self.tx(async (tx) => (await rowOf(tx, id)).edited, ctx),
 			add: ({ draft, session, by }, ctx) =>
 				self.tx(async (tx) => {
 					const made = checked(draft);
@@ -175,18 +210,39 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						state: "open",
 						endedAt: 0,
 						task: "",
+						edited: false,
 					});
 					return { idea: id };
 				}, ctx),
 			edit: ({ idea: id, revision, draft }, ctx) =>
 				self.tx(async (tx) => {
-					const row = await rowOf(tx, id);
-					if (row.state !== "open") throw refused("Only an open idea can be edited.");
-					if (row.revision !== revision) throw refused("This idea changed since you opened it.");
+					await openAt(tx, id, revision);
 					const made = checked(draft);
 					await free(tx, made.key, id);
-					tx.update(rows, { idea: id }, { ...made, revision: revision + 1 });
+					tx.update(rows, { idea: id }, { ...made, revision: revision + 1, edited: true });
 					return null;
+				}, ctx),
+			revise: ({ idea: id, revision, title, text, sources, session, allowed, dry }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await openAt(tx, id, revision);
+					const before = { title: row.title, text: row.text, sources: [...row.sources] };
+					const made = checked({
+						title: title ?? before.title,
+						text: text ?? before.text,
+						sources: sources ?? before.sources,
+					});
+					const after = { title: made.title, text: made.text, sources: made.sources };
+					if (JSON.stringify(after) === JSON.stringify(before)) throw refused("This edit changes nothing.");
+					await free(tx, made.key, id);
+					if (made.key !== row.key && (await titled(tx, made.key)).some((other) => other.state === "dropped")) {
+						throw refused("The person dropped an idea with this title, so don't use it.");
+					}
+					const asks = row.session !== session || row.edited;
+					if (!dry) {
+						if (asks && !allowed) throw refused("A person has to allow this edit first.");
+						tx.update(rows, { idea: id }, { ...made, revision: revision + 1 });
+					}
+					return { asks, before, after };
 				}, ctx),
 			drop: ({ idea: id }, ctx) =>
 				self.tx(async (tx) => {

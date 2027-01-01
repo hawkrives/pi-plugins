@@ -9,7 +9,9 @@ import {
 	ErrorLine,
 	homePath,
 	navigate,
+	type RequestFormProps,
 	RowList,
+	requestForm,
 	SheetFrame,
 	type ThingViewProps,
 	TitleRow,
@@ -27,7 +29,17 @@ import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/p
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import { type FoundRepo, TasksHome, TasksKind } from "../tasks/contract.ts";
-import { type Idea, IdeasApp, IdeasHome, IdeasKind, TEXT_MAX, TITLE_MAX } from "./contract.ts";
+import {
+	type Content,
+	type EditInput,
+	EditRequest,
+	type Idea,
+	IdeasApp,
+	IdeasHome,
+	IdeasKind,
+	TEXT_MAX,
+	TITLE_MAX,
+} from "./contract.ts";
 import { IdeasIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { problem, promptOf, revealed, trimmed } from "./own.ts";
@@ -55,8 +67,49 @@ export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: ideasPlugin.id("rail"), order: 4, component: RailButton },
 	]);
+	requestForm(self, EditRequest, EditForm);
 	self.contribute(Translations, messages.translations);
 });
+
+/** What an agent's edit changes, each part whole as it is and as it would be, then the choice. */
+function EditForm({ input, canAnswer, pending, refreshing, answer }: RequestFormProps<EditInput, { allow: boolean }>) {
+	const { t } = useMessages(messages);
+	const { before, after } = input;
+	const parts = (
+		[
+			["name", ({ title }: Content) => revealed(title)],
+			["text", ({ text }: Content) => revealed(text)],
+			["repos", ({ sources }: Content) => sources.map(place).join("\n")],
+		] as const
+	).filter(([, of]) => of(before) !== of(after));
+	return (
+		<Stack align="stretch" data-ideas-edit-request gap="medium">
+			{parts.map(([name, of]) => (
+				<Stack align="stretch" data-ideas-change={name} gap="small" key={name}>
+					<Heading level={3}>{t(name)}</Heading>
+					{[before, after].map((each) => (
+						<div key={each === before ? "before" : "after"}>
+							<Secondary>{t(each === before ? "before" : "after")}</Secondary>
+							<div data-selectable style={{ ...READING, maxBlockSize: "16rem", overflowY: "auto" }}>
+								{of(each) || t("emptied")}
+							</div>
+						</div>
+					))}
+				</Stack>
+			))}
+			{canAnswer || refreshing ? (
+				<Stack direction="row" gap="small" wrap="wrap">
+					<Button data-ideas-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
+						{t("allow")}
+					</Button>
+					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
+						{t("decline")}
+					</Button>
+				</Stack>
+			) : null}
+		</Stack>
+	);
+}
 
 /** A light bulb. */
 const BULB: PixelGlyph = {

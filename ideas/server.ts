@@ -9,22 +9,42 @@ import {
 	forbidden,
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
+	type RequestId,
 	type SessionId,
+	SessionRequests,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { admitOwner, OneThing, ServerRuntime, thingServer } from "@earendil-works/pi-roam/v1/server";
+import {
+	admitOwner,
+	OneThing,
+	RequestOutcomeOf,
+	ServerRuntime,
+	serveRequestTypes,
+	thingServer,
+} from "@earendil-works/pi-roam/v1/server";
 // The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
 // name.
 import { TasksKind } from "../tasks/contract.ts";
-import { IdeasHome, IdeasKind } from "./contract.ts";
+import { EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
 import { promptOf, revealed } from "./own.ts";
 import { IdeasStore, refused, serveStore } from "./store.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
-export default defineFacet((host) => {
+type Asked = {
+	readonly idea: string;
+	readonly revision: number;
+	readonly title?: string;
+	readonly prompt?: string;
+	readonly repos?: readonly string[];
+};
+
+export default defineFacet((host, self) => {
 	serveStore(host);
+	serveRequestTypes(self, [EditRequest]);
+	/** The yeses acted on: each counts once. */
+	const used = new Set<RequestId>();
 	/** The ideas whose task is being made: a second Start must not make another. */
 	const starting = new Set<string>();
 
@@ -100,6 +120,36 @@ export default defineFacet((host) => {
 					context,
 				);
 
+			/** Refused without a person's yes to the calling agents' `request`, or for one acted on already. */
+			const checkAllowed = async (request: RequestId, asking: ServerCtx): Promise<void> => {
+				const notAllowed = () => forbidden("ideas: a person has to allow this edit first");
+				// Read as the calling agents: they reach their own session's requests alone.
+				const requests = await asking.get(SessionRequests, { session: ownSession() });
+				if ((await requests.read({ request }, asking)).type !== EditRequest.name) throw notAllowed();
+				await runtime.value.host.root(async (ctx) => {
+					const outcome = (await ctx.get(RequestOutcomeOf, { request })).outcome.value;
+					const [answer] = outcome.kind === "resolved" ? outcome.answers : [];
+					const yes = answer?.answer as { readonly allow?: unknown } | undefined;
+					if (yes?.allow !== true || used.has(request)) throw notAllowed();
+					used.add(request);
+				}, BACKGROUND_CONTEXT);
+			};
+			/** The store's edit, of what an agent asks: its clones by name or path. */
+			const reviseAs = async (
+				{ prompt, repos, ...args }: Asked,
+				{ allowed, dry }: { allowed: boolean; dry: boolean },
+				ctx: ServerCtx,
+			) => {
+				const session = ownSession();
+				const sources = repos === undefined ? undefined : await clonesOf(repos, ctx);
+				const change = {
+					...args,
+					...(prompt === undefined ? {} : { text: prompt }),
+					...(sources === undefined ? {} : { sources }),
+				};
+				return store.revise({ ...change, session, allowed, dry }, ctx);
+			};
+
 			return {
 				open: () => self.derive([open()], ([{ rows }]) => [...rows]),
 				ended: () => self.derive([ended()], ([{ rows }]) => [...rows]),
@@ -146,7 +196,8 @@ export default defineFacet((host) => {
 						wanted.length === 0 ? sources.length === 0 : sources.some((source) => wanted.includes(source));
 					return (await store.known({}, BACKGROUND_CONTEXT))
 						.filter(({ sources }) => fits(sources))
-						.map(({ title, sources, state }) => ({
+						.map(({ idea, title, sources, state }) => ({
+							idea,
 							title: revealed(title),
 							repos: sources,
 							state: state === "dropped" ? ("dropped" as const) : ("open" as const),
@@ -156,8 +207,25 @@ export default defineFacet((host) => {
 					const session = ownSession();
 					const sources = (await clonesOf(repos, ctx)) ?? [];
 					const by = await sessionName(session, ctx);
-					await store.add({ draft: { title, text: prompt, sources }, session, by }, ctx);
-					return { title: title.trim() };
+					const { idea } = await store.add({ draft: { title, text: prompt, sources }, session, by }, ctx);
+					return { idea, title: title.trim() };
+				},
+				read: async ({ idea }) => {
+					const session = ownSession();
+					const [found] = await store.read({ idea }, BACKGROUND_CONTEXT);
+					if (found === undefined) throw refused("This idea is gone.");
+					const { title, text, sources, state, revision } = found;
+					const asks = found.session !== session || (await store.edited({ idea }, BACKGROUND_CONTEXT));
+					return { idea, title: revealed(title), prompt: revealed(text), repos: sources, state, revision, asks };
+				},
+				preview: async (args, ctx) => {
+					const { asks, before, after } = await reviseAs(args, { allowed: false, dry: true }, ctx);
+					return { asks, input: { idea: args.idea, revision: args.revision, before, after } };
+				},
+				revise: async ({ request, ...args }, ctx) => {
+					if (request !== undefined) await checkAllowed(request as RequestId, ctx);
+					const { after } = await reviseAs(args, { allowed: request !== undefined, dry: false }, ctx);
+					return { title: after.title };
 				},
 			};
 		},
