@@ -1,9 +1,9 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.ideas",
-	"version": "0.4.0",
+	"version": "0.5.0",
 	"title": "Ideas",
 	"description": "Proposed work: agents record ideas without asking, and only a person starts one, as a task.",
 	"icon": "auto_awesome",
-	"requires": ["natsume.tasks", "pi.coding", "pi.sessions", "pi.transcript"]
+	"requires": ["natsume.tasks", "pi.coding", "pi.harness", "pi.providers", "pi.sessions", "pi.transcript"]
 }

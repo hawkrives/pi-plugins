@@ -2,6 +2,7 @@
 // `tasks` plugin.
 
 import {
+	arr,
 	BACKGROUND_CONTEXT,
 	type Context,
 	type Ctx,
@@ -10,24 +11,30 @@ import {
 	PI_WORKSPACE,
 	type PiRoamPrincipal,
 	type RequestId,
-	type SessionId,
+	SessionId,
 	SessionRequests,
+	sessionOf,
 	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import {
 	admitOwner,
+	makeWorkspace,
 	OneThing,
 	RequestOutcomeOf,
 	ServerRuntime,
 	serveRequestTypes,
+	Things,
 	thingServer,
 } from "@earendil-works/pi-roam/v1/server";
+import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { archive } from "../shared/archive.ts";
 // The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
 // name.
 import { TasksKind } from "../tasks/contract.ts";
 import { DropRequest, EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
 import { promptOf, revealed } from "./own.ts";
+import { ideasPlugin } from "./plugin.ts";
 import { IdeasStore, refused, serveStore } from "./store.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
@@ -40,6 +47,9 @@ type Asked = {
 	readonly repos?: readonly string[];
 };
 
+/** The sessions in which a person is telling an agent an idea, newest first. */
+const ChatsValue = ideasPlugin.thingValue(IdeasKind, "chats", { version: 1, schema: arr(SessionId), empty: [] });
+
 export default defineFacet((host, self) => {
 	serveStore(host);
 	serveRequestTypes(self, [EditRequest, DropRequest]);
@@ -49,7 +59,9 @@ export default defineFacet((host, self) => {
 	const starting = new Set<string>();
 
 	thingServer(host, IdeasKind, {
-		implement: ({ caller, self }) => {
+		values: [ChatsValue],
+		implement: ({ thing, caller, self }) => {
+			const chats = ChatsValue.at(self, thing);
 			const store = self.get(IdeasStore, {});
 			const runtime = self.registry(ServerRuntime);
 			const open = () => self.liveQuery(store.rows.open, {}, { first: 500 });
@@ -153,6 +165,7 @@ export default defineFacet((host, self) => {
 			return {
 				open: () => self.derive([open()], ([{ rows }]) => [...rows]),
 				ended: () => self.derive([ended()], ([{ rows }]) => [...rows]),
+				chats: () => chats.value,
 
 				add: async (draft, ctx) => {
 					const { name } = person(ctx);
@@ -188,6 +201,46 @@ export default defineFacet((host, self) => {
 						.root(make, BACKGROUND_CONTEXT, { principal })
 						.finally(() => starting.delete(idea));
 				},
+
+				chat: async ({ model }, ctx) => {
+					const { person: by } = person(ctx);
+					// Beside the tasks' sessions.
+					const workspace = await (await tasksFor("manage", ctx)).place({}, ctx);
+					return runtime.value.host.root(async (root) => {
+						const things = await root.get(Things, {});
+						const made = await makeWorkspace(
+							things,
+							SessionWorkspace,
+							{
+								workspace,
+								name: "New idea",
+								input: { ...(model === undefined ? {} : { model }), nameFromFirstMessage: true },
+								by: { kind: "person", person: by },
+							},
+							root,
+						);
+						const session = sessionOf(made.workspace);
+						// Those archived or deleted by hand since then leave the list here.
+						const kept = new Set<string>();
+						for (const each of chats.value.value) {
+							const [row] = await things.archivedOf({ workspaces: [each] }, root);
+							if (row !== undefined && !row.archived) kept.add(each);
+						}
+						await chats.update((now) => [session, ...now.filter((each) => kept.has(each))], root);
+						return { session };
+					}, BACKGROUND_CONTEXT);
+				},
+				endChat: async ({ session }, ctx) => {
+					person(ctx);
+					// Any other session is none of this plugin's.
+					if (!chats.value.value.includes(session)) return null;
+					await runtime.value.host.root(async (root) => {
+						await archive(session, root);
+						await chats.update((now) => now.filter((each) => each !== session), root);
+					}, BACKGROUND_CONTEXT);
+					return null;
+				},
+				chatting: async () => chats.value.value.includes(ownSession()),
 
 				list: async ({ repos }, ctx) => {
 					ownSession();

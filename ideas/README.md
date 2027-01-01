@@ -7,6 +7,9 @@ A list of proposed work. Agents add to it without asking; only you start an idea
   nothing of the conversation it came from.
 - **The page**: Ideas in the sidebar, or its tile on Home (owners only). Open ideas are grouped by clone, newest first;
   those over 60 days old, and the started, done and dropped ones, are folded away.
+- **New idea** is a chat: say the idea in your own words, and an agent looks at the code, asks what it still needs to know
+  and files it. What it filed shows over the message box. Close chat (or Discard, while nothing is filed) archives the chat's
+  session, which is beside the tasks' sessions; one you leave open is under Open chats. Write it yourself has the form.
 - **Start** shows the whole prompt first, with hidden characters as codes, and starts only what you saw: an idea that
   changed meanwhile is shown again. For an agent's idea the prompt says so, and asks the new agent to check that it still
   applies. The idea leaves the list once its task exists.

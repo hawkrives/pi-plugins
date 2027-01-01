@@ -16,6 +16,8 @@ async function add(w: World, before: readonly string[], title: string): Promise<
 			[...before],
 		);
 		await ref.add({ title, text: "Do it.", sources: [] }, ctx);
+		const { session } = await ref.chat({}, ctx);
+		await until(ref.chats, (chats) => chats[0] === session, within("the new chat", ctx));
 		await until(ref.open, (rows) => rows.length === before.length + 1, within("the new idea", ctx));
 	});
 }
