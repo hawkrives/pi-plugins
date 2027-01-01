@@ -34,6 +34,16 @@ a line in it.
   schema of `unknown()` hides changes inside it. A changed stored shape still needs its version, its migration and a
   test ([versions and migrations](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/data.md)).
 
+## Showing it to someone
+
+`npm run preview` starts a Pi for your checkout alone, beside the previews of other tasks; give the person the link it
+prints. Run it again after each edit, and for a new link (one works once, for 10 minutes). Run
+`npm run preview:stop` when they are done. See "Previews" in `README.md` for what it can't show.
+
+**Never put a branch on the Pi people use**: `~/pi-plugins` stays on main, and is applied after a merge. Work in a
+`jj` workspace of your own. When something can only be tried there (a real account, a push to a phone), ask first.
+When every preview is taken, ask the person which to stop: don't stop another task's.
+
 ## Pages
 
 These follow [Designing Pi Roam plugins](https://rcarmo.github.io/pi-roam-plugins/design/) by Rui Carmo. Its parts on
