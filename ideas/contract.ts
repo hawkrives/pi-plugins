@@ -17,6 +17,7 @@ import {
 	str,
 	viewer,
 } from "@earendil-works/pi-roam/v1";
+import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { ideasPlugin } from "./plugin.ts";
 
@@ -121,6 +122,8 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		open: arr(Idea),
 		/** The started, dropped and done ones, the latest first. */
 		ended: arr(Idea),
+		/** The sessions in which a person is telling an agent an idea, newest first. */
+		chats: arr(SessionId),
 	},
 	methods: {
 		add: method(obj(Draft), obj({ idea: IdeaId })),
@@ -131,6 +134,12 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		restore: method(obj({ idea: IdeaId })),
 		/** Starts the idea's task, for the person who calls: only while it is still at `revision`. */
 		start: method(obj({ idea: IdeaId, revision: int() }), obj({ session: SessionId })),
+		/** Makes a session whose agent asks the caller about an idea and files it. The page sends its first message. */
+		chat: method(obj({ model: opt(ModelChoice) }), obj({ session: SessionId })),
+		/** Takes a chat off the list and archives its session. */
+		endChat: method(obj({ session: SessionId })),
+		/** For the calling agents: whether their session is such a chat. */
+		chatting: method(obj({}), bool()),
 		/** For the calling agents: the open and dropped ideas for `repos` (left out: their task's). */
 		list: method(obj({ repos: opt(Sources) }), arr(Listed)),
 		/** For the calling agents: records an idea for `repos` (left out: their task's). */
@@ -162,13 +171,13 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["open", "ended", "add", "edit", "drop", "markDone", "restore", "start"],
+			gives: ["open", "ended", "chats", "add", "edit", "drop", "markDone", "restore", "start", "chat", "endChat"],
 			atLeast: admin,
 		},
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["list", "record", "read", "preview", "revise", "previewDrop", "dropAllowed"],
+			gives: ["list", "record", "read", "preview", "revise", "previewDrop", "dropAllowed", "chatting"],
 			atLeast: viewer,
 		},
 	},

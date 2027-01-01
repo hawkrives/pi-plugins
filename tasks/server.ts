@@ -20,7 +20,6 @@ import {
 	until,
 	Workspace,
 	type WorkspaceId,
-	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -40,6 +39,7 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { nearestDefaults } from "@earendil-works/pi-roam/v1/server/sessions";
 import { type VcsBackend, VcsBackends, vcsBackend } from "@earendil-works/pi-roam/v1/server/vcs";
 import { AgentKind, type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
+import { archive } from "../shared/archive.ts";
 import { taskBackend } from "./backend.ts";
 import { MergedWorkSources } from "./contract.server.ts";
 import {
@@ -544,15 +544,4 @@ async function answerEnded(session: SessionId, ctx: ServerCtx): Promise<void> {
 		await new Promise((wake) => setTimeout(wake, 1000));
 		if ((await control.answer({}, ctx)).state === "idle") return;
 	}
-}
-
-/** Archives `session` where it is still there: its transcript stays readable by restoring it. */
-async function archive(session: SessionId, ctx: ServerCtx): Promise<void> {
-	const things = await ctx.get(Things, {});
-	const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
-	if (row === undefined || row.archived) return;
-	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
-	if (parent === null) return;
-	const above = await ctx.get(Workspace, { workspace: parent });
-	await withTicks(above, "move")?.archiveWorkspace({ workspace: session, archived: true }, ctx);
 }

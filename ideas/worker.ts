@@ -31,6 +31,7 @@ import {
 	defineTool,
 	inEffectAt,
 	type SessionObjects,
+	shownText,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
@@ -59,6 +60,15 @@ type Here = SessionObjects["here"];
 export const GUIDE =
 	"- Found work worth doing that is outside your task, or something you can't do here? Call `natsume__ideas__ideas__list` to check that nobody has recorded it, then `natsume__ideas__ideas__record`, and mention it in your reply. Write the prompt for an agent that hasn't seen this conversation: say what is wrong, where, and how you know. Don't record what your task should do itself, or a guess you haven't checked. Don't file an issue for it, or start a task, unless the person asks. To correct or add to a recorded idea, `get` it and `edit` it: don't record a second one.";
 
+/** What the agent of a chat about a new idea does: in that session's prompt alone. */
+export const CHAT_GUIDE = `In this session the person tells you an idea for later work. Understand it, then file it with \`natsume__ideas__ideas__record\`. Do only that: don't do the work, change no files and start no task.
+
+1. Look before you ask. \`natsume__tasks__tasks__repos\` lists the person's clones. Read the code the idea is about, and call \`natsume__ideas__ideas__list\` with those repos: if the idea is there already, say so and offer to edit it.
+2. Ask only what the code can't tell you and what would change the work: what they want to see, where it stops, which of two ways. At most three short questions in one message, each with the answer you would assume. If the idea is clear already, or the person says to just file it, ask nothing.
+3. Once you know enough, record it without asking for permission: filing starts nothing. Give \`repos\` (an empty list when it is for none). In \`prompt\`, write what the person wants and why, what they decided, where in the code it belongs, how to tell that it is done, and what you assumed without asking.
+4. Then say in a sentence or two what you filed and what you assumed. When they correct it, \`get\` and \`edit\` that idea. Record several ideas one by one.`;
+const CHAT_KEY = "new_idea_chat";
+
 async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 	const found = await inEffectAt(here, undefined, IdeasKind, ctx);
 	const granted = found === undefined ? undefined : withTicks(found, "work");
@@ -69,8 +79,25 @@ async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 export default defineFacet((_host, self) => {
 	/** The session's place, once its tools are built: the gates preview a call through it. */
 	let place: Here | undefined;
-	thingHarness(self, IdeasKind, () => ({
-		prompt: [{ key: ideasPlugin.id("guide"), tag: false, render: async () => GUIDE }],
+	/** Whether this session is a chat about a new idea: asked once. */
+	let chatting: boolean | undefined;
+	thingHarness(self, IdeasKind, (_things, { here }) => ({
+		prompt: [
+			{ key: ideasPlugin.id("guide"), tag: false, render: async () => GUIDE },
+			{
+				key: CHAT_KEY,
+				render: async ({ shown }, context) => {
+					try {
+						chatting ??= await chord(async (ctx) => (await work(here, ctx)).chatting({}, ctx), context);
+					} catch {
+						context.abortSignal?.throwIfAborted();
+						// The server is away, or ideas are disabled here: what the prompt said stays.
+						return shownText(shown, CHAT_KEY);
+					}
+					return chatting ? CHAT_GUIDE : undefined;
+				},
+			},
+		],
 	}));
 	thingTools(self, IdeasKind, {
 		description:

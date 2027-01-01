@@ -61,6 +61,7 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 
 		await page.open("/?app=natsume.ideas.app");
 		await press("[data-ideas-add]");
+		await press("[data-ideas-by-hand]");
 		await browser.wait('document.querySelector("[data-ideas-repo=api]") !== null');
 		await browser.type("[data-ideas-title]", "Retry the fetch");
 		await browser.type("[data-ideas-text]", "Retry it.\u{200b} Add a test.");

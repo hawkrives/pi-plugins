@@ -2,9 +2,10 @@
 // Home and a button in the coding app's sidebar lead to it.
 
 import { Button, Field, Heading, Input, Stack, TextArea } from "@earendil-works/elanor-react";
-import { defineFacet, type IdOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
+import { defineFacet, type IdOf, PI_WORKSPACE, type SessionId, Translations } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
+	type AppProps,
 	appView,
 	ErrorLine,
 	homePath,
@@ -22,13 +23,16 @@ import {
 	useMessages,
 	useSheet,
 	useThing,
+	useWorkspace,
 	ValueRow,
+	type ViewRoute,
 } from "@earendil-works/pi-roam/v1/web";
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import { type FoundRepo, TasksHome, TasksKind } from "../tasks/contract.ts";
+import { Chat } from "./chat.tsx";
 import {
 	type Content,
 	type DropInput,
@@ -46,10 +50,12 @@ import { IdeasIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { problem, promptOf, revealed, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
+import { type At, ideasRoute, LIST } from "./route.ts";
 
-const READ = ["open", "ended"] as const;
+const READ = ["open", "ended", "chats"] as const;
 const TASKS_READ = [] as const;
 const HOME_READ = ["thing"] as const;
+const CHAT_READ = ["info"] as const;
 const NOTHING = [] as const;
 
 /** Older ideas are folded away. */
@@ -64,7 +70,13 @@ export default defineFacet((_host, self) => {
 		views: [],
 		configuration: true,
 	});
-	appView(self, { id: IdeasApp, title: messages.message("title"), icon: IdeasIcon, component: IdeasPage });
+	appView(self, {
+		id: IdeasApp,
+		title: messages.message("title"),
+		icon: IdeasIcon,
+		component: IdeasPage,
+		route: ideasRoute,
+	});
 	homePart(self, { slot: "tile", part: ideasPlugin.id("tile"), component: IdeasTile });
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: ideasPlugin.id("rail"), order: 4, component: RailButton },
@@ -212,7 +224,7 @@ const IN_CODING = { kind: "app", app: CodingApp } as const;
 type Held = ThingViewProps<typeof IdeasKind, typeof READ>["held"];
 type Tasks = ThingViewProps<typeof TasksKind, typeof TASKS_READ>["held"];
 
-function IdeasPage() {
+function IdeasPage({ route }: AppProps<At>) {
 	const { t } = useMessages(messages);
 	const home = useHeld(IdeasHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.thing : "";
@@ -228,7 +240,7 @@ function IdeasPage() {
 	if (ideas.kind !== "ready" || tasks.kind !== "ready") {
 		return <NotReady holds={[home, tasksHome, ideas, tasks]} loading={t("loading")} />;
 	}
-	return <Ideas held={ideas.held} tasks={tasks.held} />;
+	return <Ideas held={ideas.held} route={route} tasks={tasks.held} />;
 }
 
 /** What a person is writing. */
@@ -245,7 +257,7 @@ const draftOf = ({ title, text, sources, revision }: Idea): Draft => ({ title, t
 /** `"new"`, or the idea shown and whether it is being edited. */
 type Shown = "new" | { readonly idea: string; readonly editing: boolean };
 
-function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) {
+function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Tasks; readonly route: ViewRoute<At> }) {
 	const { t } = useMessages(messages);
 	const sheet = useSheet();
 	const [shown, setShown] = useState<Shown>("new");
@@ -253,7 +265,7 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 	const [added, setAdded] = useState(BLANK);
 	const [edited, setEdited] = useState(BLANK);
 	const heading = useRef<HTMLDivElement>(null);
-	const { open, ended } = held.data;
+	const { open, ended, chats } = held.data;
 	const show = (next: Shown) => {
 		setShown(next);
 		sheet.open("idea");
@@ -265,12 +277,84 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 	const rows = (ideas: readonly Idea[]) => (
 		<Grouped ideas={ideas} onShow={(each) => show({ idea: each.idea, editing: false })} />
 	);
+	const at = route.value;
+	const before = useRef(at.kind);
+	useEffect(() => {
+		// Back from a chat: the focus goes to the list's name.
+		if (at.kind === "list" && before.current !== "list") heading.current?.focus();
+		before.current = at.kind;
+	}, [at.kind]);
+	const ideaSheet = sheet.isOpen("idea") ? (
+		<SheetFrame onClose={sheet.close} title={shown === "new" ? t("add") : revealed(idea?.title ?? "")}>
+			{shown === "new" ? (
+				<Form
+					draft={added}
+					held={held}
+					key="new"
+					onDone={() => {
+						setAdded(BLANK);
+						if (at.kind === "list") sheet.close();
+						else route.go(LIST);
+					}}
+					onDraft={setAdded}
+					tasks={tasks}
+				/>
+			) : idea === undefined ? (
+				<Secondary>{t("gone")}</Secondary>
+			) : shown.editing ? (
+				<Form
+					draft={edited}
+					held={held}
+					idea={idea}
+					key={idea.idea}
+					onDone={() => setShown({ idea: idea.idea, editing: false })}
+					onDraft={setEdited}
+					tasks={tasks}
+				/>
+			) : (
+				<One
+					held={held}
+					idea={idea}
+					key={idea.idea}
+					onGone={() => {
+						sheet.close();
+						// Its row is gone: the focus goes to the list's name.
+						heading.current?.focus();
+					}}
+					onEdit={() => {
+						setEdited(draftOf(idea));
+						setShown({ idea: idea.idea, editing: true });
+					}}
+				/>
+			)}
+		</SheetFrame>
+	) : null;
+	if (at.kind !== "list") {
+		const session = at.kind === "chat" ? at.session : undefined;
+		return (
+			<>
+				<Chat
+					filed={session === undefined ? [] : [...open, ...ended].filter((each) => each.session === session)}
+					heading={heading}
+					held={held}
+					onForm={() => show("new")}
+					onIdea={(each) => show({ idea: each.idea, editing: false })}
+					onLeave={() => route.go(LIST)}
+					// In place of the empty chat: Back goes to the list.
+					onStarted={(started) => route.replace({ kind: "chat", session: started })}
+					session={session}
+					tasks={tasks}
+				/>
+				{ideaSheet}
+			</>
+		);
+	}
 	return (
 		<PageColumn>
 			<div ref={heading} tabIndex={-1}>
 				<TitleRow
 					actions={
-						<Button data-ideas-add onClick={() => show("new")}>
+						<Button data-ideas-add onClick={() => route.go({ kind: "new" })}>
 							{t("add")}
 						</Button>
 					}
@@ -278,6 +362,16 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 					name={t("title")}
 				/>
 			</div>
+			{chats.length === 0 ? null : (
+				<Stack align="stretch" data-ideas-chats gap="xSmall">
+					<Heading level={2}>{t("chats")}</Heading>
+					<RowList>
+						{chats.map((session) => (
+							<ChatRow key={session} onShow={() => route.go({ kind: "chat", session })} session={session} />
+						))}
+					</RowList>
+				</Stack>
+			)}
 			{open.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
 			{rows(recent)}
 			{old.length === 0 ? null : (
@@ -296,52 +390,18 @@ function Ideas({ held, tasks }: { readonly held: Held; readonly tasks: Tasks }) 
 					</RowList>
 				</details>
 			)}
-			{sheet.isOpen("idea") ? (
-				<SheetFrame onClose={sheet.close} title={shown === "new" ? t("add") : revealed(idea?.title ?? "")}>
-					{shown === "new" ? (
-						<Form
-							draft={added}
-							held={held}
-							key="new"
-							onDone={() => {
-								setAdded(BLANK);
-								sheet.close();
-							}}
-							onDraft={setAdded}
-							tasks={tasks}
-						/>
-					) : idea === undefined ? (
-						<Secondary>{t("gone")}</Secondary>
-					) : shown.editing ? (
-						<Form
-							draft={edited}
-							held={held}
-							idea={idea}
-							key={idea.idea}
-							onDone={() => setShown({ idea: idea.idea, editing: false })}
-							onDraft={setEdited}
-							tasks={tasks}
-						/>
-					) : (
-						<One
-							held={held}
-							idea={idea}
-							key={idea.idea}
-							onGone={() => {
-								sheet.close();
-								// Its row is gone: the focus goes to the list's name.
-								heading.current?.focus();
-							}}
-							onEdit={() => {
-								setEdited(draftOf(idea));
-								setShown({ idea: idea.idea, editing: true });
-							}}
-						/>
-					)}
-				</SheetFrame>
-			) : null}
+			{ideaSheet}
 		</PageColumn>
 	);
+}
+
+/** An open chat, by its session's name; nothing once that session was archived or deleted by hand. */
+function ChatRow({ session, onShow }: { readonly session: SessionId; readonly onShow: () => void }) {
+	const { t } = useMessages(messages);
+	const held = useWorkspace(session, CHAT_READ);
+	if (held.kind === "unavailable" || held.kind === "failed") return null;
+	const name = held.kind === "ready" ? held.held.data.info.name : t("add");
+	return <ValueRow data={{ "data-ideas-chat-row": session }} label={revealed(name)} onChoose={onShow} />;
 }
 
 const day = (at: number, locale: string | undefined) => new Date(at).toLocaleDateString(locale);

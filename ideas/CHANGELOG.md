@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0]
+
+- New idea opens a chat: say the idea, answer the agent's questions, and it files the idea. Chats you leave open are
+  listed on the page. The form is still there, as Write it yourself.
+
 ## [0.4.0]
 
 - Mark an idea as done, also one you dropped because it was. Agents can't record a dropped title again, but they can
