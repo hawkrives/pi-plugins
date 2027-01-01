@@ -9,4 +9,4 @@ A microphone button in the composer, for owners. Press it, speak, press again: t
 - **Browser**: the microphone needs HTTPS or `localhost`.
 - **Language**: the browser's.
 
-Sign out on the Dictation thing's page.
+Sign out in the Dictation thing's settings.

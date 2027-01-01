@@ -1,5 +1,5 @@
 // Autocompact's web facet: Cmd+K command (`Autocompact…`), composer footer button + configuration sheet,
-// and the Global / Workspace defaults settings page.
+// and the settings of the Global / Workspace defaults.
 
 import { Button, Field, Fieldset, Input, Stack } from "@earendil-works/elanor-react";
 import {
@@ -23,7 +23,7 @@ import {
 	RowList,
 	RowNote,
 	SheetFrame,
-	type ThingViewProps,
+	type ThingSettingsProps,
 	thingPage,
 	useAction,
 	useCommand,
@@ -37,8 +37,8 @@ import { useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useSessionAgent } from "@earendil-works/pi-roam/v1/web/sessions";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useMemo, useState } from "react";
-import { PageColumn, Secondary } from "../shared/page.tsx";
-import { AutocompactDefaultsKind, AutocompactDefaultsView } from "./contract.ts";
+import { Secondary } from "../shared/page.tsx";
+import { AutocompactDefaultsKind } from "./contract.ts";
 import { AutocompactIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { autocompactPlugin } from "./plugin.ts";
@@ -67,15 +67,10 @@ export default defineFacet((_host, self) => {
 	thingPage(self, AutocompactDefaultsKind, {
 		title: messages.message("defaultsPageTitle"),
 		icon: AutocompactIcon,
-		views: [
-			{
-				id: AutocompactDefaultsView,
-				title: messages.message("defaultsPageTitle"),
-				area: "main",
-				component: DefaultsPage,
-				read: DEFAULTS_READ,
-			},
-		],
+		// With no view it isn't listed at the top of its place in the sidebar.
+		views: [],
+		configuration: true,
+		settings: { component: DefaultsSettings, read: DEFAULTS_READ },
 	});
 
 	composerPart(self, {
@@ -439,13 +434,13 @@ function AutocompactSheet({
 	);
 }
 
-type DefaultsProps = ThingViewProps<typeof AutocompactDefaultsKind, typeof DEFAULTS_READ>;
+type DefaultsProps = ThingSettingsProps<typeof AutocompactDefaultsKind, typeof DEFAULTS_READ>;
 
-/** Global or workspace Autocompact defaults page (`AutocompactDefaultsKind`). */
-function DefaultsPage({ held }: DefaultsProps) {
+/** The settings of the global or a workspace's Autocompact defaults. */
+function DefaultsSettings({ held, readOnly }: DefaultsProps) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
-	const canEdit = held.can.configure !== undefined;
+	const canEdit = !readOnly && held.can.configure !== undefined;
 	const defaults = held.data.defaults;
 
 	const [enabled, setEnabled] = useState<boolean>(defaults.enabled ?? true);
@@ -507,7 +502,7 @@ function DefaultsPage({ held }: DefaultsProps) {
 	};
 
 	return (
-		<PageColumn>
+		<Stack align="stretch" gap="large">
 			<Secondary>{t("subtitle")}</Secondary>
 			{Object.keys(defaults).length === 0 ? <Secondary>{t("defaultsEmpty")}</Secondary> : null}
 
@@ -546,6 +541,6 @@ function DefaultsPage({ held }: DefaultsProps) {
 					</Button>
 				</Stack>
 			) : null}
-		</PageColumn>
+		</Stack>
 	);
 }
