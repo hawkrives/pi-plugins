@@ -179,13 +179,18 @@ async function mementoOf(settings: Settings): Promise<Memento> {
 const editorOf = (settings: Settings) =>
 	`${(settings.editorUrl || new URL(settings.mementoUrl).origin).replace(/\/+$/, "")}/editor/proposals`;
 
-/** The session's name and the workspace it is right in; `undefined` once it is gone. */
-async function sessionOf(session: SessionId, ctx: ServerCtx) {
+type Found =
+	| { readonly kind: "open"; readonly name: string; readonly parent: string }
+	| { readonly kind: "archived" | "removed" };
+
+/** The session's name and the workspace it is right in, which Pi tells only of an open one. */
+async function sessionOf(session: SessionId, ctx: ServerCtx): Promise<Found> {
 	const things = await ctx.get(Things, {});
 	const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
-	if (row === undefined) return undefined;
+	if (row === undefined) return { kind: "removed" };
+	if (row.archived) return { kind: "archived" };
 	const { info } = await ctx.get(Workspace, { workspace: session });
-	return { name: info.value.name, parent: info.value.parent ?? "" };
+	return { kind: "open", name: info.value.name, parent: info.value.parent ?? "" };
 }
 
 type Stores = {
@@ -242,12 +247,22 @@ async function run(
 		if (lacking !== undefined) throw new Error(lacking);
 		const queued = await store.queued({}, ctx);
 
-		// Only sessions that are still in a ticked place.
+		// Only sessions that are still in a ticked place. An archived one can't have moved since it was noted.
 		const names = new Map<string, string>();
+		const open: SessionId[] = [];
 		for (const session of new Set(queued.map((row) => row.session))) {
 			const found = await sessionOf(session as SessionId, ctx);
-			if (found !== undefined && settings.places.includes(found.parent)) names.set(session, found.name);
-			else await store.drop({ keys: [], session, before: 0 }, ctx);
+			const [noted] = found.kind === "archived" ? await store.recall({ session }, ctx) : [];
+			const place = found.kind === "open" ? found : noted;
+			// Archived and never noted: nothing says where it was, so it waits for its restore.
+			if (found.kind === "archived" && place === undefined) continue;
+			if (place !== undefined && settings.places.includes(place.parent)) {
+				names.set(session, place.name);
+				if (found.kind === "open") {
+					open.push(session as SessionId);
+					await store.remember({ session, name: place.name, parent: place.parent }, ctx);
+				}
+			} else await store.drop({ keys: [], session, before: 0 }, ctx);
 		}
 		const waiting: Message[] = queued
 			.filter((row) => names.has(row.session))
@@ -260,7 +275,7 @@ async function run(
 				ledger: reconciled(memory.ledger, proposals).map((each) => ({ ...each, facts: [...each.facts] })),
 			}));
 			const ask: Ask = (system, input) =>
-				askModel(providers, settings.model!, system, input, [...names.keys()] as SessionId[], ctx, (spent) => {
+				askModel(providers, settings.model!, system, input, open, ctx, (spent) => {
 					usage = {
 						input: usage.input + spent.input,
 						output: usage.output + spent.output,
@@ -414,7 +429,8 @@ export default defineFacet((host, self) => {
 				const { on, since, places } = await store.config({}, ctx);
 				if (on === 0) return undefined;
 				const found = await sessionOf(session, ctx);
-				return { store, since, read: found !== undefined && places.includes(found.parent) };
+				const read = found.kind === "open" && places.includes(found.parent);
+				return { store, since, read, found };
 			};
 			const isOwner = async (person: string, ctx: ServerCtx) => {
 				const key = callerKey({ kind: "person", person: person as never, name: "" } as never);
@@ -440,6 +456,10 @@ export default defineFacet((host, self) => {
 							// Only an owner's words: another person's are about them, and theirs to give.
 							if (message.role === "person" && !(await isOwner(message.person, ctx))) continue;
 							if (message.at >= now.since) kept.push({ ...message, text: hide(message.text) });
+						}
+						if (kept.length > 0 && now.found.kind === "open") {
+							const { name, parent } = now.found;
+							await now.store.remember({ session, name, parent }, ctx);
 						}
 						await now.store.add({ session, conversation, through, messages: kept }, ctx);
 						return null;

@@ -12,6 +12,7 @@ import {
 	PI_WORKSPACE,
 	RequestInbox,
 	until,
+	Workspace,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
@@ -76,6 +77,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 		const faux = await testModelProvider(t, { workspace: pi, by: ann, script: ["Noted."] }, context);
 		const work = await sessionIn(t, ann.person, "Work", dir);
 		const private_ = await sessionIn(t, ann.person, "Private", dir);
+		const notes = await sessionIn(t, ann.person, "Notes", dir);
 
 		const bob = await person(t, { name: "Bob", in: [work.project] }, context);
 		await (await t.client(ann, context)).root(async (ctx) => {
@@ -89,7 +91,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 				// Told at once: the hour that began a while ago.
 				tellAt: `${String((new Date().getHours() + 23) % 24).padStart(2, "0")}:00`,
 				model: { provider: stubbed, model: ids.model("stub-1"), thinking: "off" } as ModelChoice,
-				places: [work.project],
+				places: [work.project, notes.project],
 				limit: 2,
 				mementoUrl: memento.url,
 				tokenFile,
@@ -104,6 +106,13 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 			);
 			await say(ctx, private_.session, faux, "Something private about a friend.");
 			await board("the queue", (now) => now.queued >= 3);
+			// A finished session is archived, and still read. Another stays open.
+			await say(ctx, notes.session, faux, "A note.");
+			await board("the note", (now) => now.queued >= 5);
+			const above = await ctx.get(Workspace, { workspace: work.project });
+			const archive = (archived: boolean) =>
+				withTicks(above, "move")!.archiveWorkspace({ workspace: work.session, archived }, ctx);
+			await archive(true);
 
 			// A preview proposes nothing and keeps what it read.
 			await manage.run({ preview: true }, ctx);
@@ -116,7 +125,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 			);
 			assert.match(previewed.preview!.dropped[0]!.why, /path/);
 			assert.equal(memento.proposals.length, 0);
-			assert.equal(previewed.queued, 3);
+			assert.equal(previewed.queued, 5);
 
 			await manage.run({ preview: false }, ctx);
 			const first = await board("the night", (now) => now.nights.length === 1 && now.running === "");
@@ -129,6 +138,8 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 			);
 			assert.ok(first.nights[0]!.usage.input > 0);
 			assert.match(memento.proposals[0]!.rationale, /^From the session “Work talk” on \d{4}-\d\d-\d\d\./);
+
+			await archive(false);
 
 			const sent = JSON.stringify(model.requests);
 			assert.match(sent, /Backups run nightly/);

@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.1]
+
+- A session archived with messages waiting no longer fails every run. Its messages are still read.
+
 ## [0.2.0]
 
 - A preview lists the facts the model picked out, or says that it found none.
