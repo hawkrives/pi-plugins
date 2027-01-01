@@ -13,7 +13,6 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`one-line-composer/`](one-line-composer/README.md): a message box one line high, with + and Send at its edges.
 - [`quota/`](quota/README.md): a page showing how much of a claude.ai and a GitHub Copilot subscription is used,
   and the OpenRouter credit left.
-- [`sidebar-settings/`](sidebar-settings/README.md): plugins' settings in a group of their own at the sidebar's end.
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
 
