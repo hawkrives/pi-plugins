@@ -14,6 +14,9 @@ import { owner, type TestServer, within } from "@earendil-works/pi-roam/v1/testi
 
 type Person = Awaited<ReturnType<typeof owner>>;
 
+/** `fetch` as it was before any seed replaced it: seeds run one after another in one process. */
+const realFetch = globalThis.fetch;
+
 export type World = {
 	/** A folder that both halves see, for clones and such. */
 	readonly dir: string;
@@ -26,6 +29,8 @@ export type World = {
 	as<T>(use: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>): Promise<T>;
 	/** Waits until a secret can be kept. */
 	vault(): Promise<void>;
+	/** The real `fetch`, for a seed's own stand-ins on this machine once another seed has replaced the global one. */
+	readonly fetch: typeof globalThis.fetch;
 };
 
 export type Seed = {
@@ -46,6 +51,7 @@ export async function worldOf(server: TestServer, dir: string): Promise<World> {
 		dir,
 		server,
 		person,
+		fetch: realFetch,
 		thing: (kind) => thing(kind) as Promise<never>,
 		as: async (use) => (await server.client(person, context)).root(use, context),
 		vault: async () => {
