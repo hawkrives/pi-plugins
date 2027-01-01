@@ -1,7 +1,7 @@
 {
 	"name": "pi-plugins",
 	"version": "0.1.0",
-	"description": "Plugins for Pi Roam: Jujutsu in the Changes tab, and a Quota page.",
+	"description": "Plugins for Pi Roam: Jujutsu in the Changes tab, tasks across repositories, and more.",
 	"keywords": [
 		"pi-roam-plugin"
 	],
@@ -14,7 +14,6 @@
 			"tailscale-sign-in",
 			"jj",
 			"ios-keyboard",
-			"quota",
 			"dictation",
 			"tasks",
 			"ideas",
@@ -55,7 +54,6 @@
 		"./dictation/contract": "./dictation/contract.ts",
 		"./ideas/contract": "./ideas/contract.ts",
 		"./jj/contract": "./jj/contract.ts",
-		"./quota/contract": "./quota/contract.ts",
 		"./mr-watch/contract": "./mr-watch/contract.ts",
 		"./tasks/contract": "./tasks/contract.ts",
 		"./tasks/contract.server": "./tasks/contract.server.ts",
