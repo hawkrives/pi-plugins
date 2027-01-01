@@ -1,9 +1,0 @@
-{
-	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
-	"name": "natsume.sidebar-settings",
-	"version": "0.1.0",
-	"title": "Sidebar settings",
-	"description": "Lists the settings of plugins you rarely open, such as Autocompact and Dictation, in a group below the sidebar's Archive.",
-	"icon": "settings",
-	"requires": ["natsume.autocompact", "natsume.dictation", "pi.coding"]
-}
