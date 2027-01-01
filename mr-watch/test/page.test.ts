@@ -120,6 +120,7 @@ test("shows merge requests and who hears of them", { skip, timeout: 180_000 }, a
 		await page.open("/?app=natsume.tasks.app");
 		await browser.wait('document.querySelector("[data-mr-watch-ready]") !== null');
 		await looks(page, "/tmp/pi-mr-watch", "ready", VIEW);
+		assert.deepEqual(browser.errors, []);
 	} finally {
 		await page.close(context);
 		await rm(dir, { recursive: true, force: true });

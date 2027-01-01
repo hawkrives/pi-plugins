@@ -33,6 +33,8 @@ import { mrWatchPlugin } from "./plugin.ts";
 const READ = ["board"] as const;
 const PAGE = ["board", "settings"] as const;
 const HOME_READ = ["thing"] as const;
+/** For what only asks whether the reader is let in. */
+const NOTHING = [] as const;
 
 export default defineFacet((_host, self) => {
 	self.contribute(TaskParts, [{ part: mrWatchPlugin.id("merge-requests"), component: MergeRequests }]);
@@ -130,7 +132,7 @@ const REQUESTS: PixelGlyph = {
 /** The tile, for owners only (`MrWatchHome` admits nobody else). */
 function MrWatchTile({ onTile }: HomeTileProps) {
 	const { t } = useMessages(messages);
-	const owner = useHeld(MrWatchHome, {}, HOME_READ).kind === "ready";
+	const owner = useHeld(MrWatchHome, {}, NOTHING).kind === "ready";
 	const title = t("title");
 	useLayoutEffect(() => {
 		onTile(owner ? { title, glyph: REQUESTS, path: homePath([], MrWatchApp) } : null);
@@ -141,7 +143,7 @@ function MrWatchTile({ onTile }: HomeTileProps) {
 /** In the coding app's sidebar, for owners only. */
 function RailButton() {
 	const { t } = useMessages(messages);
-	if (useHeld(MrWatchHome, {}, HOME_READ).kind !== "ready") return null;
+	if (useHeld(MrWatchHome, {}, NOTHING).kind !== "ready") return null;
 	return (
 		<Button
 			data-mr-watch-open
