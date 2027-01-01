@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.1.2]
+
+- A command that runs while the plugin is updated is still told of at its end.
+
 ## [0.1.1]
 
 - A command's end that `wait` has told brings no message any more.

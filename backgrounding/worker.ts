@@ -20,10 +20,25 @@ import { watcher } from "./watcher.ts";
 export default defineFacet((host) => {
 	// Registries are read from an object's `self`, so the parts come from a host-lifetime object of their own.
 	contribute(host, backgroundingPlugin.id("parts"), (self) => {
+		const replaced = new AbortController();
+		self.onLive(
+			(ctx) =>
+				new Promise<void>((ended) => {
+					ctx.abortSignal!.addEventListener(
+						"abort",
+						() => {
+							replaced.abort();
+							ended();
+						},
+						{ once: true },
+					);
+				}),
+		);
 		const sources: Sources = {
 			session: self.registry(WorkerRuntime).value.session,
 			harness: self.registry(SessionHarness),
 			settings: self.registry(SessionSettings),
+			replaced: replaced.signal,
 		};
 		const watches = watcher(sources);
 		self.contribute(HarnessPlugins, [
