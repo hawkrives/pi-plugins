@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Agents can ask to drop ideas (`drop`). A person sees why, and each idea's title and prompt, and nothing is dropped
+  until they allow it. A dropped idea can be restored, as before.
+
 ## [0.2.0]
 
 - Agents can read an idea (`get`) and edit it (`edit`). A session changes its own ideas at once until a person has

@@ -89,6 +89,21 @@ const Change = {
 	repos: opt(Sources),
 };
 
+/** The most ideas one call may ask to drop. */
+export const DROP_MAX = 20;
+const DropIds = arr(IdeaId, { min: 1, max: DROP_MAX });
+const Why = str({ min: 1, max: 2000 });
+
+/** An agent's wish to drop ideas: why, and each as it was when the person was asked. */
+export const DropInput = obj({
+	why: Why,
+	ideas: arr(obj({ idea: IdeaId, revision: int(), title: str(), text: str(), sources: arr(str()) }), {
+		min: 1,
+		max: DROP_MAX,
+	}),
+});
+export type DropInput = Static<typeof DropInput>;
+
 export const IdeasApp = ideasPlugin.view("app");
 
 const Draft = { title: Title, text: Text, sources: Sources };
@@ -121,6 +136,15 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		 * edited it; any other once a person said yes to `request`.
 		 */
 		revise: method(obj({ ...Change, request: opt(str()) }), obj({ title: str() })),
+		/** For the calling agents: what a person is asked before these are dropped; each must be open. */
+		previewDrop: method(obj({ ideas: DropIds, why: Why }), DropInput),
+		/**
+		 * For the calling agents: drops the ideas a person was shown, once they said yes to `request`. All of them, or none
+		 * if one changed since.
+		 */
+		dropAllowed: method(
+			obj({ request: str(), ideas: arr(obj({ idea: IdeaId, revision: int() }), { max: DROP_MAX }) }),
+		),
 	},
 	ticks: {
 		manage: {
@@ -132,7 +156,7 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["list", "record", "read", "preview", "revise"],
+			gives: ["list", "record", "read", "preview", "revise", "previewDrop", "dropAllowed"],
 			atLeast: viewer,
 		},
 	},
@@ -155,6 +179,25 @@ export const EditRequest = ideasPlugin.request("edit", {
 	title: messages.message("editTitle"),
 	describe: ({ before }) => `Edit the idea ${JSON.stringify(before.title)}`,
 	waiting: "Waiting for a person to allow the edit",
+});
+
+/** The dropping tool's installed name: the gate's key. */
+export const DROP_TOOL = agentTool(IdeasKind.name, "drop");
+
+/** Drop these ideas? Asked every time, also for the agent's own. */
+export const DropRequest = ideasPlugin.request("drop", {
+	version: 1,
+	input: DropInput,
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	// The parked call learns the answer itself.
+	notice: false,
+	title: messages.message("dropTitle"),
+	describe: ({ ideas }) =>
+		ideas.length === 1 ? `Drop the idea ${JSON.stringify(ideas[0]!.title)}` : `Drop ${ideas.length} ideas`,
+	waiting: "Waiting for a person to allow dropping",
 });
 
 /** Owners only: the ideas thing's id (`""` until it is made). */

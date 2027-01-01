@@ -10,9 +10,12 @@ A list of proposed work. Agents add to it without asking; only you start an idea
 - **Start** shows the whole prompt first, with hidden characters as codes, and starts only what you saw: an idea that
   changed meanwhile is shown again. For an agent's idea the prompt says so, and asks the new agent to check that it still
   applies. The idea leaves the list once its task exists.
-- **Agents** have four tools: `natsume__ideas__ideas__list` (open and dropped titles), `record`, `get` (one idea's
-  text) and `edit`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas. No tool
-  starts or drops one.
+- **Agents** have five tools: `natsume__ideas__ideas__list` (open and dropped titles), `record`, `get` (one idea's
+  text), `edit` and `drop`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas.
+  No tool starts one.
+- **An agent's drop** always waits for you, also for an idea it recorded itself. You see why, and the title and prompt of
+  each idea (at most 20 at once). All of them are dropped, or none: if one changed, was started or was dropped while you
+  were reading, the agent has to ask again. You can restore a dropped idea.
 - **An agent's edit** needs the idea's revision, so it can't overwrite a newer change, and only an open idea can be
   edited. A session changes the ideas it recorded without asking, until you edit one. Any other edit waits for you, and
   shows each changed part as it is and as it would be. Ideas changed before version 0.2.0 count as edited by you.

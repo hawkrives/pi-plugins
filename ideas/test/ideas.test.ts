@@ -146,7 +146,7 @@ test("agents record ideas, and only a person starts one", { timeout: 180_000 }, 
 			// No tool starts or drops one.
 			assert.match(
 				await say("Looked.", 1),
-				/tools:natsume__ideas__ideas__edit,natsume__ideas__ideas__get,natsume__ideas__ideas__list,natsume__ideas__ideas__record\\?"/,
+				/tools:natsume__ideas__ideas__drop,natsume__ideas__ideas__edit,natsume__ideas__ideas__get,natsume__ideas__ideas__list,natsume__ideas__ideas__record\\?"/,
 			);
 			// The person has no limit.
 			await ideas.add({ title: "Mine", text: "Write the docs.", sources: [] }, ctx);

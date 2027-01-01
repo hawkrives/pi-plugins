@@ -92,6 +92,8 @@ export const IdeasStore = ideasPlugin.local("store", {
 		),
 		drop: method(obj({ idea: IdeaId })),
 		restore: method(obj({ idea: IdeaId })),
+		/** Drops them all, or none when one is no longer open at its `revision`. */
+		dropAll: method(obj({ ideas: arr(obj({ idea: IdeaId, revision: int() })) })),
 		/** Takes the idea off the list as started, unless it is no longer open at `revision`. */
 		started: method(obj({ idea: IdeaId, revision: int(), task: str() })),
 	},
@@ -258,6 +260,24 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					await free(tx, row.key, id);
 					const next = { state: "open", endedAt: 0, task: "", revision: row.revision + 1 };
 					tx.update(rows, { idea: id }, next);
+					return null;
+				}, ctx),
+			dropAll: ({ ideas }, ctx) =>
+				self.tx(async (tx) => {
+					const found: Row[] = [];
+					for (const { idea: id, revision } of ideas) {
+						const row = await rowOf(tx, id);
+						if (row.state !== "open" || row.revision !== revision) {
+							throw refused(
+								`${JSON.stringify(row.title)} changed since the person was asked: nothing was dropped.`,
+							);
+						}
+						found.push(row);
+					}
+					const endedAt = epochNow();
+					for (const row of found) {
+						tx.update(rows, { idea: row.idea }, { state: "dropped", endedAt, revision: row.revision + 1 });
+					}
 					return null;
 				}, ctx),
 			started: ({ idea: id, revision, task }, ctx) =>

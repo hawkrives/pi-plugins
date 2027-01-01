@@ -53,3 +53,44 @@ test("a person reads what an edit changes before they allow it", { skip, timeout
 		await rm(dir, { recursive: true, force: true });
 	}
 });
+
+test("a person reads each idea and why before they allow dropping them", { skip, timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-drop-page-")));
+	const page = await opened(dir, ["ideas"]);
+	const { browser, server } = page;
+	try {
+		const drop = callAnswer("codemode", {
+			code: `const { ideas } = await tools.natsume__ideas__ideas__list({ repos: [] });
+				return await tools.natsume__ideas__ideas__drop({ ideas: ideas.map((each) => each.idea), why: "Both are done." });`,
+		});
+		const made = await provider(page, [drop, "Cleaned."], "Boss");
+		await asOwner(dir, page, async (tasks, ctx) => {
+			const thing = await server.host.root(async (root) => {
+				const seeded = (await root.get(OneThing, { kind: IdeasKind.name })).thing;
+				return until(seeded, (id) => id !== "", within("the ideas", root));
+			}, context);
+			const found = await ctx.get(IdeasKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
+			const ideas = withTicks(found, "manage")!;
+			await ideas.add({ title: "Retry the fetch", text: "Retry it.", sources: [] }, ctx);
+			await ideas.add({ title: "Cache the list", text: "Cache it.\u200b", sources: [] }, ctx);
+			const { session } = await tasks.create({ name: "Tidy", prompt: "", sources: [] }, ctx);
+			const model = { provider: made, model: ids.model("faux-1"), thinking: "off" } as const;
+			const feed = withTicks(await conversationOf(session as never, ctx, model), "send")!;
+			await feed.submit({ parts: ["Clean up."], whenBusy: "steer", requestId: uuidv7() }, ctx);
+		});
+
+		await page.open("/?app=natsume.tasks.app");
+		await browser.click(`[aria-label="Open Tidy"]`);
+		await browser.wait('document.querySelector("[data-ideas-drop-request]") !== null');
+		const shown = await browser.text("[data-ideas-drop-request]");
+		assert.match(shown, /Both are done\./);
+		assert.match(shown, /Retry the fetch[\s\S]*Retry it\./);
+		assert.match(shown, /Cache the list[\s\S]*Cache it\.\\u\{200b\}/);
+		await looks(page, "/tmp/pi-ideas", "drop-request", VIEW);
+		await browser.click("[data-ideas-drop-request] [data-ideas-allow]");
+		await browser.wait('document.body.innerText.includes("Cleaned.")');
+	} finally {
+		await page.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
