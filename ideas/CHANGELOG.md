@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.0]
+
+- Questions about ideas that are still rough, which Dreaming asks. Answer what you like, and the next night suggests a
+  text with your answers in it. Or leave the idea rough, and nothing more is asked until it changes.
+
 ## [0.6.1]
 
 - Other plugins can ask how many suggestions wait.

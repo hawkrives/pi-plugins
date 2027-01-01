@@ -59,6 +59,8 @@ export default defineFacet((host, self) => {
 		return {
 			ideas: (args, ctx) => store.current(args, ctx),
 			suggested: (args, ctx) => store.suggested(args, ctx),
+			asked: (args, ctx) => store.asked(args, ctx),
+			ask: (args, ctx) => store.ask(args, ctx),
 			waiting: (args, ctx) => store.waiting(args, ctx),
 			suggest: (args, ctx) => store.suggest(args, ctx),
 		};
@@ -77,6 +79,7 @@ export default defineFacet((host, self) => {
 			const open = () => self.liveQuery(store.rows.open, {}, { first: 500 });
 			const ended = () => self.liveQuery(store.rows.ended, {}, { first: 100 });
 			const waiting = () => self.liveQuery(store.suggestions.waiting, {}, { first: 100 });
+			const asked = () => self.liveQuery(store.questions.waiting, {}, { first: 100 });
 
 			const ownSession = (): SessionId => {
 				if (caller.kind !== "agent") throw forbidden("ideas: only a session's agents list and record this way");
@@ -178,6 +181,7 @@ export default defineFacet((host, self) => {
 				ended: () => self.derive([ended()], ([{ rows }]) => [...rows]),
 				chats: () => chats.value,
 				suggestions: () => self.derive([waiting()], ([{ rows }]) => [...rows]),
+				questions: () => self.derive([asked()], ([{ rows }]) => [...rows]),
 
 				add: async (draft, ctx) => {
 					const { name } = person(ctx);
@@ -194,6 +198,8 @@ export default defineFacet((host, self) => {
 				restore: (args, ctx) => store.restore(args, ctx),
 				accept: (args, ctx) => store.accept(args, ctx),
 				decline: (args, ctx) => store.decline(args, ctx),
+				answer: (args, ctx) => store.answer(args, ctx),
+				leaveRough: (args, ctx) => store.leaveRough(args, ctx),
 
 				start: async ({ idea, revision }, ctx) => {
 					const principal = person(ctx);

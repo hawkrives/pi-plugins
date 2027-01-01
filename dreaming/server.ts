@@ -49,9 +49,10 @@ import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/ser
 import { ModelDefinitions } from "@earendil-works/pi-roam/v1/server/providers";
 import { SessionRemoved } from "@earendil-works/pi-roam/v1/server/sessions";
 // Another plugin's contract is imported by path: a folder of this repository can't import another by the package's name.
-import { IdeasReview } from "../ideas/contract.server.ts";
+import { IdeasReview, type Suggested } from "../ideas/contract.server.ts";
 import { type Idea, IdeasKind } from "../ideas/contract.ts";
 import { TasksKind } from "../tasks/contract.ts";
+import { clarify, restedIdeas } from "./clarify.ts";
 import {
 	Board,
 	DreamingHome,
@@ -71,8 +72,8 @@ import { askModel, type Providers } from "./model.ts";
 import { type Ask, isWaiting, type Message, type Proposed, plan, reconciled, submit, type Usage } from "./night.ts";
 import { Feed } from "./own.ts";
 import { dreamingPlugin } from "./plugin.ts";
-import { type Repo, readerOf, readRepo } from "./repos.ts";
-import { headsOf, type Looked, review, unread } from "./review.ts";
+import { type Reader, type Repo, readerOf, readRepo } from "./repos.ts";
+import { headsOf, review, unread } from "./review.ts";
 import { after, due, lastSlot, type Schedule, TIME, tellTime } from "./schedule.ts";
 import { hide } from "./secrets.ts";
 import { DreamStore, serveStore } from "./store.ts";
@@ -88,6 +89,8 @@ const KEEP_QUEUED_MS = 30 * 24 * 3_600_000;
 const NIGHTS = 60;
 /** An idea started longer ago than this covers nothing new. */
 const STARTED_MS = 60 * 24 * 3_600_000;
+/** How old an idea is before it is asked about. */
+const RESTS_MS = 3 * 24 * 3_600_000 * SCALE;
 /** How long the Ideas plugin gets to answer. */
 const IDEAS_MS = 30_000;
 
@@ -123,12 +126,20 @@ const Memory = obj({
 	/** The ideas' review: its own schedule, and what it looked at last. */
 	reviewing: obj({ slot: int(), attempts: int(), retryAt: int() }),
 	looked: arr(obj({ idea: str(), revision: int(), heads: str(), at: int() })),
+	/** The ideas that needed no question, each while at that revision. */
+	clear: arr(obj({ idea: str(), revision: int() })),
 	reviews: arr(ReviewRecord),
 	reviewPreview: union([ReviewRecord, nul()]),
 });
 type Memory = Static<typeof Memory>;
 
-const NO_REVIEWS = { reviewing: { slot: 0, attempts: 0, retryAt: 0 }, looked: [], reviews: [], reviewPreview: null };
+const NO_REVIEWS = {
+	reviewing: { slot: 0, attempts: 0, retryAt: 0 },
+	looked: [],
+	clear: [],
+	reviews: [],
+	reviewPreview: null,
+};
 
 const NO_MEMORY: Memory = {
 	slot: 0,
@@ -145,22 +156,26 @@ const NO_MEMORY: Memory = {
 	...NO_REVIEWS,
 };
 
-// Version 2: the review of the ideas, off.
+// Version 2: the review of the ideas, off. Version 3: its questions, off.
 const SettingsValue = dreamingPlugin.thingValue(DreamingKind, "settings", {
-	version: 2,
+	version: 3,
 	schema: Settings,
 	empty: FIRST_SETTINGS,
-	migrate: (old) => ({ ...(old as Settings), review: FIRST_SETTINGS.review }),
+	migrate: (old) => {
+		const settings = old as Omit<Settings, "review"> & { readonly review?: Partial<Settings["review"]> };
+		return { ...settings, review: { ...FIRST_SETTINGS.review, ...settings.review } };
+	},
 });
-// Version 2: a preview may list the facts it found. Version 3: the reviews of the ideas. What was stored still fits.
+// Version 2: a preview may list the facts it found. Version 3: the reviews of the ideas. Version 4: their questions. What was
+// stored still fits.
 const MemoryValue = dreamingPlugin.thingValue(DreamingKind, "memory", {
-	version: 3,
+	version: 4,
 	schema: Memory,
 	empty: NO_MEMORY,
 	migrate: (old) => ({ ...NO_REVIEWS, ...(old as Memory) }),
 });
 const BoardValue = dreamingPlugin.thingValue(DreamingKind, "board", {
-	version: 3,
+	version: 4,
 	schema: Board,
 	empty: EMPTY_BOARD,
 	migrate: (old) => ({ ...EMPTY_BOARD, ...(old as Board) }),
@@ -416,74 +431,131 @@ async function reviewIdeas(
 		dropped: [],
 		usage,
 	};
-	let looked: readonly Looked[] = stores.memory.value.value.looked;
+	let { looked, clear }: Pick<Memory, "looked" | "clear"> = stores.memory.value.value;
+	// Asked for by hand, it does all it can show; at night, what is switched on.
+	const does = trigger === "night" ? settings.review : { on: true, clarify: preview || settings.review.clarify };
 	try {
 		if (settings.model === null) throw new Error("Choose a model first.");
 		if (!(await hasIdeas(ctx))) throw new Error("The Ideas plugin isn't here.");
 		const ideas = await ctx.get(IdeasReview, {}, { readyTimeout: IDEAS_MS });
 		const all = await ideas.ideas({ since: at - STARTED_MS }, ctx);
 		const waits = new Set(await ideas.suggested({}, ctx));
+		/** What this run suggests something about. */
+		const suggested = new Set<string>();
 		const { repos: ticked, loose } = settings.review;
 		const allowed = ({ sources }: Idea) =>
 			sources.length === 0 ? loose : sources.every((source) => ticked.includes(source));
 		const wanted = all.filter((idea) => allowed(idea) && !waits.has(idea.idea));
 
-		const sources = [...new Set(wanted.filter(({ state }) => state === "open").flatMap((idea) => idea.sources))];
-		const repos: Repo[] = [];
-		if (sources.length > 0) {
-			const things = await ctx.get(Things, {});
-			const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
-			const env = (await reachMachine(things, machines(), await things.pi({}, ctx), device, ctx))?.env;
-			if (env === undefined) throw new Error("This device can't be reached.");
-			const since = Math.min(...wanted.map(({ createdAt }) => createdAt));
-			for (const source of sources) {
-				try {
-					repos.push(await readRepo(env, source, since, ctx));
-				} catch (error) {
-					ctx.abortSignal?.throwIfAborted();
-					record.skipped = [...record.skipped, { path: source, why: why(error) }];
-				}
-			}
-			const read = wanted.filter((idea) =>
-				idea.sources.every((source) => repos.some((repo) => repo.source === source)),
-			);
-			await judge(read, readerOf(env, repos, ctx));
-		} else await judge(wanted, { file: async () => undefined, diff: async () => undefined });
+		const sessions = await sessionsFor(wanted, ctx);
+		const ask: Ask = (system, input) =>
+			askModel(providers, settings.model!, system, input, sessions, ctx, (spent) => {
+				usage = {
+					input: usage.input + spent.input,
+					output: usage.output + spent.output,
+					cost: usage.cost + spent.cost,
+				};
+			});
+		if (does.on) await reviewAll();
+		if (does.clarify) await clarifyAll();
 
-		async function judge(read: readonly Idea[], reader: ReturnType<typeof readerOf>): Promise<void> {
-			if (unread(read, repos, looked).length === 0) return;
-			const sessions = await sessionsFor(read, ctx);
-			const ask: Ask = (system, input) =>
-				askModel(providers, settings.model!, system, input, sessions, ctx, (spent) => {
-					usage = {
-						input: usage.input + spent.input,
-						output: usage.output + spent.output,
-						cost: usage.cost + spent.cost,
-					};
-				});
-			const found = await review({ ideas: read, repos, looked }, reader, ask);
-			const taken = await ideas.suggest({ suggestions: [...found.suggestions], dry: preview }, ctx);
-			const titles = (suggestion: (typeof found.suggestions)[number]) =>
-				suggestion.ideas.map(({ idea }) => read.find((each) => each.idea === idea)?.title ?? idea);
-			const fits = found.suggestions.filter((_, index) => taken[index]?.refused === "");
-			record.ideas = found.looked.length;
+		async function reviewAll(): Promise<void> {
+			const sources = [...new Set(wanted.filter(({ state }) => state === "open").flatMap((idea) => idea.sources))];
+			const repos: Repo[] = [];
+			if (sources.length > 0) {
+				const things = await ctx.get(Things, {});
+				const device = (await ctx.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
+				const env = (await reachMachine(things, machines(), await things.pi({}, ctx), device, ctx))?.env;
+				if (env === undefined) throw new Error("This device can't be reached.");
+				const since = Math.min(...wanted.map(({ createdAt }) => createdAt));
+				for (const source of sources) {
+					try {
+						repos.push(await readRepo(env, source, since, ctx));
+					} catch (error) {
+						ctx.abortSignal?.throwIfAborted();
+						record.skipped = [...record.skipped, { path: source, why: why(error) }];
+					}
+				}
+				const read = wanted.filter((idea) =>
+					idea.sources.every((source) => repos.some((repo) => repo.source === source)),
+				);
+				await judge(read, repos, readerOf(env, repos, ctx));
+			} else await judge(wanted, [], { file: async () => undefined, diff: async () => undefined });
+		}
+
+		async function clarifyAll(): Promise<void> {
+			// An idea that a suggestion waits on, also one just made, comes first.
+			const about = new Set([...(await ideas.suggested({}, ctx)), ...suggested]);
+			const input = {
+				ideas: wanted.filter(({ idea, state }) => state === "open" && !about.has(idea)),
+				asked: await ideas.asked({}, ctx),
+				clear,
+				before: at - RESTS_MS,
+			};
+			const answered = input.asked.some(
+				({ idea, state }) => state === "answered" && input.ideas.some((each) => each.idea === idea),
+			);
+			if (!answered && restedIdeas(input).length === 0) return;
+			const found = await clarify(input, ask);
 			record.outcome = "done";
-			record.verdicts = [...found.verdicts];
-			record.suggestions = fits.map((suggestion) => ({
-				kind: suggestion.kind,
-				titles: titles(suggestion),
-				title: suggestion.title,
-				text: preview ? suggestion.text : "",
-				why: suggestion.why,
-				evidence: preview ? [...suggestion.evidence] : [],
-			}));
+			const asked: { title: string; questions: string[] }[] = [];
+			for (const { idea, questions } of found.asking) {
+				const said = questions.map(({ question, options }) => ({ question, options: [...options] }));
+				const { refused } = preview
+					? { refused: "" }
+					: await ideas.ask({ idea: idea.idea, revision: idea.revision, questions: said }, ctx);
+				if (refused === "") asked.push({ title: idea.title, questions: said.map(({ question }) => question) });
+				else record.dropped = [...record.dropped, { path: idea.title, why: refused }];
+			}
+			record.asked = asked;
+			await hand(found.suggestions, input.ideas, found.dropped);
+			const revisions = new Map(input.ideas.map(({ idea, revision }) => [idea, revision]));
+			const open = new Set(all.map(({ idea }) => idea));
+			clear = [
+				...clear.filter(({ idea }) => open.has(idea) && !found.clear.includes(idea)),
+				...found.clear.map((idea) => ({ idea, revision: revisions.get(idea)! })),
+			];
+		}
+
+		/** Gives what was found to Ideas, and notes what it took. */
+		async function hand(
+			made: readonly Suggested[],
+			read: readonly Idea[],
+			dropped: readonly ReviewRecord["dropped"][number][],
+		): Promise<void> {
+			const taken = await ideas.suggest({ suggestions: [...made], dry: preview }, ctx);
+			const titles = (suggestion: Suggested) =>
+				suggestion.ideas.map(({ idea }) => read.find((each) => each.idea === idea)?.title ?? idea);
+			const fits = made.filter((_, index) => taken[index]?.refused === "");
+			for (const { ideas: about } of fits) for (const { idea } of about) suggested.add(idea);
+			record.suggestions = [
+				...record.suggestions,
+				...fits.map((suggestion) => ({
+					kind: suggestion.kind,
+					titles: titles(suggestion),
+					title: suggestion.title,
+					text: preview ? suggestion.text : "",
+					why: suggestion.why,
+					evidence: preview ? [...suggestion.evidence] : [],
+				})),
+			];
 			record.dropped = [
-				...found.dropped,
-				...found.suggestions.flatMap((suggestion, index) => {
+				...record.dropped,
+				...dropped,
+				...made.flatMap((suggestion, index) => {
 					const refused = taken[index]?.refused ?? "";
 					return refused === "" ? [] : [{ path: titles(suggestion).join(" · "), why: refused }];
 				}),
 			];
+		}
+
+		async function judge(read: readonly Idea[], repos: readonly Repo[], reader: Reader): Promise<void> {
+			if (unread(read, repos, looked).length === 0) return;
+			const found = await review({ ideas: read, repos, looked }, reader, ask);
+			record.ideas = found.looked.length;
+			record.outcome = "done";
+			record.verdicts = [...found.verdicts];
+			await hand(found.suggestions, read, found.dropped);
 			const now = new Map(read.map((idea) => [idea.idea, idea]));
 			const open = new Set(all.map(({ idea }) => idea));
 			looked = [
@@ -507,8 +579,12 @@ async function reviewIdeas(
 			? { reviewPreview: record }
 			: {
 					reviews: [record, ...memory.reviews].slice(0, NIGHTS),
-					...(record.outcome === "failed" ? {} : { looked: looked.map((each) => ({ ...each })) }),
-					...(record.suggestions.length > 0 ? { tellAt: tellTime(Date.now(), settings.tellAt) } : {}),
+					// Each step changes its own once it is through: a failure after it loses nothing.
+					looked,
+					clear,
+					...(record.suggestions.length + (record.asked?.length ?? 0) > 0
+						? { tellAt: tellTime(Date.now(), settings.tellAt) }
+						: {}),
 				},
 	);
 	return record.outcome === "failed";
@@ -524,13 +600,16 @@ function ended(memory: Memory, run: Run, slot: number, failed: boolean): Partial
 	};
 }
 
+/** Whether the ideas have a night of their own. */
+const reviews = ({ review: { on, clarify } }: Settings) => on || clarify;
+
 /** What to run now: what was asked for, or a night that is due while nothing is busy. */
 function nextRun(memory: Memory, settings: Settings): { readonly run: Run; readonly slot: number } | undefined {
 	if (memory.requested !== "") return { run: memory.requested, slot: 0 };
 	if (Date.now() - activity.at < QUIET_MS) return undefined;
 	const night = settings.on ? due(memory, Date.now(), settings.time) : undefined;
 	if (night !== undefined) return { run: "night", slot: night };
-	const ideas = settings.review.on ? due(memory.reviewing, Date.now(), settings.time) : undefined;
+	const ideas = reviews(settings) ? due(memory.reviewing, Date.now(), settings.time) : undefined;
 	return ideas === undefined ? undefined : { run: "review", slot: ideas };
 }
 
@@ -723,7 +802,7 @@ export default defineFacet((host, self) => {
 						if (turnedOn || next.time !== before.time) {
 							await change(stores, ctx, () => ({ slot: lastSlot(now, next.time), attempts: 0, retryAt: 0 }));
 						}
-						if ((next.review.on && !before.review.on) || next.time !== before.time) {
+						if ((reviews(next) && !reviews(before)) || next.time !== before.time) {
 							const reviewing = { slot: lastSlot(now, next.time), attempts: 0, retryAt: 0 };
 							await change(stores, ctx, () => ({ reviewing }));
 						}

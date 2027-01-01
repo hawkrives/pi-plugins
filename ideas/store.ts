@@ -23,8 +23,18 @@ import {
 	type Tx,
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
-import { Suggested, Taken } from "./contract.server.ts";
-import { Content, EndedAs, Evidence, Idea, IdeaId, messages, OPEN_PER_SESSION, Suggestion } from "./contract.ts";
+import { AskedIdea, Question, ROUNDS, Suggested, Taken } from "./contract.server.ts";
+import {
+	AskedOf,
+	Content,
+	EndedAs,
+	Evidence,
+	Idea,
+	IdeaId,
+	messages,
+	OPEN_PER_SESSION,
+	Suggestion,
+} from "./contract.ts";
 import { problem, revealed, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 
@@ -85,12 +95,36 @@ const Suggestions = ideasPlugin.table("suggestions", {
 	key: ["suggestion"],
 });
 
+/** What was asked about an idea since it last changed. It goes when the idea changes, unless its answers did that. */
+const Questions = ideasPlugin.table("questions", {
+	version: 1,
+	columns: {
+		idea: str(),
+		round: int(),
+		/** The rounds before this one, answered. */
+		earlier: json(arr(Question), { version: 1 }),
+		questions: json(arr(Question), { version: 1 }),
+		/** `AskedIdea`'s. */
+		state: str(),
+		at: int(),
+	},
+	key: ["idea"],
+});
+
 export const IdeasStore = ideasPlugin.local("store", {
 	version: 2,
 	params: {},
 	members: {
 		rows: queries(Idea, { open: obj({}), ended: obj({}) }),
 		suggestions: queries(Suggestion, { waiting: obj({}) }),
+		questions: queries(AskedOf, { waiting: obj({}) }),
+		asked: method(obj({}), arr(AskedIdea)),
+		ask: method(
+			obj({ idea: IdeaId, revision: int(), questions: arr(obj({ question: str(), options: arr(str()) })) }),
+			Taken,
+		),
+		answer: method(obj({ idea: IdeaId, answers: arr(str()) })),
+		leaveRough: method(obj({ idea: IdeaId })),
 		/** The open and dropped ideas. */
 		known: method(obj({}), arr(Idea)),
 		read: method(obj({ idea: IdeaId }), arr(Idea)),
@@ -154,17 +188,26 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(IdeasStore, (_params, self) => {
 		const rows = self.table(Rows);
 		const suggestions = self.table(Suggestions);
+		const questions = self.table(Questions);
+		const allQuestions = async (tx: Tx) => {
+			const found = [];
+			for await (const row of tx.rows(questions, query(Questions))) found.push(row);
+			return found;
+		};
 		const allSuggestions = async (tx: Tx) => {
 			const found = [];
 			for await (const row of tx.rows(suggestions, query(Suggestions))) found.push(row);
 			return found;
 		};
 		/** Writes a change of an idea. What was suggested of it no longer fits. */
-		const change = async (tx: Tx, row: Row, next: Partial<Omit<Row, "idea" | "revision">>) => {
+		const change = async (tx: Tx, row: Row, next: Partial<Omit<Row, "idea" | "revision">>, worked = false) => {
 			tx.update(rows, { idea: row.idea }, { ...next, revision: row.revision + 1 });
 			for (const { suggestion, ideas } of await allSuggestions(tx)) {
 				if (ideas.includes(row.idea)) tx.delete(suggestions, { suggestion });
 			}
+			// Answers that were worked in are why it changes: it isn't asked about again.
+			const asked = await tx.get(questions, { idea: row.idea });
+			if (asked !== undefined && !(worked && asked.state === "settled")) tx.delete(questions, { idea: row.idea });
 		};
 		const all = async (tx: Tx, where: ReturnType<typeof inState>) => {
 			const found: Row[] = [];
@@ -226,7 +269,11 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			if (revealed(text) !== text || revealed(title) !== title) return "its text has hidden characters";
 			const wrong = problem(title.trim(), trimmed(text));
 			if (wrong !== undefined) return wrong;
-			if (kind === "trim" && trimmed(text) === stays.text) return "it changes nothing";
+			if (kind === "clarify" && (await tx.get(questions, { idea: keep }))?.state !== "answered") {
+				return "its questions aren't answered";
+			}
+			if (kind !== "merge" && trimmed(text) === stays.text && title.trim() === stays.title)
+				return "it changes nothing";
 			const key = titleKey(title);
 			const clash = (await titled(tx, key)).some(
 				(row) => row.state === "open" && !about.some((each) => each.idea === row.idea),
@@ -254,6 +301,23 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					waiting: (_args: Record<never, never>) =>
 						query(Suggestions)
 							.where((row) => eq(row.state, "waiting"))
+							.orderBy((row) => row.at, "desc"),
+				},
+			),
+			questions: self.queries(
+				questions,
+				{
+					map: ({ idea: id, questions: now, at }): AskedOf => ({
+						idea: id,
+						questions: now.map(({ question, options }) => ({ question, options: [...options] })),
+						at,
+					}),
+					reads: ["idea", "questions", "at"],
+				},
+				{
+					waiting: (_args: Record<never, never>) =>
+						query(Questions)
+							.where((row) => eq(row.state, "asked"))
 							.orderBy((row) => row.at, "desc"),
 				},
 			),
@@ -412,7 +476,56 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return [...new Set(waiting.flatMap(({ ideas }) => ideas))];
 				}, ctx),
 			waiting: (_args, ctx) =>
-				self.tx(async (tx) => (await allSuggestions(tx)).filter(({ state }) => state === "waiting").length, ctx),
+				self.tx(async (tx) => {
+					const suggested = (await allSuggestions(tx)).filter(({ state }) => state === "waiting");
+					return suggested.length + (await allQuestions(tx)).filter(({ state }) => state === "asked").length;
+				}, ctx),
+			asked: (_args, ctx) =>
+				self.tx(
+					async (tx) =>
+						(await allQuestions(tx)).map(({ idea: id, round, earlier, questions: now, state }) => ({
+							idea: id,
+							round,
+							state: state as AskedIdea["state"],
+							questions: [...earlier, ...now],
+						})),
+					ctx,
+				),
+			ask: ({ idea: id, revision, questions: made }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(rows, { idea: id });
+					if (row?.state !== "open" || row.revision !== revision) return { refused: "the idea changed" };
+					if (made.length === 0) return { refused: "it asks nothing" };
+					const before = await tx.get(questions, { idea: id });
+					if (before !== undefined && (before.state !== "answered" || before.round >= ROUNDS)) {
+						return { refused: "it was asked about already" };
+					}
+					tx.put(questions, {
+						idea: id,
+						round: (before?.round ?? 0) + 1,
+						earlier: before === undefined ? [] : [...before.earlier, ...before.questions],
+						questions: made.map((each) => ({ ...each, options: [...each.options], answer: "" })),
+						state: "asked",
+						at: epochNow(),
+					});
+					return { refused: "" };
+				}, ctx),
+			answer: ({ idea: id, answers }, ctx) =>
+				self.tx(async (tx) => {
+					const found = await tx.get(questions, { idea: id });
+					if (found?.state !== "asked") throw refused("These questions are gone: the idea changed.");
+					if (answers.length !== found.questions.length) throw refused("There is an answer for each question.");
+					if (answers.every((each) => each.trim() === "")) throw refused("Answer at least one question.");
+					const said = found.questions.map((each, at) => ({ ...each, answer: answers[at]!.trim() }));
+					tx.update(questions, { idea: id }, { questions: said, state: "answered" });
+					return null;
+				}, ctx),
+			leaveRough: ({ idea: id }, ctx) =>
+				self.tx(async (tx) => {
+					const found = await tx.get(questions, { idea: id });
+					if (found?.state === "asked") tx.update(questions, { idea: id }, { state: "rough" });
+					return null;
+				}, ctx),
 			suggest: ({ suggestions: made, dry }, ctx) =>
 				self.tx(async (tx) => {
 					const before = await allSuggestions(tx);
@@ -426,6 +539,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						marks.add(each.mark);
 						for (const { idea: id } of each.ideas) busy.add(id);
 						if (dry) continue;
+						if (each.kind === "clarify") tx.update(questions, { idea: each.keep }, { state: "settled" });
 						const { kind, keep, title, text, why: reason, evidence, mark } = each;
 						tx.put(suggestions, {
 							suggestion: uuidv7(),
@@ -465,7 +579,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						const made = checked({ title, text, sources: [...keep.sources] });
 						// A query in this commit still finds the merged ones open.
 						await free(tx, made.key, ...found.ideas);
-						await change(tx, keep, { ...made, edited: true, rewritten: true });
+						await change(tx, keep, { ...made, edited: true, rewritten: true }, found.kind === "clarify");
 					}
 					return null;
 				}, ctx),

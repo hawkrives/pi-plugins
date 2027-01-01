@@ -94,7 +94,7 @@ test("reviews the ideas of ticked repositories, and suggests what main proves", 
 				model: { provider, model: ids.model("stub-1"), thinking: "off" } as ModelChoice,
 				// Told at once: the hour that began a while ago.
 				tellAt: `${String((new Date().getHours() + 23) % 24).padStart(2, "0")}:00`,
-				review: { on: false, repos: [api], loose: false },
+				review: { on: false, repos: [api], loose: false, clarify: false },
 			};
 			await dreaming.configure(settings, ctx);
 			await board("the ideas", (now) => now.hasIdeas);
@@ -134,7 +134,7 @@ test("reviews the ideas of ticked repositories, and suggests what main proves", 
 			}
 			assert.deepEqual(
 				rows.map(({ description, input }) => [description, input]),
-				[["1 idea suggestion to review", { count: 0, url: "", ideas: 1 }]],
+				[["1 idea to review", { count: 0, url: "", ideas: 1 }]],
 			);
 
 			// It waits for its answer, and nothing else changed: nothing is asked.
@@ -146,7 +146,10 @@ test("reviews the ideas of ticked repositories, and suggests what main proves", 
 			// At its hour, by itself. A clone that isn't jj's is named and passed over; a loose idea is now read.
 			const soon = new Date(Date.now() + 61_000);
 			const time = [soon.getHours(), soon.getMinutes()].map((value) => String(value).padStart(2, "0")).join(":");
-			await dreaming.configure({ ...settings, time, review: { on: true, repos: [api, secret], loose: true } }, ctx);
+			await dreaming.configure(
+				{ ...settings, time, review: { on: true, repos: [api, secret], loose: true, clarify: false } },
+				ctx,
+			);
 			const night = (await board("the night", (now) => now.reviews.length === 3)).reviews[0]!;
 			assert.equal(night.trigger, "night");
 			assert.deepEqual(

@@ -89,8 +89,19 @@ export type Content = Static<typeof Content>;
 export const Evidence = obj({ part: str(), source: str(), path: str(), quote: str() });
 export type Evidence = Static<typeof Evidence>;
 
-/** `done`: it is there already. `trim`: part of it is. `merge`: one idea covers the others. */
-export const SuggestionKind = oneOf("done", "trim", "merge");
+/** `done`: it is there already. `trim`: part of it is. `merge`: one idea covers the others. `clarify`: answers worked in. */
+export const SuggestionKind = oneOf("done", "trim", "merge", "clarify");
+
+/** The most characters of an answer. */
+export const ANSWER_MAX = 2000;
+
+/** What is asked about an idea that is still rough. */
+export const AskedOf = obj({
+	idea: IdeaId,
+	questions: arr(obj({ question: str(), options: arr(str()) })),
+	at: int(),
+});
+export type AskedOf = Static<typeof AskedOf>;
 
 /** What a person may do with some ideas. It goes when one of them changes. */
 export const Suggestion = obj({
@@ -156,6 +167,8 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		chats: arr(SessionId),
 		/** What waits for a person's yes or no, the latest first. */
 		suggestions: arr(Suggestion),
+		/** The questions that wait for answers, the latest first. */
+		questions: arr(AskedOf),
 	},
 	methods: {
 		add: method(obj(Draft), obj({ idea: IdeaId })),
@@ -168,6 +181,10 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		accept: method(obj({ suggestion: IdeaId, title: str(), text: str() })),
 		/** Turns the suggestion down: the ideas stay as they are. */
 		decline: method(obj({ suggestion: IdeaId })),
+		/** Answers an idea's questions, in their order; `""`: not that one. */
+		answer: method(obj({ idea: IdeaId, answers: arr(str({ max: ANSWER_MAX }), { max: 10 }) })),
+		/** Asks nothing more about the idea until it changes. */
+		leaveRough: method(obj({ idea: IdeaId })),
 		/** Starts the idea's task, for the person who calls: only while it is still at `revision`. */
 		start: method(obj({ idea: IdeaId, revision: int() }), obj({ session: SessionId })),
 		/** Makes a session whose agent asks the caller about an idea and files it. The page sends its first message. */
@@ -222,6 +239,9 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 				"suggestions",
 				"accept",
 				"decline",
+				"questions",
+				"answer",
+				"leaveRough",
 			],
 			atLeast: admin,
 		},

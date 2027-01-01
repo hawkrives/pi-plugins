@@ -22,7 +22,15 @@ type Held = ThingViewProps<typeof IdeasKind, readonly ["open", "ended", "suggest
 type Draft = { readonly title: string; readonly text: string };
 
 const nameOf = ({ kind, text }: Suggestion) =>
-	kind === "done" ? "suggestDone" : kind === "trim" ? "suggestTrim" : text === "" ? "suggestCovered" : "suggestMerge";
+	kind === "done"
+		? "suggestDone"
+		: kind === "trim"
+			? "suggestTrim"
+			: kind === "clarify"
+				? "suggestClarify"
+				: text === ""
+					? "suggestCovered"
+					: "suggestMerge";
 
 export function Suggestions({
 	held,

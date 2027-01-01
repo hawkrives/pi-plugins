@@ -22,6 +22,9 @@ A list of proposed work. Agents add to it without asking; only you start an idea
   suggestion rests on does. A suggestion goes when one of its ideas changes. Ideas are only merged within the same
   repositories; the ones that go end as merged, and restoring one brings back its own text without undoing the combined
   one. A text that a model wrote says so to the agent that starts on it.
+- **Questions**, also from Dreaming, are about ideas that are still rough. Answer any of them, in your own words or by an
+  option. Your answers come back as a suggestion, with the idea's new text, or as one more round of questions. **Leave it
+  rough** asks nothing more until the idea changes.
 - **Agents** have five tools: `natsume__ideas__ideas__list` (open and dropped titles), `record`, `get` (one idea's
   text), `edit` and `drop`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas.
   No tool starts one.

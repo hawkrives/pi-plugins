@@ -127,6 +127,48 @@ test("suggestions are taken, accepted, declined, and go when an idea changes", a
 			await shown(0);
 			await assert.rejects(store.accept({ suggestion: gone!.suggestion, title: "", text: "" }, ctx), /gone/);
 
+			// Questions: answered, they are worked in once, and a text without answers isn't taken.
+			const six = await add("Six");
+			const questions = [
+				{ question: "What for?", options: ["Speed", "Order"] },
+				{ question: "For whom?", options: [] },
+			];
+			const clarified = async () =>
+				make("clarify", [await at(six)], { keep: six, title: "Six", text: "Do Six, for speed." });
+			const ask = async () => (await store.ask({ ...(await at(six)), questions }, ctx)).refused;
+			const state = async () => (await store.asked({}, ctx)).find(({ idea }) => idea === six)?.state;
+			assert.match(await suggest(await clarified()), /aren't answered/);
+			assert.equal(await ask(), "");
+			assert.match(await ask(), /already/);
+			assert.equal(await store.waiting({}, ctx), 1);
+			await assert.rejects(store.answer({ idea: six, answers: ["", " "] }, ctx), /at least one/);
+			await store.answer({ idea: six, answers: ["Speed", ""] }, ctx);
+			assert.equal(await store.waiting({}, ctx), 0);
+			// One more round, and no third.
+			assert.equal(await ask(), "");
+			await store.answer({ idea: six, answers: ["Yes", "Me"] }, ctx);
+			assert.match(await ask(), /already/);
+			assert.deepEqual(
+				(await store.asked({}, ctx)).find(({ idea }) => idea === six)!.questions.map(({ answer }) => answer),
+				["Speed", "", "Yes", "Me"],
+			);
+			assert.equal(await suggest(await clarified()), "");
+			await store.accept(
+				{ suggestion: (await shown(1))[0]!.suggestion, title: "Six", text: "Do Six, for speed." },
+				ctx,
+			);
+			assert.equal((await read(six)).text, "Do Six, for speed.");
+			// Settled by its own answers; free again once the person changes it. Left rough, it stays so until then.
+			assert.equal(await state(), "settled");
+			const edit = async (text: string) =>
+				store.edit({ ...(await at(six)), draft: { title: "Six", text, sources: ["/a"] } }, ctx);
+			await edit("Other.");
+			assert.equal(await state(), undefined);
+			assert.equal(await ask(), "");
+			await store.leaveRough({ idea: six }, ctx);
+			assert.match(await ask(), /already/);
+			assert.equal(await store.waiting({}, ctx), 0);
+
 			// Dry: says what it would take, and keeps nothing.
 			const five = await add("Five");
 			assert.deepEqual(await store.suggest({ suggestions: [make("done", [await at(five)])], dry: true }, ctx), [

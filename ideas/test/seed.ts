@@ -38,11 +38,18 @@ async function add(w: World, before: readonly string[], title: string): Promise<
 				mark: idea,
 			}));
 		for (const { refused } of await review.suggest({ suggestions, dry: false }, ctx)) assert.equal(refused, "");
+		const asked = (await review.asked({}, ctx)).map(({ idea }) => idea);
+		for (const { idea, revision } of await review.ideas({ since: 0 }, ctx)) {
+			if (asked.includes(idea)) continue;
+			const questions = [{ question: "What for?", options: ["Speed"] }];
+			assert.equal((await review.ask({ idea, revision, questions }, ctx)).refused, "");
+		}
 	}, BACKGROUND_CONTEXT);
 	await w.as(async (ctx) => {
 		const found = await ctx.get(IdeasKind.contract, { workspace: PI_WORKSPACE, thing });
 		const ref = withTicks(found, "manage")!;
 		await until(ref.suggestions, (rows) => rows.length === before.length + 1, within("the suggestions", ctx));
+		await until(ref.questions, (rows) => rows.length === before.length + 1, within("the questions", ctx));
 	});
 }
 
