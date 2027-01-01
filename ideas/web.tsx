@@ -31,6 +31,8 @@ import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } 
 import { type FoundRepo, TasksHome, TasksKind } from "../tasks/contract.ts";
 import {
 	type Content,
+	type DropInput,
+	DropRequest,
 	type EditInput,
 	EditRequest,
 	type Idea,
@@ -68,6 +70,7 @@ export default defineFacet((_host, self) => {
 		{ slot: "header", part: ideasPlugin.id("rail"), order: 4, component: RailButton },
 	]);
 	requestForm(self, EditRequest, EditForm);
+	requestForm(self, DropRequest, DropForm);
 	self.contribute(Translations, messages.translations);
 });
 
@@ -97,16 +100,61 @@ function EditForm({ input, canAnswer, pending, refreshing, answer }: RequestForm
 					))}
 				</Stack>
 			))}
-			{canAnswer || refreshing ? (
-				<Stack direction="row" gap="small" wrap="wrap">
-					<Button data-ideas-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
-						{t("allow")}
-					</Button>
-					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
-						{t("decline")}
-					</Button>
+			<Choice {...{ canAnswer, pending, refreshing, answer }} label={t("allow")} />
+		</Stack>
+	);
+}
+
+/** Why an agent would drop ideas, and each one whole, then the choice. */
+function DropForm({ input, canAnswer, pending, refreshing, answer }: RequestFormProps<DropInput, { allow: boolean }>) {
+	const { t } = useMessages(messages);
+	const shown = [input.why, ...input.ideas.flatMap(({ title, text }) => [title, text])];
+	return (
+		<Stack align="stretch" data-ideas-drop-request gap="medium">
+			<Stack align="stretch" gap="small">
+				<Heading level={3}>{t("why")}</Heading>
+				<div data-ideas-why data-selectable style={READING}>
+					{revealed(input.why)}
+				</div>
+			</Stack>
+			{input.ideas.map(({ idea, title, text, sources }) => (
+				<Stack align="stretch" data-ideas-dropping={title} gap="small" key={idea}>
+					<Heading level={3} style={{ overflowWrap: "anywhere" }}>
+						{revealed(title)}
+					</Heading>
+					<Secondary>{sources.length === 0 ? t("noRepo") : sources.map(place).join(", ")}</Secondary>
+					<div data-selectable style={{ ...READING, maxBlockSize: "16rem", overflowY: "auto" }}>
+						{revealed(text)}
+					</div>
 				</Stack>
-			) : null}
+			))}
+			{shown.every((each) => revealed(each) === each) ? null : <Secondary>{t("escaped")}</Secondary>}
+			<Secondary>{t("restorable")}</Secondary>
+			<Choice {...{ canAnswer, pending, refreshing, answer }} label={t("drop")} />
+		</Stack>
+	);
+}
+
+/** Yes or no to an agent's request. */
+function Choice({
+	canAnswer,
+	pending,
+	refreshing,
+	answer,
+	label,
+}: Pick<RequestFormProps<unknown, { allow: boolean }>, "canAnswer" | "pending" | "refreshing" | "answer"> & {
+	readonly label: string;
+}) {
+	const { t } = useMessages(messages);
+	if (!canAnswer && !refreshing) return null;
+	return (
+		<Stack direction="row" gap="small" wrap="wrap">
+			<Button data-ideas-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
+				{label}
+			</Button>
+			<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
+				{t("decline")}
+			</Button>
 		</Stack>
 	);
 }

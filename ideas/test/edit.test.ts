@@ -27,7 +27,7 @@ import {
 import { TasksKind } from "../../tasks/contract.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { conversationOf } from "../../tasks/test/sessions.ts";
-import { EditRequest, IdeasKind } from "../contract.ts";
+import { DropRequest, EditRequest, IdeasKind } from "../contract.ts";
 
 /** A script that reads the idea titled `title`, edits it with `change`, and answers what came of it. */
 const edit = (title: string, change: object) =>
@@ -153,6 +153,114 @@ test("an agent edits its own ideas, and others once a person allows it", { timeo
 			// A dropped title is refused before anyone is asked.
 			await send();
 			assert.match(await done(5), /dropped an idea with this title/);
+		}, context);
+	} finally {
+		await t.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+/** A script that asks to drop the ideas titled `titles`, and answers what came of it. */
+const drop = (titles: readonly string[]) =>
+	callAnswer("codemode", {
+		code: `const { ideas } = await tools.natsume__ideas__ideas__list({ repos: [] });
+			const found = ${JSON.stringify(titles)}.map((title) => ideas.find((each) => each.title === title).idea);
+			try {
+				const done = await tools.natsume__ideas__ideas__drop({ ideas: found, why: "Done already." });
+				return "dropped " + done.titles.join(" and ");
+			} catch (error) {
+				return "kept: " + String(error.message ?? error);
+			}`,
+	});
+
+test("an agent drops ideas only once a person allows it, all or none", { timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-drop-")));
+	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas"])), TEST_MODEL_PROVIDER];
+	const t = await testServer({ plugins }, context);
+	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
+	try {
+		const ann = await owner(t, context);
+		const thingOf = (kind: typeof IdeasKind | typeof TasksKind) =>
+			asServer(async (ctx) => {
+				const seeded = (await ctx.get(OneThing, { kind: kind.name })).thing;
+				return until(seeded, (id) => id !== "", within("the thing", ctx));
+			});
+		const [tasksThing, ideasThing] = [await thingOf(TasksKind), await thingOf(IdeasKind)];
+		const script = [
+			drop(["One", "Two"]),
+			"Step 0.",
+			drop(["One", "Two"]),
+			"Step 1.",
+			drop(["One", "Two"]),
+			"Step 2.",
+		];
+		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+		const provider = await testModelProvider(t, { workspace: pi, by: ann, script }, context);
+
+		await (await t.client(ann, context)).root(async (ctx) => {
+			const tasks = withTicks(
+				await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: tasksThing as never }),
+				"manage",
+			)!;
+			const ideas = withTicks(
+				await ctx.get(IdeasKind.contract, { workspace: PI_WORKSPACE, thing: ideasThing as never }),
+				"manage",
+			)!;
+			await tasks.configure({ roots: [dir], folder: join(dir, "tasks"), bookmark: "task/{task}" }, ctx);
+			const one = await ideas.add({ title: "One", text: "First.", sources: [] }, ctx);
+			const two = await ideas.add({ title: "Two", text: "Second.", sources: [] }, ctx);
+			const open = async (count: number) =>
+				until(ideas.open, (rows) => rows.length === count, within(`${count} open ideas`, ctx));
+
+			const { session } = await tasks.create({ name: "Clean up", prompt: "", sources: [] }, ctx);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+			const feed = withTicks(await conversationOf(session, ctx, model), "send")!;
+			const transcript = withTicks(await conversationOf(session, ctx), "read")!;
+			let turn = 0;
+			const send = () => feed.submit({ parts: ["Go."], whenBusy: "followUp", requestId: `turn-${turn++}` }, ctx);
+			const done = async (n: number) =>
+				JSON.stringify(
+					await until(
+						transcript.view,
+						(now) => JSON.stringify(now ?? "").includes(`"Step ${n}."`),
+						within(`step ${n}`, ctx),
+					),
+				);
+			const answer = async (allow: boolean, before = async () => {}) => {
+				const request = await asked(ctx);
+				const row = await (await ctx.get(Request, { request })).read!({}, ctx);
+				assert.equal(row.type, DropRequest.name);
+				await before();
+				await (await ctx.get(Request, { request })).answer!({ answer: { allow } }, ctx);
+				return row.input;
+			};
+
+			// Declined: both stay.
+			await send();
+			assert.deepEqual(await answer(false), {
+				why: "Done already.",
+				ideas: [
+					{ idea: one.idea, revision: 1, title: "One", text: "First.", sources: [] },
+					{ idea: two.idea, revision: 1, title: "Two", text: "Second.", sources: [] },
+				],
+			});
+			assert.match(await done(0), /kept: [^"]*declined/);
+			await open(2);
+
+			// One changed while the person was reading: neither is dropped.
+			await send();
+			await answer(true, async () => {
+				await ideas.edit({ idea: two.idea, revision: 1, title: "Two", text: "Newer.", sources: [] }, ctx);
+			});
+			assert.match(await done(1), /changed since the person was asked/);
+			await open(2);
+
+			await send();
+			await answer(true);
+			assert.match(await done(2), /dropped One and Two/);
+			await open(0);
+			await ideas.restore({ idea: one.idea }, ctx);
+			await open(1);
 		}, context);
 	} finally {
 		await t.close(context);

@@ -26,7 +26,7 @@ import {
 // The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
 // name.
 import { TasksKind } from "../tasks/contract.ts";
-import { EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
+import { DropRequest, EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
 import { promptOf, revealed } from "./own.ts";
 import { IdeasStore, refused, serveStore } from "./store.ts";
 
@@ -42,7 +42,7 @@ type Asked = {
 
 export default defineFacet((host, self) => {
 	serveStore(host);
-	serveRequestTypes(self, [EditRequest]);
+	serveRequestTypes(self, [EditRequest, DropRequest]);
 	/** The yeses acted on: each counts once. */
 	const used = new Set<RequestId>();
 	/** The ideas whose task is being made: a second Start must not make another. */
@@ -120,12 +120,12 @@ export default defineFacet((host, self) => {
 					context,
 				);
 
-			/** Refused without a person's yes to the calling agents' `request`, or for one acted on already. */
-			const checkAllowed = async (request: RequestId, asking: ServerCtx): Promise<void> => {
-				const notAllowed = () => forbidden("ideas: a person has to allow this edit first");
+			/** Refused without a person's yes to the calling agents' `request` of this `type`, or for one acted on already. */
+			const checkAllowed = async (request: RequestId, type: string, asking: ServerCtx): Promise<void> => {
+				const notAllowed = () => forbidden("ideas: a person has to allow this first");
 				// Read as the calling agents: they reach their own session's requests alone.
 				const requests = await asking.get(SessionRequests, { session: ownSession() });
-				if ((await requests.read({ request }, asking)).type !== EditRequest.name) throw notAllowed();
+				if ((await requests.read({ request }, asking)).type !== type) throw notAllowed();
 				await runtime.value.host.root(async (ctx) => {
 					const outcome = (await ctx.get(RequestOutcomeOf, { request })).outcome.value;
 					const [answer] = outcome.kind === "resolved" ? outcome.answers : [];
@@ -223,9 +223,30 @@ export default defineFacet((host, self) => {
 					return { asks, input: { idea: args.idea, revision: args.revision, before, after } };
 				},
 				revise: async ({ request, ...args }, ctx) => {
-					if (request !== undefined) await checkAllowed(request as RequestId, ctx);
+					if (request !== undefined) await checkAllowed(request as RequestId, EditRequest.name, ctx);
 					const { after } = await reviseAs(args, { allowed: request !== undefined, dry: false }, ctx);
 					return { title: after.title };
+				},
+				previewDrop: async ({ ideas, why }) => {
+					ownSession();
+					const found = [];
+					for (const id of new Set(ideas)) {
+						const [each] = await store.read({ idea: id }, BACKGROUND_CONTEXT);
+						if (each === undefined) throw refused("This idea is gone.");
+						const { idea, revision, title, text, sources, state } = each;
+						if (state !== "open") {
+							throw refused(
+								`${JSON.stringify(revealed(title))} is ${state} already: only an open idea can be dropped.`,
+							);
+						}
+						found.push({ idea, revision, title, text, sources });
+					}
+					return { why, ideas: found };
+				},
+				dropAllowed: async ({ request, ideas }, ctx) => {
+					await checkAllowed(request as RequestId, DropRequest.name, ctx);
+					await store.dropAll({ ideas }, BACKGROUND_CONTEXT);
+					return null;
 				},
 			};
 		},

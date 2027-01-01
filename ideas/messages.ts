@@ -6,8 +6,11 @@ export const messages = ideasPlugin.messages({
 	en: {
 		title: "Ideas",
 		tickManage: "Read, add, start and drop ideas",
-		tickWork: "List, read, record and edit ideas",
+		tickWork: "List, read, record, edit and drop ideas",
 		editTitle: "Edit an idea?",
+		dropTitle: "Drop ideas?",
+		why: "Why",
+		restorable: "You can restore a dropped idea on the Ideas page.",
 		before: "Now",
 		after: "After the edit",
 		emptied: "None",

@@ -1,5 +1,5 @@
-// The agents' tools and when to use them. An edit of an idea that isn't the session's own, or that a person has edited,
-// waits for a person; there is no tool to start or drop one.
+// The agents' tools and when to use them. Dropping ideas always waits for a person, and so does an edit of an idea that
+// isn't the session's own, or that a person has edited; there is no tool to start one.
 
 import {
 	arr,
@@ -8,6 +8,7 @@ import {
 	defineFacet,
 	forbidden,
 	int,
+	type JsonValue,
 	obj,
 	opt,
 	type PiRoamPrincipal,
@@ -34,6 +35,10 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
+	DROP_MAX,
+	DROP_TOOL,
+	type DropInput,
+	DropRequest,
 	EDIT_TOOL,
 	type EditInput,
 	EditRequest,
@@ -44,6 +49,7 @@ import {
 	TEXT_MAX,
 	TITLE_MAX,
 } from "./contract.ts";
+import { revealed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 
 type Here = SessionObjects["here"];
@@ -60,18 +66,18 @@ async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 }
 
 export default defineFacet((_host, self) => {
-	/** The session's place, once its tools are built: the gate previews an edit through it. */
+	/** The session's place, once its tools are built: the gates preview a call through it. */
 	let place: Here | undefined;
 	thingHarness(self, IdeasKind, () => ({
 		prompt: [{ key: ideasPlugin.id("guide"), tag: false, render: async () => GUIDE }],
 	}));
 	thingTools(self, IdeasKind, {
-		description: "Ideas: proposals for new tasks that only the person starts: list them, record or edit one.",
+		description: "Ideas: proposals for new tasks that only the person starts: list them, record, edit or drop them.",
 		tools: ({ here }) => {
 			place = here;
-			return [list(here), record(here), get(here), edit(here)];
+			return [list(here), record(here), get(here), edit(here), drop(here)];
 		},
-		hooks: [askFirst(() => place)],
+		hooks: [askBeforeEdit(() => place), askBeforeDrop(() => place)],
 	});
 });
 
@@ -136,7 +142,7 @@ const Change = obj({
 });
 
 /** What a person was asked about a call: the request, the call's arguments and what they were shown. */
-type Asked = { readonly request: RequestId; readonly args: string; readonly input: Static<typeof EditInput> };
+type Asked<I> = { readonly request: RequestId; readonly args: string; readonly input: I };
 const ASKED = ideasPlugin.id("asked");
 
 function edit(here: Here) {
@@ -150,7 +156,7 @@ function edit(here: Here) {
 		parameters: Change,
 		structuredOutputSchema: obj({ title: str() }),
 		execute: async (args, api, context) => {
-			const asked = await api.memo<Asked>(ASKED, context);
+			const asked = await api.memo<Asked<Static<typeof EditInput>>>(ASKED, context);
 			const send = asked === undefined ? args : allowedChange(asked);
 			return answered(await chord(async (ctx) => (await work(here, ctx)).revise(send, ctx), context));
 		},
@@ -158,7 +164,7 @@ function edit(here: Here) {
 }
 
 /** Exactly the change the person was shown. */
-function allowedChange({ request, input: { idea, revision, before, after } }: Asked) {
+function allowedChange({ request, input: { idea, revision, before, after } }: Asked<Static<typeof EditInput>>) {
 	return {
 		idea,
 		revision,
@@ -169,26 +175,65 @@ function allowedChange({ request, input: { idea, revision, before, after } }: As
 	};
 }
 
-/** Parks an edit that needs a person until they answer. It runs again on every wake (`pi:recipes`, rc-approvals). */
-const askFirst = (place: () => Here | undefined) =>
+const Drop = obj({ ideas: arr(IdeaId, { min: 1, max: DROP_MAX }), why: str({ min: 1, max: 2000 }) });
+
+function drop(here: Here) {
+	return defineTool({
+		name: "drop",
+		description:
+			"Drops open ideas, for those that are done, duplicated or no longer apply: check that first. `ideas`: ids " +
+			`from \`list\` or \`record\`, at most ${DROP_MAX}. \`why\`: the reason the person reads, for each idea if it ` +
+			"differs. A person sees each one's title and prompt with it and decides, also for your own; all are dropped, " +
+			"or none. The person can restore a dropped idea.",
+		parameters: Drop,
+		structuredOutputSchema: obj({ titles: arr(str()) }),
+		execute: async (_args, api, context) => {
+			const asked = await api.memo<Asked<DropInput>>(ASKED, context);
+			if (asked === undefined) throw forbidden("ideas: a person has to allow this first");
+			const { request, input } = asked;
+			const ideas = input.ideas.map(({ idea, revision }) => ({ idea, revision }));
+			await chord(async (ctx) => (await work(here, ctx)).dropAllowed({ request, ideas }, ctx), context);
+			return answered({ titles: input.ideas.map(({ title }) => revealed(title)) });
+		},
+	});
+}
+
+type Granted = Awaited<ReturnType<typeof work>>;
+
+/**
+ * Parks a call of `tool` until a person answers. It runs again on every wake (`pi:recipes`, rc-approvals). `prepare`
+ * says what they are shown, or nothing when this call needs nobody.
+ */
+const askFirst = <I extends JsonValue>(
+	place: () => Here | undefined,
+	{
+		tool,
+		type,
+		why,
+		prepare,
+	}: {
+		readonly tool: string;
+		readonly type: Parameters<typeof raiseAsAgents<I>>[0];
+		readonly why: string;
+		readonly prepare: (granted: Granted, args: unknown, ctx: Ctx<PiRoamPrincipal>) => Promise<I | undefined>;
+	},
+) =>
 	hook(ToolTask, {
 		beforeTool: async (call, api, context: Context) => {
-			if (call.name !== EDIT_TOOL) return undefined;
+			if (call.name !== tool) return undefined;
 			const args = JSON.stringify(call.arguments);
-			const asked = await api.memo<Asked>(ASKED, context);
+			const asked = await api.memo<Asked<I>>(ASKED, context);
 			if (asked !== undefined && asked.args !== args) {
 				return { block: "The call changed after a person was asked about it." };
 			}
 			let input = asked?.input;
 			if (input === undefined) {
 				const here = place();
-				if (here === undefined) return { block: "The idea can't be read now: try again." };
+				if (here === undefined) return { block: "The ideas can't be read now: try again." };
 				// Refused before anyone is asked.
 				try {
-					const change = call.arguments as Static<typeof Change>;
-					const found = await chord(async (ctx) => (await work(here, ctx)).preview(change, ctx), context);
-					if (!found.asks) return undefined;
-					input = found.input;
+					input = await chord(async (ctx) => prepare(await work(here, ctx), call.arguments, ctx), context);
+					if (input === undefined) return undefined;
 				} catch (error) {
 					context.abortSignal?.throwIfAborted();
 					return { block: error instanceof Error ? error.message : String(error) };
@@ -199,19 +244,37 @@ const askFirst = (place: () => Here | undefined) =>
 			const gated = { conversationId: api.conversationId, callId: call.id, taskId: api.taskId };
 			let receipt: Awaited<ReturnType<typeof raiseAsAgents>>;
 			try {
-				const why = "The agent wants to edit an idea.";
-				receipt = await raiseAsAgents(EditRequest, { input, why }, withRequestInvocation(gated, context));
+				receipt = await raiseAsAgents(type, { input, why }, withRequestInvocation(gated, context));
 			} catch (error) {
 				// The plugin is reloading: wait on the request already asked.
 				if (asked === undefined) throw error;
 				return { sleep: { signals: [RequestSettled.key(asked.request)] } };
 			}
-			if (asked === undefined) await api.memo<Asked>(ASKED, { request: receipt.request, args, input }, context);
+			if (asked === undefined) await api.memo<Asked<I>>(ASKED, { request: receipt.request, args, input }, context);
 			if (receipt.status !== "open" && receipt.status !== "resolved") {
 				return { block: refusal({ status: receipt.status }) };
 			}
 			return { sleep: { signals: [RequestSettled.key(receipt.request)] } };
 		},
+	});
+
+const askBeforeEdit = (place: () => Here | undefined) =>
+	askFirst(place, {
+		tool: EDIT_TOOL,
+		type: EditRequest,
+		why: "The agent wants to edit an idea.",
+		prepare: async (granted, args, ctx) => {
+			const found = await granted.preview(args as Static<typeof Change>, ctx);
+			return found.asks ? found.input : undefined;
+		},
+	});
+
+const askBeforeDrop = (place: () => Here | undefined) =>
+	askFirst(place, {
+		tool: DROP_TOOL,
+		type: DropRequest,
+		why: "The agent wants to drop ideas.",
+		prepare: (granted, args, ctx) => granted.previewDrop(args as Static<typeof Drop>, ctx),
 	});
 
 function allowed({ status, result }: RequestSettledValue): boolean {
