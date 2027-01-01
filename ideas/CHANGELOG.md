@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.6.0]
+
+- Suggestions at the top of the page: an idea that looks done, one to trim to what is left, or several that are the same.
+  You see what backs each, can change a text before you accept it, and can keep the ideas as they are. Nothing makes
+  suggestions yet; Dreaming will.
+- An idea can end as merged into another. The prompt of an idea that a model wrote anew says so.
+
 ## [0.5.0]
 
 - New idea opens a chat: say the idea, answer the agent's questions, and it files the idea. Chats you leave open are
