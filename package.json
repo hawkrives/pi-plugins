@@ -55,6 +55,7 @@
 		"./ideas/contract": "./ideas/contract.ts",
 		"./jj/contract": "./jj/contract.ts",
 		"./mr-watch/contract": "./mr-watch/contract.ts",
+		"./mr-watch/contract.web": "./mr-watch/contract.web.ts",
 		"./tasks/contract": "./tasks/contract.ts",
 		"./tasks/contract.server": "./tasks/contract.server.ts",
 		"./tasks/contract.web": "./tasks/contract.web.ts",
