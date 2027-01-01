@@ -99,7 +99,7 @@ mute it or stop its watch. It never opens by itself. Only the Pi's owners see it
 
 On the **Tasks** page each task shows its requests, their state, and why one can't be read after five failed tries. A
 task is marked **ready to finish** once a repository's request has merged and no repository has work outside its default
-branch and merged requests.
+branch and merged requests. A task with a user of its own never is: its checkouts are out of reach.
 
 Finishing a task then knows about squash merges: work that the head of a request merged into the default branch holds
 counts as on it, so its bookmark goes too. When that can't be told, the bookmark stays.

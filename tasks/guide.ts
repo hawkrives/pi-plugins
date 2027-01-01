@@ -3,7 +3,7 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { ADD_TOOL, FINISH_TOOL, START_WORKERS_TOOL } from "./contract.ts";
+import { ADD_TOOL, FINISH_TOOL, PUSH_TOOL, REFRESH_TOOL, START_WORKERS_TOOL } from "./contract.ts";
 import { type Marked, readMarker } from "./marker.ts";
 import { SUBAGENTS_OR_WORKERS } from "./subagents.ts";
 
@@ -40,7 +40,8 @@ export async function guide(env: Files, context: Context): Promise<string | unde
 	].join("\n\n");
 }
 
-function layout({ task, repos, coordinator }: Marked, folder: string): string {
+function layout({ task, repos, coordinator, ownUser }: Marked, folder: string): string {
+	if (ownUser) return ownLayout(task, repos, folder);
 	return [
 		repos.length === 0
 			? `You work on the task ${JSON.stringify(task)}, in ${folder}. It has no repository yet.`
@@ -61,6 +62,24 @@ function layout({ task, repos, coordinator }: Marked, folder: string): string {
 						"ends, with your answer. Its messages come from it, not from the person. You can't have workers.",
 				]),
 		`- A person finishes the task, which removes this folder: on the Tasks page, or when they allow ${FINISH_TOOL}. Push what should be kept.`,
+	].join("\n");
+}
+
+/** The layout of a task that has a user of its own: its checkouts are all it has of the person's. */
+function ownLayout(task: string, repos: Marked["repos"], folder: string): string {
+	return [
+		`You work on the task ${JSON.stringify(task)}, in ${folder}, as a user made for this task alone. It holds a clone (jj and git) of each repository:`,
+		...repos.map(
+			({ name, source, bookmark }) => `- ${name}/ (from the person's ${source}; its bookmark: ${bookmark})`,
+		),
+		"",
+		"- You have no sudo, no containers, and none of the person's files and logins. That is meant: don't look for a way around it. When the work needs one, say so.",
+		"- Run jj, git and builds inside a repository's folder: the task's folder is no repository.",
+		`- You can't push or fetch, nor use gh. ${PUSH_TOOL} pushes each repository's bookmark and opens pull requests, once the person allows it. ${REFRESH_TOOL} brings in the remote's default branch, and your pull request's checks and reviews.`,
+		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
+		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
+		`- To work on another repository, call ${ADD_TOOL}, which asks a person.`,
+		`- A person finishes the task, which deletes this user and its files: on the Tasks page, or when they allow ${FINISH_TOOL}. Commits not pushed are kept in the person's clone; other files are gone.`,
 	].join("\n");
 }
 

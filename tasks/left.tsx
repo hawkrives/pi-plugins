@@ -3,6 +3,7 @@
 import { Button, Stack } from "@earendil-works/elanor-react";
 import { useMessages } from "@earendil-works/pi-roam/v1/web";
 import { Fragment } from "react";
+import { SELECTABLE } from "../shared/page.tsx";
 import { blocks, type FinishReport, leftBy } from "./contract.ts";
 import { messages } from "./messages.ts";
 
@@ -67,9 +68,9 @@ export function Left({
 	);
 }
 
-function Details({ title, lines }: { readonly title: string; readonly lines: readonly string[] }) {
+export function Details({ title, lines }: { readonly title: string; readonly lines: readonly string[] }) {
 	return (
-		<div data-selectable>
+		<div data-selectable style={SELECTABLE}>
 			<div>{title}</div>
 			<ul
 				style={{ overflowWrap: "anywhere", paddingInlineStart: "var(--semantic-dimension-space-padding-x-large)" }}

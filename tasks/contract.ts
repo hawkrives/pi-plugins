@@ -6,6 +6,7 @@ import {
 	agentTool,
 	arr,
 	bool,
+	type IdOf,
 	int,
 	method,
 	obj,
@@ -19,6 +20,7 @@ import {
 	viewer,
 	WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
+import { Machine } from "@earendil-works/pi-roam/v1/environments";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
@@ -49,6 +51,8 @@ export const Task = obj({
 	/** The newest input of a person's that reset `unseen`, in the worker's session and in its coordinator's. */
 	heardHere: opt(int({ min: 0 })),
 	heardAbove: opt(int({ min: 0 })),
+	/** The machine of a task that has a user of its own (`OwnUser`), which its folder is on. */
+	machine: opt(str()),
 });
 export type Task = Static<typeof Task>;
 
@@ -60,6 +64,8 @@ export const Settings = obj({
 	roots: arr(Path, { max: 20 }),
 	folder: Path,
 	bookmark: str({ min: 1, max: 100, pattern: "^[A-Za-z0-9._/{}-]*\\{task\\}[A-Za-z0-9._/{}-]*$" }),
+	/** New tasks get a user of their own, where this computer can give them one. */
+	ownUser: opt(bool()),
 });
 export type Settings = Static<typeof Settings>;
 
@@ -110,14 +116,17 @@ export function loses(report: FinishReport): boolean {
 
 const Sources = arr(Path, { min: 1, max: 20 });
 
-/** A task an agent proposes: short enough that a person can read all of it. */
-export const StartInput = obj({
+const PROPOSED = {
 	name: str({ min: 1, max: 200 }),
 	prompt: str({ min: 1, max: 20_000 }),
 	sources: Sources,
 	/** Left out: the person's usual default. */
 	model: opt(ModelChoice),
-});
+};
+/** A task an agent proposes: short enough that a person can read all of it. */
+export const Proposed = obj(PROPOSED);
+/** The same as a person is asked about it: whether it gets a user of its own isn't the agent's to say. */
+export const StartInput = obj({ ...PROPOSED, ownUser: opt(bool()) });
 export type StartInput = Static<typeof StartInput>;
 
 /** Past this many messages and notices without a person, a worker and its coordinator are paused. */
@@ -160,6 +169,47 @@ export const Notice = obj({
 });
 export type Notice = Static<typeof Notice>;
 
+/** What a push does in one repository, as the person's clone tells it. */
+export const PushRepo = obj({
+	name: str(),
+	/** The remote's address. */
+	remote: str(),
+	bookmark: str(),
+	commit: str(),
+	/** The commit the remote's branch is at; `""`: there is none. */
+	before: str(),
+	/** The commits that are new to the remote, newest first. */
+	commits: arr(str()),
+	/** The commits on the remote's branch that go. */
+	replaced: arr(str()),
+	/** The files the commits change; for a rewritten branch, all that it changes. */
+	files: arr(str()),
+	/** How many more files there are. */
+	more: int({ min: 0 }),
+	/** Whether they change what GitHub runs by itself. */
+	workflows: bool(),
+});
+export type PushRepo = Static<typeof PushRepo>;
+
+/** A pull request to open once its repository is pushed. */
+export const NewPull = obj({
+	repo: str({ min: 1, max: 100 }),
+	title: str({ min: 1, max: 250 }),
+	body: str({ max: 20_000 }),
+	draft: opt(bool()),
+});
+export type NewPull = Static<typeof NewPull>;
+const NewPulls = arr(NewPull, { max: 20 });
+
+/** What became of one repository's push, or of bringing in what the remote has. */
+export const RemoteState = obj({
+	name: str(),
+	error: opt(str()),
+	/** The pull request of the task's bookmark, as GitHub's `gh` tells it in JSON. */
+	pull: opt(str()),
+});
+export type RemoteState = Static<typeof RemoteState>;
+
 export const TasksApp = tasksPlugin.view("app");
 
 export const TasksKind = tasksPlugin.thing("tasks", {
@@ -175,11 +225,22 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				prompt: str({ max: 100_000 }),
 				sources: arr(Path, { max: 20 }),
 				model: opt(ModelChoice),
+				ownUser: opt(bool()),
 			}),
 			obj({ session: SessionId }),
 		),
 		/** As `create`, for the calling agents, once a person said yes to `request`: the task is that person's. */
 		start: method(obj({ request: str(), task: StartInput }), obj({ session: SessionId })),
+		/** Whether this computer can give a task a user of its own. */
+		ownUsers: method(obj({}), bool()),
+		/** Whether a task the calling agents propose gets a user of its own; one that has one proposes only such. */
+		startsApart: method(obj({}), bool()),
+		/** What pushing the calling agents' task would do now, by repository; those with nothing to push are left out. */
+		toPush: method(obj({ repos: arr(str(), { max: 20 }) }), arr(PushRepo)),
+		/** Pushes, as the person who said yes to `request`, what they were shown, and opens `pulls`. */
+		push: method(obj({ request: str(), repos: arr(PushRepo), pulls: NewPulls }), arr(RemoteState)),
+		/** Brings what the remotes have now to the calling agents' task, which can't reach them. */
+		refresh: method(obj({}), arr(RemoteState)),
 		/** The Tasks project, whose Session defaults new tasks take; Pi before the first task. */
 		place: method(obj({}), WorkspaceId),
 		/** What finishing `session`'s task would leave behind now. */
@@ -217,7 +278,7 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure", "place"],
+			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure", "place", "ownUsers"],
 			atLeast: admin,
 		},
 		work: {
@@ -228,6 +289,10 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				"mine",
 				"add",
 				"start",
+				"startsApart",
+				"toPush",
+				"push",
+				"refresh",
 				"mineLeft",
 				"finishMine",
 				"startWorkers",
@@ -265,9 +330,9 @@ export const AddRequest = tasksPlugin.request("add-repos", {
 /** The starting tool's installed name. */
 export const START_TOOL = agentTool(TasksKind.name, "start");
 
-/** Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. */
+/** Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. Version 3: its `ownUser`. */
 export const StartRequest = tasksPlugin.request("start", {
-	version: 2,
+	version: 3,
 	migrate: {
 		input: (old) => old as unknown as StartInput,
 		answer: (old) => old as unknown as { allow: boolean },
@@ -282,6 +347,24 @@ export const StartRequest = tasksPlugin.request("start", {
 	describe: ({ name, sources, model }) =>
 		`Start the task ${JSON.stringify(name)} in ${sources.join(", ")}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
 	waiting: "Waiting for a person to allow the task",
+});
+
+/** The pushing tool's installed name, and the one that brings in what the remotes have. */
+export const PUSH_TOOL = agentTool(TasksKind.name, "push");
+export const REFRESH_TOOL = agentTool(TasksKind.name, "refresh");
+
+/** Push this, as the person? */
+export const PushRequest = tasksPlugin.request("push", {
+	version: 1,
+	input: obj({ repos: arr(PushRepo), pulls: NewPulls }),
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("pushTitle"),
+	describe: ({ repos }) => `Push ${repos.map(({ name, bookmark }) => `${name} (${bookmark})`).join(", ")}`,
+	waiting: "Waiting for a person to allow the push",
 });
 
 /** The workers tool's installed name. */
@@ -324,6 +407,26 @@ export const FinishRequest = tasksPlugin.request("finish", {
 	describe: ({ report }) =>
 		blocks(report) ? "Finish this task and leave work behind" : "Finish this task: everything is pushed",
 	waiting: "Waiting for a person to allow finishing",
+});
+
+/** A task's machine. The server makes it, in the task's session; its agents may not remove or move it. */
+export const OwnUser = tasksPlugin.thing("own-user", {
+	implements: Machine,
+	version: 1,
+	make: { atLeast: admin, for: "people" },
+	input: obj({}),
+	ticks: {},
+	placeAtLeast: admin,
+});
+export type OwnUserId = IdOf<typeof OwnUser>;
+
+/** Where a session's worker asks for its unit to be started, when it is gone (a reboot). */
+export const OwnUserUnits = tasksPlugin.remote("own-user-units", {
+	version: 1,
+	params: { workspace: WorkspaceId, machine: str<OwnUserId>() },
+	hostAddress: () => Server(),
+	admission: obj({}),
+	methods: { start: method(obj({})) },
 });
 
 /** Owners only: the tasks thing's id (`""` until it is made). */
