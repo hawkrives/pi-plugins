@@ -43,6 +43,8 @@ export class Memento {
 	readonly #url: string;
 	readonly #token: string;
 	#session: string | undefined;
+	/** The version the server answered `initialize` with, which every later request names. */
+	#protocol: string | undefined;
 	#opened: Promise<void> | undefined;
 	#id = 0;
 
@@ -59,7 +61,7 @@ export class Memento {
 				accept: "application/json, text/event-stream",
 				"content-type": "application/json",
 				...(this.#session === undefined ? {} : { "mcp-session-id": this.#session }),
-				...(this.#opened === undefined ? {} : { "mcp-protocol-version": PROTOCOL }),
+				...(this.#protocol === undefined ? {} : { "mcp-protocol-version": this.#protocol }),
 			},
 			body: JSON.stringify(message),
 			redirect: "error",
@@ -90,12 +92,13 @@ export class Memento {
 	}
 
 	async #open(): Promise<void> {
-		await this.#post({
+		const opened = await this.#post({
 			jsonrpc: "2.0",
 			id: ++this.#id,
 			method: "initialize",
 			params: { protocolVersion: PROTOCOL, capabilities: {}, clientInfo: { name: "dreaming", version: "1" } },
 		});
+		this.#protocol = String(opened?.protocolVersion ?? PROTOCOL);
 		await this.#post({ jsonrpc: "2.0", method: "notifications/initialized" });
 	}
 
@@ -141,7 +144,12 @@ export class Memento {
 			const title = String((data.frontmatter as Json | undefined)?.title ?? "");
 			return { path: String(data.path ?? path), title, body: String(data.body ?? "") };
 		} catch (error) {
-			if (error instanceof MementoError && error.class === "not_found") return undefined;
+			// A missing page is a `validation_error` that says so.
+			if (
+				error instanceof MementoError &&
+				(error.class === "not_found" || /path does not exist/.test(error.message))
+			)
+				return undefined;
 			throw error;
 		}
 	}
