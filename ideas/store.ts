@@ -124,6 +124,7 @@ export const IdeasStore = ideasPlugin.local("store", {
 		current: method(obj({ since: int() }), arr(Idea)),
 		/** The ideas a suggestion waits on. */
 		suggested: method(obj({}), arr(IdeaId)),
+		waiting: method(obj({}), int()),
 		/** Keeps each that can be taken; `dry`: only says which. */
 		suggest: method(obj({ suggestions: arr(Suggested), dry: bool() }), arr(Taken)),
 		accept: method(obj({ suggestion: IdeaId, title: str(), text: str() })),
@@ -410,6 +411,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const waiting = (await allSuggestions(tx)).filter(({ state }) => state === "waiting");
 					return [...new Set(waiting.flatMap(({ ideas }) => ideas))];
 				}, ctx),
+			waiting: (_args, ctx) =>
+				self.tx(async (tx) => (await allSuggestions(tx)).filter(({ state }) => state === "waiting").length, ctx),
 			suggest: ({ suggestions: made, dry }, ctx) =>
 				self.tx(async (tx) => {
 					const before = await allSuggestions(tx);

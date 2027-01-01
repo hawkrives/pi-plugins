@@ -59,6 +59,7 @@ export default defineFacet((host, self) => {
 		return {
 			ideas: (args, ctx) => store.current(args, ctx),
 			suggested: (args, ctx) => store.suggested(args, ctx),
+			waiting: (args, ctx) => store.waiting(args, ctx),
 			suggest: (args, ctx) => store.suggest(args, ctx),
 		};
 	});

@@ -32,6 +32,8 @@ export const IdeasReview = ideasPlugin.local("review", {
 		ideas: method(obj({ since: int() }), arr(Idea)),
 		/** The ideas a suggestion waits on. */
 		suggested: method(obj({}), arr(IdeaId)),
+		/** How many suggestions wait for a person. */
+		waiting: method(obj({}), int()),
 		/** Keeps each that can be taken, in order; answers for each. */
 		suggest: method(obj({ suggestions: arr(Suggested), dry: bool() }), arr(Taken)),
 	},

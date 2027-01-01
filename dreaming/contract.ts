@@ -203,12 +203,24 @@ export const DreamingHome = dreamingPlugin.remote("home", {
 	methods: {},
 });
 
-/** The morning's line in the Inbox. */
+/** What waits for the person: proposals in Memento (`url`: its editor, `""` when none wait) and suggestions in Ideas. */
+export const ReviewInput = obj({ count: int({ min: 0 }), url: str(), ideas: int({ min: 0 }) });
+export type ReviewInput = Static<typeof ReviewInput>;
+
+/** The morning's line in the Inbox. Version 2: `ideas`. */
 export const ReviewRequest = dreamingPlugin.request("review", {
-	version: 1,
-	input: obj({ count: int({ min: 1 }), url: str() }),
+	version: 2,
+	migrate: {
+		input: (old) => ({ ...(old as Omit<ReviewInput, "ideas">), ideas: 0 }),
+		answer: (old) => old as { done: boolean },
+	},
+	input: ReviewInput,
 	answer: obj({ done: bool() }),
 	answeredBy: { atLeast: admin },
 	title: messages.message("requestTitle"),
-	describe: ({ count }) => `${count} memory ${count === 1 ? "proposal" : "proposals"} to review`,
+	describe: ({ count, ideas }) => {
+		const memory = count === 0 ? [] : [`${count} memory ${count === 1 ? "proposal" : "proposals"}`];
+		const more = ideas === 0 ? [] : [`${ideas} idea ${ideas === 1 ? "suggestion" : "suggestions"}`];
+		return `${[...memory, ...more].join(" and ")} to review`;
+	},
 });

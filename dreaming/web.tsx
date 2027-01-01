@@ -33,6 +33,7 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useLayoutEffect, useState } from "react";
+import { IdeasApp } from "../ideas/contract.ts";
 import { NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import {
 	type Board,
@@ -41,6 +42,7 @@ import {
 	DreamingKind,
 	LIMIT_MAX,
 	type Preview,
+	type ReviewInput,
 	ReviewRequest,
 	type Settings,
 } from "./contract.ts";
@@ -124,20 +126,23 @@ function RailButton() {
 	);
 }
 
-function ReviewForm({
-	input,
-	canAnswer,
-	pending,
-	answer,
-}: RequestFormProps<{ count: number; url: string }, { done: boolean }>) {
+function ReviewForm({ input, canAnswer, pending, answer }: RequestFormProps<ReviewInput, { done: boolean }>) {
 	const { t } = useMessages(messages);
 	return (
 		<Stack align="stretch" data-dreaming-request gap="small">
-			<div>{t("waiting", input.count)}</div>
+			{input.count === 0 ? null : <div>{t("waiting", input.count)}</div>}
+			{input.ideas === 0 ? null : <div>{t("ideasWaiting", input.ideas)}</div>}
 			<Stack direction="row" gap="small" wrap="wrap">
-				<ButtonLink href={input.url} rel="noreferrer" target="_blank">
-					{t("open")}
-				</ButtonLink>
+				{input.count === 0 ? null : (
+					<ButtonLink href={input.url} rel="noreferrer" target="_blank">
+						{t("open")}
+					</ButtonLink>
+				)}
+				{input.ideas === 0 ? null : (
+					<Button data-dreaming-open-ideas hierarchy="secondary" onClick={() => navigate(homePath([], IdeasApp))}>
+						{t("openIdeas")}
+					</Button>
+				)}
 				<Button
 					data-dreaming-done
 					disabled={!canAnswer}

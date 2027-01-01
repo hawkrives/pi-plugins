@@ -508,6 +508,7 @@ async function reviewIdeas(
 			: {
 					reviews: [record, ...memory.reviews].slice(0, NIGHTS),
 					...(record.outcome === "failed" ? {} : { looked: looked.map((each) => ({ ...each })) }),
+					...(record.suggestions.length > 0 ? { tellAt: tellTime(Date.now(), settings.tellAt) } : {}),
 				},
 	);
 	return record.outcome === "failed";
@@ -538,6 +539,16 @@ async function tell(stores: Stores, ctx: ServerCtx): Promise<void> {
 	const { tellAt, ledger, request } = stores.memory.value.value;
 	if (tellAt === 0 || Date.now() < tellAt) return;
 	const count = ledger.filter((each) => each.id !== "" && isWaiting(each.status)).length;
+	// Ideas that can't be reached now are left out: the memory's line comes anyway.
+	const ideas = (await hasIdeas(ctx))
+		? await ctx
+				.get(IdeasReview, {}, { readyTimeout: IDEAS_MS })
+				.then((found) => found.waiting({}, ctx))
+				.catch(() => {
+					ctx.abortSignal?.throwIfAborted();
+					return 0;
+				})
+		: 0;
 	let raised = request;
 	let open = false;
 	if (request !== "") {
@@ -545,15 +556,15 @@ async function tell(stores: Stores, ctx: ServerCtx): Promise<void> {
 		open = last.outcome.value.kind === "open";
 		last.release();
 	}
-	if (!open && count > 0) {
+	if (!open && count + ideas > 0) {
 		const things = await ctx.get(Things, {});
 		const made = await raiseAsServer(
 			things,
 			ReviewRequest,
 			{
 				workspace: await things.pi({}, ctx),
-				input: { count, url: editorOf(stores.settings.value.value) },
-				why: "Dreaming proposed pages to Memento.",
+				input: { count, url: count === 0 ? "" : editorOf(stores.settings.value.value), ideas },
+				why: "Dreaming has something for you to decide.",
 				by: { kind: "plugin", plugin: dreamingPlugin.name, name: "Dreaming" },
 				key: `review-${tellAt}`,
 			},

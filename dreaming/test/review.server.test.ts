@@ -10,6 +10,7 @@ import {
 	BACKGROUND_CONTEXT as context,
 	type KindName,
 	PI_WORKSPACE,
+	RequestInbox,
 	until,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
@@ -91,6 +92,8 @@ test("reviews the ideas of ticked repositories, and suggests what main proves", 
 			const settings: Settings = {
 				...FIRST_SETTINGS,
 				model: { provider, model: ids.model("stub-1"), thinking: "off" } as ModelChoice,
+				// Told at once: the hour that began a while ago.
+				tellAt: `${String((new Date().getHours() + 23) % 24).padStart(2, "0")}:00`,
 				review: { on: false, repos: [api], loose: false },
 			};
 			await dreaming.configure(settings, ctx);
@@ -120,6 +123,19 @@ test("reviews the ideas of ticked repositories, and suggests what main proves", 
 			const [made] = await until(ideas.suggestions, (rows) => rows.length === 1, within("the suggestion", ctx));
 			assert.deepEqual([made!.kind, made!.ideas], ["done", [idea]]);
 			assert.deepEqual(made!.evidence, [{ part: "Retry", source: api, path: "src/fetch.ts", quote: LINE }]);
+
+			// One line in the Inbox, with no word of Memento, which isn't set up.
+			const inbox = await ctx.get(RequestInbox, {});
+			await until(inbox.revision, () => true, within("the inbox", ctx));
+			let rows: readonly { description: string; input: unknown }[] = [];
+			while (rows.length === 0) {
+				rows = (await inbox.page({ closed: false, limit: 10 }, ctx)).rows;
+				await new Promise((next) => setTimeout(next, 100));
+			}
+			assert.deepEqual(
+				rows.map(({ description, input }) => [description, input]),
+				[["1 idea suggestion to review", { count: 0, url: "", ideas: 1 }]],
+			);
 
 			// It waits for its answer, and nothing else changed: nothing is asked.
 			const asked = model.requests.length;
