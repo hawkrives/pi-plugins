@@ -91,6 +91,7 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 		await press("[data-dreaming-preview]");
 		await browser.wait('document.querySelector("[data-dreaming-previewed]") !== null');
 		assert.match(await browser.text("[data-dreaming-previewed]"), /laptop-backups/);
+		assert.match(await browser.text("[data-dreaming-found]"), /Backups run at 02:00\./);
 		await press("[data-dreaming-run]");
 		await browser.wait('document.querySelector("[data-dreaming-night=done]") !== null');
 		assert.match(await browser.text("[data-dreaming-nights]"), /Laptop backups/);

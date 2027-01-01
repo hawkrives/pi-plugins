@@ -129,12 +129,19 @@ const SettingsValue = dreamingPlugin.thingValue(DreamingKind, "settings", {
 	schema: Settings,
 	empty: FIRST_SETTINGS,
 });
+// Version 2: a preview may list the facts it found. What version 1 stored still fits.
 const MemoryValue = dreamingPlugin.thingValue(DreamingKind, "memory", {
-	version: 1,
+	version: 2,
 	schema: Memory,
 	empty: NO_MEMORY,
+	migrate: (old) => old as Memory,
 });
-const BoardValue = dreamingPlugin.thingValue(DreamingKind, "board", { version: 1, schema: Board, empty: EMPTY_BOARD });
+const BoardValue = dreamingPlugin.thingValue(DreamingKind, "board", {
+	version: 2,
+	schema: Board,
+	empty: EMPTY_BOARD,
+	migrate: (old) => old as Board,
+});
 
 /** When a session's agents last worked, as far as this server knows; a restart waits the quiet time anew. */
 const activity = { at: Date.now() };
@@ -223,7 +230,7 @@ async function run(
 	const at = Date.now();
 	let usage: Usage = { input: 0, output: 0, cost: 0 };
 	let read = 0;
-	let facts = 0;
+	let facts: string[] = [];
 	let dropped: Preview["dropped"] = [];
 	let changes: Preview["changes"] = [];
 	const sent: Proposed[] = [];
@@ -266,7 +273,7 @@ async function run(
 				ask,
 			);
 			read = planned.consumed.length;
-			facts = planned.facts;
+			facts = [...planned.facts];
 			dropped = [...planned.dropped];
 			changes = planned.changes.map(({ kind, path, title = "", body, reason, from }) => ({
 				kind,
@@ -295,14 +302,14 @@ async function run(
 	}
 
 	await change(stores, ctx, (memory) => {
-		if (preview) return { preview: { at, error, messages: read, changes, dropped, usage } };
+		if (preview) return { preview: { at, error, messages: read, found: facts, changes, dropped, usage } };
 		const record: NightRecord = {
 			at,
 			trigger: trigger === "now" ? "now" : "night",
 			outcome: error !== "" ? "failed" : read === 0 ? "nothing" : "done",
 			error,
 			messages: read,
-			facts,
+			facts: facts.length,
 			proposals: sent.map(({ id, path, title, kind, status }) => ({ id, path, title, kind, status })),
 			dropped,
 			usage,

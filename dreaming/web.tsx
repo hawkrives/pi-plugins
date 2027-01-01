@@ -395,6 +395,25 @@ function Dropped({ dropped }: { readonly dropped: NightRecord["dropped"] }) {
 	);
 }
 
+/** What the model picked out, so that a preview proposing nothing says why. */
+function Found({ preview: { found, messages: read } }: { readonly preview: Preview }) {
+	const { t } = useMessages(messages);
+	if (read === 0) return <Secondary>{t("previewEmpty")}</Secondary>;
+	if (found === undefined) return null;
+	if (found.length === 0) return <Secondary>{t("foundNone", read)}</Secondary>;
+	return (
+		<div data-dreaming-found>
+			<Secondary>{t("found", found.length)}</Secondary>
+			<ul data-selectable style={READING}>
+				{found.map((fact, at) => (
+					// biome-ignore lint/suspicious/noArrayIndexKey: a finished preview's list never changes.
+					<li key={at}>{fact}</li>
+				))}
+			</ul>
+		</div>
+	);
+}
+
 function Previewed({ preview }: { readonly preview: Preview }) {
 	const { t } = useMessages(messages);
 	return (
@@ -402,6 +421,7 @@ function Previewed({ preview }: { readonly preview: Preview }) {
 			<Heading level={2}>{t("previewTitle")}</Heading>
 			<Secondary>{when(preview.at)}</Secondary>
 			<ErrorLine text={preview.error || undefined} />
+			{preview.error === "" ? <Found preview={preview} /> : null}
 			{preview.error === "" && preview.changes.length === 0 ? <Secondary>{t("previewNone")}</Secondary> : null}
 			{preview.changes.map((change) => (
 				<Stack align="stretch" gap="xSmall" key={change.path}>

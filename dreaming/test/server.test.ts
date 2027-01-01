@@ -109,6 +109,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 			await manage.run({ preview: true }, ctx);
 			const previewed = await board("a preview", (now) => now.preview !== null && now.running === "");
 			assert.equal(previewed.preview!.error, "");
+			assert.deepEqual(previewed.preview!.found, ["Backups go to the NAS at 02:00."]);
 			assert.deepEqual(
 				previewed.preview!.changes.map((change) => change.path),
 				[PAGE],

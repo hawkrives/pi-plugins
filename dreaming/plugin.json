@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.dreaming",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"title": "Dreaming",
 	"description": "At night, reads what is new in the sessions you allow and proposes what is worth remembering to Memento.",
 	"icon": "neurology",

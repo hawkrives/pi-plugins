@@ -68,6 +68,8 @@ async function write(w: World): Promise<void> {
 			assert.equal(ran.nights[0]!.error, "");
 			await say(ctx, work.session, provider, "Backups also run on Sundays.", "stub-1");
 			await until(manage.board, (now) => now.queued >= 2, within("more to read", ctx));
+			await manage.run({ preview: true }, ctx);
+			await until(manage.board, (now) => now.preview !== null && now.running === "", within("a preview", ctx));
 		});
 	} finally {
 		await memento.close();

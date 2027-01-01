@@ -34,7 +34,7 @@ programs' sessions.
 A failed night is tried once more an hour later, and nights the machine slept through are made up once. Messages stay
 queued until a night succeeds, for at most 30 days. Turning it off empties the queue.
 
-**Run now** does a night at once. **Preview** shows what a night would propose without proposing, and keeps the queue.
+**Run now** does a night at once. **Preview** shows the facts the model picked out and what a night would propose, without proposing, and keeps the queue.
 Both call the model.
 
 ## What leaves this machine
