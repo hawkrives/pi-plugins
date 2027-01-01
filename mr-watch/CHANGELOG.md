@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.0]
+
+- A view beside a session, in its "+" menu: what the session watches and how it stands, where you can mute one or stop
+  its watch.
+
 ## [0.6.0]
 
 - A page of its own, from Home or the sidebar: every watched request with the sessions that hear of it, where you can

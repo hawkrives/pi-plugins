@@ -10,6 +10,8 @@ export const messages = mrWatchPlugin.messages({
 		muted: "muted",
 		waits: "waited for until it ends",
 		none_watched: "Nothing is watched. A task's merge requests show here once they are opened.",
+		noneHere:
+			"This session watches nothing. Ask its agent to watch a merge request, a pull request or a GitHub issue.",
 		openSession: (name: string) => `Open the session ${name}`,
 		unnamed: "an archived or deleted session",
 		owner: "owner",
