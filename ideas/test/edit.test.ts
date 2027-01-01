@@ -1,0 +1,177 @@
+import assert from "node:assert/strict";
+import { realpathSync } from "node:fs";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { test } from "node:test";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	PI_WORKSPACE,
+	type PiRoamPrincipal,
+	Request,
+	RequestInbox,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { OneThing, Things } from "@earendil-works/pi-roam/v1/server";
+import {
+	callAnswer,
+	ids,
+	owner,
+	TEST_MODEL_PROVIDER,
+	testModelProvider,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { TasksKind } from "../../tasks/contract.ts";
+import { installed } from "../../tasks/test/installed.ts";
+import { conversationOf } from "../../tasks/test/sessions.ts";
+import { EditRequest, IdeasKind } from "../contract.ts";
+
+/** A script that reads the idea titled `title`, edits it with `change`, and answers what came of it. */
+const edit = (title: string, change: object) =>
+	callAnswer("codemode", {
+		code: `const { ideas } = await tools.natsume__ideas__ideas__list({ repos: [] });
+			const { idea } = ideas.find((each) => each.title === ${JSON.stringify(title)});
+			const now = await tools.natsume__ideas__ideas__get({ idea });
+			try {
+				await tools.natsume__ideas__ideas__edit({ idea, revision: now.revision, ...${JSON.stringify(change)} });
+				return "asks " + now.asks + ": done";
+			} catch (error) {
+				return "asks " + now.asks + ": " + String(error.message ?? error);
+			}`,
+	});
+
+test("an agent edits its own ideas, and others once a person allows it", { timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-ideas-edit-")));
+	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas"])), TEST_MODEL_PROVIDER];
+	const t = await testServer({ plugins }, context);
+	const asServer = <T>(fn: (ctx: Ctx<PiRoamPrincipal>) => Promise<T>) => t.host.root(fn, context);
+	try {
+		const ann = await owner(t, context);
+		const thingOf = (kind: typeof IdeasKind | typeof TasksKind) =>
+			asServer(async (ctx) => {
+				const seeded = (await ctx.get(OneThing, { kind: kind.name })).thing;
+				return until(seeded, (id) => id !== "", within("the thing", ctx));
+			});
+		const [tasksThing, ideasThing] = [await thingOf(TasksKind), await thingOf(IdeasKind)];
+		const record = { title: "Own", prompt: "Do it.", repos: [] };
+		const script = [
+			callAnswer("codemode", {
+				code: `return await tools.natsume__ideas__ideas__record(${JSON.stringify(record)})`,
+			}),
+			"Step 0.",
+			edit("Own", { prompt: "Do it twice." }),
+			"Step 1.",
+			edit("Theirs", { title: "Renamed", prompt: "Mine now." }),
+			"Step 2.",
+			edit("Theirs", { title: "Renamed", prompt: "Mine now." }),
+			"Step 3.",
+			edit("Own", { prompt: "Do it thrice." }),
+			"Step 4.",
+			edit("Own", { title: "Gone" }),
+			"Step 5.",
+		];
+		const pi = await asServer(async (ctx) => (await ctx.get(Things, {})).pi({}, ctx));
+		const provider = await testModelProvider(t, { workspace: pi, by: ann, script }, context);
+
+		await (await t.client(ann, context)).root(async (ctx) => {
+			const tasks = withTicks(
+				await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: tasksThing as never }),
+				"manage",
+			)!;
+			const ideas = withTicks(
+				await ctx.get(IdeasKind.contract, { workspace: PI_WORKSPACE, thing: ideasThing as never }),
+				"manage",
+			)!;
+			await tasks.configure({ roots: [dir], folder: join(dir, "tasks"), bookmark: "task/{task}" }, ctx);
+			await ideas.add({ title: "Theirs", text: "The person's words.", sources: [] }, ctx);
+			const gone = await ideas.add({ title: "Gone", text: "x", sources: [] }, ctx);
+			await ideas.drop({ idea: gone.idea }, ctx);
+			const named = async (title: string) =>
+				(await until(ideas.open, (rows) => rows.some((row) => row.title === title), within(title, ctx))).find(
+					(row) => row.title === title,
+				)!;
+
+			const { session } = await tasks.create({ name: "Edits", prompt: "", sources: [] }, ctx);
+			const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+			const feed = withTicks(await conversationOf(session, ctx, model), "send")!;
+			const transcript = withTicks(await conversationOf(session, ctx), "read")!;
+			let turn = 0;
+			const send = () => feed.submit({ parts: ["Go."], whenBusy: "followUp", requestId: `turn-${turn++}` }, ctx);
+			/** The transcript once the agent has said `Step n.` */
+			const done = async (n: number) =>
+				JSON.stringify(
+					await until(
+						transcript.view,
+						(now) => JSON.stringify(now ?? "").includes(`"Step ${n}."`),
+						within(`step ${n}`, ctx),
+					),
+				);
+
+			await send();
+			await done(0);
+			// Its own idea: nobody is asked.
+			await send();
+			assert.match(await done(1), /asks false: done/);
+			assert.equal((await named("Own")).text, "Do it twice.");
+
+			// A person's: declined, then allowed, and nothing changes before the answer.
+			const answer = async (allow: boolean) => {
+				const request = await asked(ctx);
+				const theirs = await named("Theirs");
+				assert.equal(theirs.text, "The person's words.");
+				const row = await (await ctx.get(Request, { request })).read!({}, ctx);
+				assert.equal(row.type, EditRequest.name);
+				assert.deepEqual(row.input, {
+					idea: theirs.idea,
+					revision: 1,
+					before: { title: "Theirs", text: "The person's words.", sources: [] },
+					after: { title: "Renamed", text: "Mine now.", sources: [] },
+				});
+				await (await ctx.get(Request, { request })).answer!({ answer: { allow } }, ctx);
+			};
+			await send();
+			await answer(false);
+			assert.match(await done(2), /asks true: [^"]*declined/);
+			await send();
+			await answer(true);
+			assert.match(await done(3), /asks true: done/);
+			assert.equal((await named("Renamed")).text, "Mine now.");
+
+			// Its own, once a person has edited it, is asked about too; and a stale yes changes nothing.
+			const own = await named("Own");
+			await ideas.edit({ idea: own.idea, revision: 2, title: "Own", text: "Person's fix.", sources: [] }, ctx);
+			await send();
+			const request = await asked(ctx);
+			await ideas.edit({ idea: own.idea, revision: 3, title: "Own", text: "Newer.", sources: [] }, ctx);
+			await (await ctx.get(Request, { request })).answer!({ answer: { allow: true } }, ctx);
+			assert.match(await done(4), /asks true: [^"]*changed since/);
+			assert.equal((await named("Own")).text, "Newer.");
+
+			// A dropped title is refused before anyone is asked.
+			await send();
+			assert.match(await done(5), /dropped an idea with this title/);
+		}, context);
+	} finally {
+		await t.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+/** The next request the person is asked, once it is there. */
+async function asked(ctx: Ctx<PiRoamPrincipal>) {
+	const inbox = await ctx.get(RequestInbox, {});
+	const watching = await inbox.revision.watch(ctx);
+	try {
+		for (;;) {
+			const revision = inbox.revision.value;
+			const [row] = (await inbox.actionablePage({ limit: 10 }, ctx)).rows;
+			if (row !== undefined) return row.request;
+			await until(inbox.revision, (now) => now !== revision, within("a request", ctx));
+		}
+	} finally {
+		await watching.stop();
+	}
+}

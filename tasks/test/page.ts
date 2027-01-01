@@ -26,8 +26,8 @@ export const VIEW = { width: 1280, height: 900, phone: false };
 export const skip = process.env.CHROMIUM_BIN === undefined ? "CHROMIUM_BIN isn't set" : false;
 
 /** A page signed in as the owner, on a server with jj, tasks and the test model. */
-export async function opened(dir: string): Promise<OpenedPage> {
-	const plugins = [...(await installed(dir, ["jj", "tasks"])), TEST_MODEL_PROVIDER];
+export async function opened(dir: string, more: readonly string[] = []): Promise<OpenedPage> {
+	const plugins = [...(await installed(dir, ["jj", "tasks", ...more])), TEST_MODEL_PROVIDER];
 	return openPage({ plugins, as: owner, viewport: VIEW }, context);
 }
 

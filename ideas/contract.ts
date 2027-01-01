@@ -3,7 +3,9 @@
 
 import {
 	admin,
+	agentTool,
 	arr,
+	bool,
 	int,
 	method,
 	obj,
@@ -55,8 +57,37 @@ export const Idea = obj({
 });
 export type Idea = Static<typeof Idea>;
 
-export const Listed = obj({ title: str(), repos: arr(str()), state: oneOf("open", "dropped") });
+export const Listed = obj({ idea: IdeaId, title: str(), repos: arr(str()), state: oneOf("open", "dropped") });
 export type Listed = Static<typeof Listed>;
+
+/** One idea as an agent reads it: `asks`, an edit of it by this agent waits for a person. */
+export const Read = obj({
+	idea: IdeaId,
+	title: str(),
+	prompt: str(),
+	repos: arr(str()),
+	state: oneOf("open", "dropped", "started"),
+	revision: int(),
+	asks: bool(),
+});
+export type Read = Static<typeof Read>;
+
+/** What an idea says. */
+export const Content = obj({ title: str(), text: str(), sources: arr(str()) });
+export type Content = Static<typeof Content>;
+
+/** An agent's edit: what the idea says at `revision`, and what it would say. */
+export const EditInput = obj({ idea: IdeaId, revision: int(), before: Content, after: Content });
+export type EditInput = Static<typeof EditInput>;
+
+/** An agent's edit as it asks for it: what is left out stays. */
+const Change = {
+	idea: IdeaId,
+	revision: int(),
+	title: opt(Title),
+	prompt: opt(Text),
+	repos: opt(Sources),
+};
 
 export const IdeasApp = ideasPlugin.view("app");
 
@@ -80,7 +111,16 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		/** For the calling agents: the open and dropped ideas for `repos` (left out: their task's). */
 		list: method(obj({ repos: opt(Sources) }), arr(Listed)),
 		/** For the calling agents: records an idea for `repos` (left out: their task's). */
-		record: method(obj({ title: Title, prompt: Text, repos: opt(Sources) }), obj({ title: str() })),
+		record: method(obj({ title: Title, prompt: Text, repos: opt(Sources) }), obj({ idea: IdeaId, title: str() })),
+		/** For the calling agents: one idea's current text. */
+		read: method(obj({ idea: IdeaId }), Read),
+		/** For the calling agents: what an edit would change, and whether a person is asked; refused as `revise` is. */
+		preview: method(obj(Change), obj({ asks: bool(), input: EditInput })),
+		/**
+		 * For the calling agents: edits an open idea that is still at `revision`. Their own session's, if no person has
+		 * edited it; any other once a person said yes to `request`.
+		 */
+		revise: method(obj({ ...Change, request: opt(str()) }), obj({ title: str() })),
 	},
 	ticks: {
 		manage: {
@@ -89,9 +129,32 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 			gives: ["open", "ended", "add", "edit", "drop", "restore", "start"],
 			atLeast: admin,
 		},
-		work: { label: messages.message("tickWork"), for: "agents", gives: ["list", "record"], atLeast: viewer },
+		work: {
+			label: messages.message("tickWork"),
+			for: "agents",
+			gives: ["list", "record", "read", "preview", "revise"],
+			atLeast: viewer,
+		},
 	},
 	seed: { name: "Ideas", input: {} },
+});
+
+/** The editing tool's installed name: the gate's key. */
+export const EDIT_TOOL = agentTool(IdeasKind.name, "edit");
+
+/** Make this edit? Asked for an idea the agent didn't record, or one a person has edited. */
+export const EditRequest = ideasPlugin.request("edit", {
+	version: 1,
+	input: EditInput,
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	// The parked call learns the answer itself.
+	notice: false,
+	title: messages.message("editTitle"),
+	describe: ({ before }) => `Edit the idea ${JSON.stringify(before.title)}`,
+	waiting: "Waiting for a person to allow the edit",
 });
 
 /** Owners only: the ideas thing's id (`""` until it is made). */
