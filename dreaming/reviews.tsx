@@ -15,7 +15,7 @@ import {
 	useThing,
 } from "@earendil-works/pi-roam/v1/web";
 import { useEffect, useEffectEvent, useState } from "react";
-import { ClonePicker, READING, Secondary } from "../shared/page.tsx";
+import { ClonePicker, READING, SELECTABLE, Secondary } from "../shared/page.tsx";
 import { type FoundRepo, TasksHome, TasksKind } from "../tasks/contract.ts";
 import type { DreamingKind, ReviewRecord, Settings } from "./contract.ts";
 import { messages } from "./messages.ts";
@@ -157,7 +157,12 @@ function One({ record }: { readonly record: ReviewRecord }) {
 	const { t } = useMessages(messages);
 	const preview = record.trigger === "preview";
 	return (
-		<Stack align="stretch" data-dreaming-reviewed={preview ? "preview" : record.outcome} gap="xSmall">
+		<Stack
+			align="stretch"
+			data-dreaming-reviewed={preview ? "preview" : record.outcome}
+			gap="xSmall"
+			style={SELECTABLE}
+		>
 			<div>
 				<strong>{when(record.at)}</strong> {preview ? `${t("previewTitle")}: ` : ""}
 				{record.outcome === "failed"
@@ -206,7 +211,7 @@ function One({ record }: { readonly record: ReviewRecord }) {
 			{record.skipped.map(({ path, why }) => (
 				<Secondary key={path}>{t("skipped", path, why)}</Secondary>
 			))}
-			<Dropped dropped={record.dropped} />
+			<Dropped dropped={record.dropped} open={preview} />
 			{record.usage.input === 0 ? null : <Spent usage={record.usage} />}
 		</Stack>
 	);

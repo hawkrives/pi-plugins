@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.5.1]
+
+- A suggestion is no longer lost because the model's title is too long: the idea keeps its own.
+- The review can ask for more files once before it decides, and says "check whether" of what it didn't see rather than
+  call it missing.
+- It always checks an idea that names a file which main changed since.
+- Text on the page can be selected, and a preview shows at once what the checks left out.
+
 ## [0.5.0]
 
 - Asks about ideas that are still rough, at most one new one a night, and works your answers into their text for you to

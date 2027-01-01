@@ -75,7 +75,8 @@ action sends or deletes before it does.
 goes back to what opened it. Everything an icon says also has words.
 
 **Look.** Semantic tokens only (`var(--semantic-color-text-secondary)`, `var(--semantic-dimension-space-gap-small)`): no
-colours, sizes or fonts of our own. Text a person may copy has `data-selectable`.
+colours, sizes or fonts of our own. Text a person may copy has the style
+`SELECTABLE` (`READING` and `Secondary` have it); `data-selectable` only marks what Select all takes.
 
 **Icons.** A distinct token in `plugin.json`, and an `icon.tsx` on `shared/icon.tsx` for the page.
 

@@ -4,7 +4,15 @@
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 
-export type Commit = { readonly commit: string; readonly date: string; readonly title: string };
+export type Commit = {
+	readonly commit: string;
+	readonly date: string;
+	/** When it was committed, in milliseconds. */
+	readonly at: number;
+	readonly title: string;
+	/** The files it changed. */
+	readonly files: readonly string[];
+};
 export type Repo = {
 	readonly source: string;
 	/** Its main branch's commit. */
@@ -63,7 +71,8 @@ export async function readRepo(env: ExecutionEnv, source: string, since: number,
 	if (head === undefined) throw new Error("it has no main branch on a remote");
 	const after = new Date(since).toISOString().slice(0, 19);
 	const template =
-		'commit_id.short(12) ++ "\\t" ++ committer.timestamp().format("%Y-%m-%d") ++ "\\t" ++ description.first_line() ++ "\\n"';
+		'commit_id.short(12) ++ "\\t" ++ committer.timestamp().format("%Y-%m-%d\\t%s") ++ "\\t" ++ ' +
+		'diff.files().map(|file| file.path()).join("\\x1f") ++ "\\t" ++ description.first_line() ++ "\\n"';
 	const commits = lines(
 		await jj(
 			env,
@@ -81,8 +90,14 @@ export async function readRepo(env: ExecutionEnv, source: string, since: number,
 			context,
 		),
 	).map((line) => {
-		const [commit = "", date = "", ...title] = line.split("\t");
-		return { commit, date, title: title.join(" ") };
+		const [commit = "", date = "", seconds = "", files = "", ...title] = line.split("\t");
+		return {
+			commit,
+			date,
+			at: Number(seconds) * 1000,
+			title: title.join(" "),
+			files: files.split("\x1f").filter((path) => path !== ""),
+		};
 	});
 	const files = new Set(lines(await jj(env, source, ["file", "list", "-r", head], context)));
 	return { source, head, commits, files };
