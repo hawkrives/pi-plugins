@@ -33,6 +33,7 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useLayoutEffect, useState } from "react";
+import { IdeasApp } from "../ideas/contract.ts";
 import { NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import {
 	type Board,
@@ -40,14 +41,16 @@ import {
 	DreamingHome,
 	DreamingKind,
 	LIMIT_MAX,
-	type NightRecord,
 	type Preview,
+	type ReviewInput,
 	ReviewRequest,
 	type Settings,
 } from "./contract.ts";
 import { DreamingIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { Dropped, Spent, when } from "./parts.tsx";
 import { dreamingPlugin } from "./plugin.ts";
+import { ReviewSettings, Reviews } from "./reviews.tsx";
 
 const READ = ["settings", "board"] as const;
 const HOME_READ = ["thing"] as const;
@@ -123,20 +126,23 @@ function RailButton() {
 	);
 }
 
-function ReviewForm({
-	input,
-	canAnswer,
-	pending,
-	answer,
-}: RequestFormProps<{ count: number; url: string }, { done: boolean }>) {
+function ReviewForm({ input, canAnswer, pending, answer }: RequestFormProps<ReviewInput, { done: boolean }>) {
 	const { t } = useMessages(messages);
 	return (
 		<Stack align="stretch" data-dreaming-request gap="small">
-			<div>{t("waiting", input.count)}</div>
+			{input.count === 0 ? null : <div>{t("waiting", input.count)}</div>}
+			{input.ideas === 0 ? null : <div>{t("ideasWaiting", input.ideas)}</div>}
 			<Stack direction="row" gap="small" wrap="wrap">
-				<ButtonLink href={input.url} rel="noreferrer" target="_blank">
-					{t("open")}
-				</ButtonLink>
+				{input.count === 0 ? null : (
+					<ButtonLink href={input.url} rel="noreferrer" target="_blank">
+						{t("open")}
+					</ButtonLink>
+				)}
+				{input.ideas === 0 ? null : (
+					<Button data-dreaming-open-ideas hierarchy="secondary" onClick={() => navigate(homePath([], IdeasApp))}>
+						{t("openIdeas")}
+					</Button>
+				)}
 				<Button
 					data-dreaming-done
 					disabled={!canAnswer}
@@ -200,6 +206,7 @@ function Dreaming({ held }: { readonly held: Held }) {
 			</Stack>
 			{board.preview === null ? null : <Previewed preview={board.preview} />}
 			<Nights editor={editorOf(settings)} nights={board.nights} />
+			{board.hasIdeas ? <Reviews held={held} /> : null}
 		</PageColumn>
 	);
 }
@@ -210,7 +217,11 @@ function editorOf({ editorUrl, mementoUrl }: Settings): string {
 }
 
 const same = (a: Settings, b: Settings) => JSON.stringify(a) === JSON.stringify(b);
-const plain = (settings: Settings): Settings => ({ ...settings, places: [...settings.places] });
+const plain = (settings: Settings): Settings => ({
+	...settings,
+	places: [...settings.places],
+	review: { ...settings.review, repos: [...settings.review.repos] },
+});
 
 function SettingsForm({ held }: { readonly held: Held }) {
 	const { t } = useMessages(messages);
@@ -286,6 +297,9 @@ function SettingsForm({ held }: { readonly held: Held }) {
 			{field("mementoUrl", t("mementoUrl"))}
 			{field("tokenFile", t("tokenFile"))}
 			{field("editorUrl", t("editorUrl"), t("editorHint"))}
+			{held.data.board.hasIdeas ? (
+				<ReviewSettings onChange={(review) => type({ review })} review={draft.review} />
+			) : null}
 			{editing !== undefined && !same(editing.from, saved) ? (
 				<output>
 					<Secondary>{t("changed")}</Secondary>
@@ -369,29 +383,6 @@ function Place({
 					/>
 				))}
 		</>
-	);
-}
-
-const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-function Spent({ usage }: { readonly usage: NightRecord["usage"] }) {
-	const { t } = useMessages(messages);
-	return <Secondary>{t("spent", usage.input, usage.output, usage.cost.toFixed(4))}</Secondary>;
-}
-
-function Dropped({ dropped }: { readonly dropped: NightRecord["dropped"] }) {
-	const { t } = useMessages(messages);
-	if (dropped.length === 0) return null;
-	return (
-		<details>
-			<summary>{t("dropped", dropped.length)}</summary>
-			{dropped.map(({ path, why }, at) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a finished night's list never changes.
-				<Secondary key={at}>
-					{path}: {why}
-				</Secondary>
-			))}
-		</details>
 	);
 }
 

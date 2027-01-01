@@ -50,12 +50,19 @@ export const Idea = obj({
 	createdAt: int(),
 	/** Raised by every change: what a person saw is named by it. */
 	revision: int(),
-	/** `dropped`: a person said no to it, so agents can't record its title again. `done`: it is there already; they can. */
-	state: oneOf("open", "dropped", "done", "started"),
-	/** When it was started, dropped or marked done; 0 while open. */
+	/**
+	 * `dropped`: a person said no to it, so agents can't record its title again. `done`: it is there already; they can.
+	 * `merged`: the idea `into` covers it.
+	 */
+	state: oneOf("open", "dropped", "done", "merged", "started"),
+	/** When it was started or ended; 0 while open. */
 	endedAt: int(),
 	/** The session of the task it became; `""` otherwise. */
 	task: str(),
+	/** The idea it was merged into; `""` otherwise. */
+	into: str(),
+	/** Whether a model wrote its text anew, which a person accepted. */
+	rewritten: bool(),
 });
 export type Idea = Static<typeof Idea>;
 
@@ -68,7 +75,7 @@ export const Read = obj({
 	title: str(),
 	prompt: str(),
 	repos: arr(str()),
-	state: oneOf("open", "dropped", "done", "started"),
+	state: oneOf("open", "dropped", "done", "merged", "started"),
 	revision: int(),
 	asks: bool(),
 });
@@ -77,6 +84,40 @@ export type Read = Static<typeof Read>;
 /** What an idea says. */
 export const Content = obj({ title: str(), text: str(), sources: arr(str()) });
 export type Content = Static<typeof Content>;
+
+/** What backs a suggestion: the part of an idea that is done, and the line of a clone's main branch that says so. */
+export const Evidence = obj({ part: str(), source: str(), path: str(), quote: str() });
+export type Evidence = Static<typeof Evidence>;
+
+/** `done`: it is there already. `trim`: part of it is. `merge`: one idea covers the others. `clarify`: answers worked in. */
+export const SuggestionKind = oneOf("done", "trim", "merge", "clarify");
+
+/** The most characters of an answer. */
+export const ANSWER_MAX = 2000;
+
+/** What is asked about an idea that is still rough. */
+export const AskedOf = obj({
+	idea: IdeaId,
+	questions: arr(obj({ question: str(), options: arr(str()) })),
+	at: int(),
+});
+export type AskedOf = Static<typeof AskedOf>;
+
+/** What a person may do with some ideas. It goes when one of them changes. */
+export const Suggestion = obj({
+	suggestion: IdeaId,
+	kind: SuggestionKind,
+	ideas: arr(IdeaId),
+	/** The idea that stays; `""` for `done`. */
+	keep: str(),
+	/** What `keep` would say; `""`: as it does now. */
+	title: str(),
+	text: str(),
+	why: str(),
+	evidence: arr(Evidence),
+	at: int(),
+});
+export type Suggestion = Static<typeof Suggestion>;
 
 /** An agent's edit: what the idea says at `revision`, and what it would say. */
 export const EditInput = obj({ idea: IdeaId, revision: int(), before: Content, after: Content });
@@ -120,10 +161,14 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 	state: {
 		/** The open ideas, newest first. */
 		open: arr(Idea),
-		/** The started, dropped and done ones, the latest first. */
+		/** The started and ended ones, the latest first. */
 		ended: arr(Idea),
 		/** The sessions in which a person is telling an agent an idea, newest first. */
 		chats: arr(SessionId),
+		/** What waits for a person's yes or no, the latest first. */
+		suggestions: arr(Suggestion),
+		/** The questions that wait for answers, the latest first. */
+		questions: arr(AskedOf),
 	},
 	methods: {
 		add: method(obj(Draft), obj({ idea: IdeaId })),
@@ -132,6 +177,14 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		/** Ends an open or dropped idea as done. */
 		markDone: method(obj({ idea: IdeaId })),
 		restore: method(obj({ idea: IdeaId })),
+		/** Does what the suggestion says; `title` and `text`: the idea that stays, as the person left it. */
+		accept: method(obj({ suggestion: IdeaId, title: str(), text: str() })),
+		/** Turns the suggestion down: the ideas stay as they are. */
+		decline: method(obj({ suggestion: IdeaId })),
+		/** Answers an idea's questions, in their order; `""`: not that one. */
+		answer: method(obj({ idea: IdeaId, answers: arr(str({ max: ANSWER_MAX }), { max: 10 }) })),
+		/** Asks nothing more about the idea until it changes. */
+		leaveRough: method(obj({ idea: IdeaId })),
 		/** Starts the idea's task, for the person who calls: only while it is still at `revision`. */
 		start: method(obj({ idea: IdeaId, revision: int() }), obj({ session: SessionId })),
 		/** Makes a session whose agent asks the caller about an idea and files it. The page sends its first message. */
@@ -171,7 +224,25 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["open", "ended", "chats", "add", "edit", "drop", "markDone", "restore", "start", "chat", "endChat"],
+			gives: [
+				"open",
+				"ended",
+				"chats",
+				"add",
+				"edit",
+				"drop",
+				"markDone",
+				"restore",
+				"start",
+				"chat",
+				"endChat",
+				"suggestions",
+				"accept",
+				"decline",
+				"questions",
+				"answer",
+				"leaveRough",
+			],
 			atLeast: admin,
 		},
 		work: {

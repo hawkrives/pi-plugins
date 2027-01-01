@@ -37,10 +37,42 @@ queued until a night succeeds, for at most 30 days. Turning it off empties the q
 **Run now** does a night at once. **Preview** shows the facts the model picked out and what a night would propose, without proposing, and keeps the queue.
 Both call the model.
 
+## The ideas
+
+With the [Ideas plugin](../ideas/README.md), a second job reviews your open ideas. It has its own switch, repositories
+to tick (none at first), preview, schedule and retry, at the same time of night. It needs neither new messages nor
+Memento.
+
+1. The model sees the open ideas, those started in the last 60 days, and of the ticked repositories the names of files
+   and the commits since the oldest idea. It names ideas that may be done, with files and commits to look at, and groups
+   that may be the same.
+2. For at most 5 ideas a night, it gets those files as they are on main and says what is done. **Every part it calls done
+   needs a line copied from a file, and code checks that the line is there.** A commit's title never counts.
+3. For at most 3 groups it says whether they are the same work, and writes one text for all.
+4. At most 5 suggestions go to the Ideas page, where you accept or decline them. The morning's request in the Inbox
+   counts them too.
+
+An idea is looked at again once it or main changes. Main is read as the clone last fetched it, and nothing in the clone
+changes. Only clones that are jj repositories can be read, which a clone becomes with its first task; any other is named
+in that review. Try **Preview** before you turn it on: a wrong "done" would hide an idea that isn't.
+
+### Rough ideas
+
+**Ask about rough ideas** has its own switch and reads the same ideas, right after the review. An idea is rough when an
+agent couldn't start on it without asking you what you meant; one that is open-ended on purpose is left alone.
+
+- It asks about at most one new idea a night, with up to three questions, and only while fewer than three wait. An idea
+  rests for three days first, and one with a suggestion waiting isn't asked about.
+- Answer on the Ideas page. The next night suggests a text with your answers, or asks one more round, then stops.
+- It only clarifies: the prompt forbids ideas of its own, options are yours to choose, and what an agent can look up is
+  written down as "Find out first". You see every new text beside the old one before it counts.
+
 ## What leaves this machine
 
 To the model's provider: the queued messages, session names, the Memento pages found, and the titles of waiting and
-rejected proposals. To Memento: searches, reads and proposals.
+rejected proposals. For the review of the ideas: the ideas of ticked repositories, and of those the names of files, commit
+messages, and the files and changes the model asks to see. For questions
+about rough ideas: the ideas and your answers. To Memento: searches, reads and proposals.
 
 ## Limits
 
@@ -48,7 +80,8 @@ rejected proposals. To Memento: searches, reads and proposals.
 - "Never propose what was rejected" is exact for the same text or fact; a rewording is left to the model's judgement.
 - It tidies only pages that the day's facts led it to, not the whole memory.
 - A model provider with its own configuration (a compatible endpoint, or one from `models.json`) must be usable by the
-  agents of a session being read that isn't archived.
+  agents of a session being read that isn't archived; for the ideas, of an open session that an
+  idea came from or became, or of a task.
 
 ## Where the ideas come from
 

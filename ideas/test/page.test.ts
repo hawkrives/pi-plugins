@@ -59,14 +59,19 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 			await browser.click(selector);
 		};
 
+		// The form looks for the repositories each time it is built (also when the page's width changes), and their list
+		// moves Save down once it is there: a click aimed before then lands on a repository.
+		const listed = () => browser.wait('document.querySelector("[data-ideas-repo=api]") !== null');
+
 		await page.open("/?app=natsume.ideas.app");
 		await press("[data-ideas-add]");
 		await press("[data-ideas-by-hand]");
-		await browser.wait('document.querySelector("[data-ideas-repo=api]") !== null');
+		await listed();
 		await browser.type("[data-ideas-title]", "Retry the fetch");
 		await browser.type("[data-ideas-text]", "Retry it.\u{200b} Add a test.");
 		await browser.click("[data-ideas-repo=api]");
 		await looks(page, "/tmp/pi-ideas", "new", VIEW);
+		await listed();
 		await press("[data-ideas-save]");
 		await browser.wait(`document.querySelector('[data-ideas-group] ${row}') !== null`);
 		await looks(page, "/tmp/pi-ideas", "list", VIEW);
@@ -76,6 +81,7 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 		assert.match(await browser.text("[data-ideas-prompt]"), /Retry it\.\\u\{200b\} Add a test\./);
 		await looks(page, "/tmp/pi-ideas", "one", VIEW);
 		await press("[data-ideas-edit]");
+		await listed();
 		await browser.type("[data-ideas-text]", " Twice.");
 		await press("[data-ideas-save]");
 		await browser.wait('document.querySelector("[data-ideas-prompt]")?.innerText.includes("Twice.")');

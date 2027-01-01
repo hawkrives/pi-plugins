@@ -48,11 +48,13 @@ import {
 } from "./contract.ts";
 import { IdeasIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
-import { problem, promptOf, revealed, trimmed } from "./own.ts";
+import { ARM_AFTER, place, problem, promptOf, revealed, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
+import { Questions } from "./questions.tsx";
 import { type At, ideasRoute, LIST } from "./route.ts";
+import { Suggestions } from "./suggestions.tsx";
 
-const READ = ["open", "ended", "chats"] as const;
+const READ = ["open", "ended", "chats", "suggestions", "questions"] as const;
 const TASKS_READ = [] as const;
 const HOME_READ = ["thing"] as const;
 const CHAT_READ = ["info"] as const;
@@ -60,8 +62,6 @@ const NOTHING = [] as const;
 
 /** Older ideas are folded away. */
 const OLD_AFTER = 60 * 24 * 60 * 60 * 1000;
-/** How long an opened idea's buttons wait, so that a double tap on the list can't start or drop it unread. */
-const ARM_AFTER = 500;
 
 export default defineFacet((_host, self) => {
 	thingPage(self, IdeasKind, {
@@ -315,6 +315,7 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 				<One
 					held={held}
 					idea={idea}
+					into={ended.concat(open).find((each) => each.idea === idea.into)?.title}
 					key={idea.idea}
 					onGone={() => {
 						sheet.close();
@@ -372,6 +373,8 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 					</RowList>
 				</Stack>
 			)}
+			<Suggestions heading={heading} held={held} />
+			<Questions heading={heading} held={held} />
 			{open.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
 			{rows(recent)}
 			{old.length === 0 ? null : (
@@ -405,9 +408,6 @@ function ChatRow({ session, onShow }: { readonly session: SessionId; readonly on
 }
 
 const day = (at: number, locale: string | undefined) => new Date(at).toLocaleDateString(locale);
-
-/** A clone's path, the home folder as `~`. */
-const place = (source: string) => revealed(source.replace(/^\/(?:home|Users)\/[^/]+/, "~"));
 
 /** Ideas under the clone each is for, by path, then those for several and for none; newest first within one. */
 function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly onShow: (idea: Idea) => void }) {
@@ -457,11 +457,14 @@ function Row({ idea, onShow }: { readonly idea: Idea; readonly onShow: () => voi
 function One({
 	held,
 	idea,
+	into,
 	onEdit,
 	onGone,
 }: {
 	readonly held: Held;
 	readonly idea: Idea;
+	/** The title of the idea it was merged into. */
+	readonly into: string | undefined;
 	readonly onEdit: () => void;
 	/** It left the list. */
 	readonly onGone: () => void;
@@ -510,6 +513,7 @@ function One({
 					</div>
 				))}
 				<Secondary>{`${who} · ${day(idea.createdAt, locale)}`}</Secondary>
+				{into === undefined ? null : <Secondary>{`${t("into", revealed(into))}. ${t("mergedHint")}`}</Secondary>}
 			</div>
 			<Heading level={3}>{t("sent")}</Heading>
 			<div data-ideas-prompt data-selectable style={{ ...READING, maxBlockSize: "50vh", overflowY: "auto" }}>

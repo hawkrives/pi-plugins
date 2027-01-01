@@ -144,7 +144,8 @@ export async function askModel(
 			// A provider with its own configuration binds each request to the model's definition.
 			if (!(error instanceof PluginError) || error.code !== "pi.providers.needs-model") throw error;
 			const bound = await boundTo(choice, sessions, ctx);
-			if (bound?.kind !== "bound") throw new Error("No session that was read may use the chosen model.");
+			if (bound?.kind !== "bound")
+				throw new Error("No open session that could be asked through may use the chosen model.");
 			headers = (bound.definition as { headers?: Record<string, string> }).headers;
 			auth = await held.authorize({ model: choice.model, revision: bound.revision }, ctx);
 		}

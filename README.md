@@ -36,4 +36,15 @@ The browser tests run only with `CHROMIUM_BIN` set to a Chromium.
 
 Without Nix you need Node 26.15.1 or newer, and `jj` for the jj tests.
 
-To run a Pi from a checkout, install its folder, then **Apply** on the Plugins page after each edit.
+### Previews
+
+`npm run preview` starts a throwaway Pi with this checkout's plugins and some sample data, and prints a sign-in link.
+Run it again after an edit, or for a new link. Each checkout gets its own, at most three at a time.
+`npm run preview:list` lists them; `npm run preview:stop` stops this checkout's and deletes its data
+(`-- <port>`: another's).
+
+- It needs Linux with a systemd user session. With Tailscale, and your user as its operator, it opens from any device
+  on your tailnet (ports 8851 to 8853); else on this machine only.
+- It has its own home folder, and none of your accounts or models. The accounts and the model in the sample data are
+  made up, so what needs a real one (an agent's answer, the quotas, a push to a phone) shows an error.
+- It stops after 12 hours and keeps its data; one whose checkout is gone is deleted the next time any of these run.

@@ -47,7 +47,7 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 		};
 		return JSON.stringify({ changes: [change, { ...change, path: "/skills/evil.md" }] });
 	});
-	const plugins = [...(await installed(dir, ["dreaming"])), TEST_MODEL_PROVIDER];
+	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas", "dreaming"])), TEST_MODEL_PROVIDER];
 	const page = await openPage({ plugins, as: owner, viewport: VIEW }, context);
 	const { browser } = page;
 	const press = async (selector: string) => {
@@ -62,6 +62,7 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 		await press("[data-dreaming-place=Pi]");
 		await browser.type('[data-dreaming-field="mementoUrl"]', memento.url);
 		await browser.type('[data-dreaming-field="tokenFile"]', tokenFile);
+		await press("[data-dreaming-review-loose]");
 		await press("[data-dreaming-save]");
 		await browser.wait('document.querySelector("[data-dreaming-save][disabled]") !== null');
 		await browser.wait('document.querySelector("[data-dreaming-run]").disabled');
@@ -92,6 +93,9 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 		await browser.wait('document.querySelector("[data-dreaming-previewed]") !== null');
 		assert.match(await browser.text("[data-dreaming-previewed]"), /laptop-backups/);
 		assert.match(await browser.text("[data-dreaming-found]"), /Backups run at 02:00\./);
+		// No idea yet: a review's preview has nothing to ask the model.
+		await press("[data-dreaming-review-preview]");
+		await browser.wait('document.querySelector("[data-dreaming-reviewed=preview]") !== null');
 		await press("[data-dreaming-run]");
 		await browser.wait('document.querySelector("[data-dreaming-night=done]") !== null');
 		assert.match(await browser.text("[data-dreaming-nights]"), /Laptop backups/);

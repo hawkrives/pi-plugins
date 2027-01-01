@@ -44,4 +44,6 @@ test("what makes an idea, and what its agent is sent", () => {
 		promptOf({ ...idea, session: "s", by: "Fix login" }),
 		'This task began as an idea that the agent of session "Fix login" recorded on 2026-12-24. The person chose to start it. Check that it still applies before you change anything.\n\nDo it.',
 	);
+	// The person's own, once a model wrote it anew, no longer goes as their words.
+	assert.match(promptOf({ ...idea, rewritten: true }), /that the person recorded .* A model wrote its text anew/);
 });
