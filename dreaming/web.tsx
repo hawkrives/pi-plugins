@@ -34,7 +34,7 @@ import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/p
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
 import { useLayoutEffect, useState } from "react";
 import { IdeasApp } from "../ideas/contract.ts";
-import { NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
+import { NotReady, PageColumn, READING, SELECTABLE, Secondary } from "../shared/page.tsx";
 import {
 	type Board,
 	DreamingApp,
@@ -408,7 +408,7 @@ function Found({ preview: { found, messages: read } }: { readonly preview: Previ
 function Previewed({ preview }: { readonly preview: Preview }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="stretch" data-dreaming-previewed gap="small">
+		<Stack align="stretch" data-dreaming-previewed gap="small" style={SELECTABLE}>
 			<Heading level={2}>{t("previewTitle")}</Heading>
 			<Secondary>{when(preview.at)}</Secondary>
 			<ErrorLine text={preview.error || undefined} />
@@ -427,7 +427,7 @@ function Previewed({ preview }: { readonly preview: Preview }) {
 					</div>
 				</Stack>
 			))}
-			<Dropped dropped={preview.dropped} />
+			<Dropped dropped={preview.dropped} open />
 			<Spent usage={preview.usage} />
 		</Stack>
 	);
@@ -436,7 +436,7 @@ function Previewed({ preview }: { readonly preview: Preview }) {
 function Nights({ nights, editor }: { readonly nights: Board["nights"]; readonly editor: string }) {
 	const { t } = useMessages(messages);
 	return (
-		<Stack align="stretch" data-dreaming-nights gap="medium">
+		<Stack align="stretch" data-dreaming-nights gap="medium" style={SELECTABLE}>
 			<Heading level={2}>{t("nights")}</Heading>
 			{nights.length === 0 ? <Secondary>{t("noNights")}</Secondary> : null}
 			{nights.map((night) => (

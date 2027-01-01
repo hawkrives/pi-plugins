@@ -5,13 +5,13 @@ import { test } from "node:test";
 import type { Idea } from "../../ideas/contract.ts";
 import type { Ask } from "../night.ts";
 import type { Reader, Repo } from "../repos.ts";
-import { CHECKS, headsOf, review, unread } from "../review.ts";
+import { CHECKS, headsOf, type Looked, review, unread } from "../review.ts";
 
 const LINE = "for (let tries = 0; tries < 3; tries++) {";
 const repo: Repo = {
 	source: "/a",
 	head: "h1",
-	commits: [{ commit: "0123456789ab", date: "2027-01-01", title: "fetch: retry" }],
+	commits: [{ commit: "0123456789ab", date: "2027-01-01", at: 100, title: "fetch: retry", files: ["src/fetch.ts"] }],
 	files: new Set(["src/fetch.ts", "src/other.ts"]),
 };
 const reader: Reader = {
@@ -92,6 +92,8 @@ test("an idea partly done is trimmed to what is left", async () => {
 		review(input([idea("One")]), reader, model(named, { verdict: "partly", parts, why: "No test.", ...more }).ask);
 	const [trim] = (await answered({ title: "Test it", text: "Test the retries." })).suggestions;
 	assert.deepEqual([trim!.kind, trim!.keep, trim!.title, trim!.text], ["trim", "One", "Test it", "Test the retries."]);
+	// A title that is too long doesn't lose the rest.
+	assert.equal((await answered({ title: "x".repeat(81), text: "Test it." })).suggestions[0]!.title, "One");
 	assert.deepEqual((await answered({ text: "" })).suggestions, []);
 	assert.deepEqual((await answered({ text: "Test\u{202e} it." })).suggestions, []);
 });
@@ -111,6 +113,40 @@ test("a change shows the files it touched as they are now", async () => {
 	const gone = model({ done: [{ idea: "I1", files: ["R1:../secret", "R2:x"], commits: ["R1:ffffffffffff"] }] });
 	await review(input([idea("One")]), reader, gone.ask);
 	assert.equal(gone.asked.length, 1);
+});
+
+test("it can ask for other files once, and is told which there are", async () => {
+	const sent: { files: { file: string }[]; others: string[]; mayAskForMore: boolean }[] = [];
+	const ask: Ask = async (system, value) => {
+		const first = system.includes("look at closer");
+		if (!first) sent.push(JSON.parse(value));
+		const answer = first ? named : { verdict: "more", files: ["R1:src/other.ts", "R1:src/gone.ts"] };
+		return { text: JSON.stringify(answer), usage: { input: 1, output: 1, cost: 0 } };
+	};
+	const found = await review(input([idea("One")]), reader, ask);
+	assert.deepEqual(
+		sent.map(({ files, others, mayAskForMore }) => [files.map(({ file }) => file), others, mayAskForMore]),
+		[
+			[["R1:src/fetch.ts"], ["R1:src/other.ts"], true],
+			[["R1:src/fetch.ts", "R1:src/other.ts"], [], false],
+		],
+	);
+	// Asking again settles nothing.
+	assert.equal(found.verdicts[0]!.verdict, "open");
+});
+
+test("an idea that names a file changed since is checked, though the model didn't name it", async () => {
+	const names = (more: Partial<Idea>) => idea("One", { text: "Fix src/fetch.ts.", ...more });
+	const checks = async (one: Idea, looked: Looked[] = []) => {
+		const { ask, asked } = model({}, { verdict: "open" });
+		await review({ ideas: [one], repos: [repo], looked }, reader, ask);
+		return asked.filter(({ step }) => step === "check").length;
+	};
+	assert.equal(await checks(names({})), 1);
+	assert.equal(await checks(names({ text: "Fix it." })), 0);
+	// Recorded, or last looked at, after the change.
+	assert.equal(await checks(names({ createdAt: 101 })), 0);
+	assert.equal(await checks(names({}), [{ idea: "One", revision: 1, heads: "h0", at: 101 }]), 0);
 });
 
 test("the same work becomes one idea, and a started one is never rewritten", async () => {

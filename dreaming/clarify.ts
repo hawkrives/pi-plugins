@@ -6,6 +6,7 @@ import type { AskedIdea, Question, Suggested } from "../ideas/contract.server.ts
 import type { Idea } from "../ideas/contract.ts";
 import { clean, parsed, rows, word, words } from "./checks.ts";
 import type { Ask } from "./night.ts";
+import { titleOr } from "./review.ts";
 import { hide } from "./secrets.ts";
 
 /** The most ideas that wait for answers, and the most questions of one. */
@@ -112,7 +113,7 @@ export async function clarify(input: Input, ask: Ask): Promise<Clarified> {
 			asking.push({ idea, questions: more });
 			continue;
 		}
-		const title = word(found.title) || idea.title;
+		const title = titleOr(word(found.title), idea.title);
 		const text = word(found.text);
 		const why = word(found.why).slice(0, 600);
 		if (text === "" || ![title, text, why].every(clean)) {

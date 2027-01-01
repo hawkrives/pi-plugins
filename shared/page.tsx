@@ -14,13 +14,16 @@ const COLUMN: CSSProperties = {
 	marginInline: "auto",
 	padding: "var(--semantic-dimension-space-padding-large)",
 };
+/** Text that can be selected: Pi's pages turn that off. Safari reads only the prefixed one. */
+export const SELECTABLE: CSSProperties = { WebkitUserSelect: "text", userSelect: "text" };
 const SECONDARY: CSSProperties = {
+	...SELECTABLE,
 	color: "var(--semantic-color-text-secondary)",
 	font: "var(--semantic-typography-ui-secondary)",
 	overflowWrap: "anywhere",
 };
 /** Long text a person reads or copies: its lines kept, never wider than the page. */
-export const READING: CSSProperties = { overflowWrap: "anywhere", whiteSpace: "pre-wrap" };
+export const READING: CSSProperties = { ...SELECTABLE, overflowWrap: "anywhere", whiteSpace: "pre-wrap" };
 
 /** An app's page: one reading column that scrolls. */
 export function PageColumn({ children }: { readonly children: ReactNode }) {
