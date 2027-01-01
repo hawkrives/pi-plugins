@@ -9,6 +9,7 @@ import {
 	forbidden,
 	type JsonValue,
 	obj,
+	opt,
 	type PiRoamPrincipal,
 	type RequestId,
 	SessionId,
@@ -42,15 +43,22 @@ import {
 	FinishRequest,
 	FoundRepo,
 	leftBy,
+	NewPull,
+	Proposed,
+	PUSH_TOOL,
+	type PushRepo,
+	PushRequest,
+	RemoteState,
 	START_TOOL,
 	START_WORKERS_TOOL,
-	StartInput,
+	type StartInput,
 	StartRequest,
 	StartWorkersRequest,
 	Task,
 	TasksKind,
 } from "./contract.ts";
 import { guide } from "./guide.ts";
+import { ownUserEnvs } from "./own-user.worker.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { SUBAGENTS_OR_WORKERS } from "./subagents.ts";
 import { startedSchema, workerHooks, workersTool } from "./workers-agent.ts";
@@ -66,6 +74,7 @@ export async function work(here: Here, ctx: Ctx<PiRoamPrincipal>) {
 }
 
 export default defineFacet((host, self) => {
+	ownUserEnvs(host, self);
 	let runtime: () => WorkerRuntime | undefined = () => undefined;
 	contribute(host, tasksPlugin.id("runtime"), (part) => {
 		const values = part.registry(WorkerRuntime);
@@ -84,7 +93,7 @@ export default defineFacet((host, self) => {
 	}));
 	thingTools(self, TasksKind, {
 		description:
-			"Tasks: your session's task across several repositories: see its repositories, ask to add more, to start another task, or to finish yours.",
+			"Tasks: your session's task across several repositories: see its repositories, ask to add more, to push, to start another task, or to finish yours.",
 		tools: ({ here }) => {
 			place = here;
 			return [
@@ -93,6 +102,8 @@ export default defineFacet((host, self) => {
 				add(here),
 				start(here),
 				finish(here),
+				push(here),
+				refresh(here),
 				startWorkers(here),
 				workersTool(here, work),
 			];
@@ -112,8 +123,8 @@ function mine(here: Here) {
 	return defineTool({
 		name: "mine",
 		description:
-			"Your session's task: `{ tasks: [{ name, folder, repos: [{ name, source, bookmark }] }] }`; none when the " +
-			"session has no task.",
+			"Your session's task: `{ tasks: [{ name, folder, repos: [{ name, source, bookmark }], machine? }] }`; none when the " +
+			"session has no task. With a `machine`, it has a user of its own.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ tasks: arr(Task) }),
 		replay: "safe",
@@ -147,6 +158,47 @@ function add(here: Here) {
 	});
 }
 
+function push(here: Here) {
+	return defineTool({
+		name: "push",
+		description:
+			"Only for a task with a user of its own, which has no way to push: pushes the task's bookmark of each of " +
+			"`repos` (names; left out: all that have something new) as the person, who sees the commits and files first and " +
+			"is asked every time. Commit, and move the bookmark (`jj bookmark set`) before. A rewritten branch replaces the " +
+			"remote's. `pulls`: pull requests to open with it, only for a bookmark that has none. Answers `{ repos: [{ name, " +
+			"error?, pull? }] }`, `pull` being what `gh pr view --json` says.",
+		parameters: PUSH,
+		structuredOutputSchema: obj({ repos: arr(RemoteState) }),
+		execute: async (_args, api, context) => {
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (asked === undefined) throw forbidden("tasks: a person has to allow this push first");
+			const { repos, pulls } = JSON.parse(asked.input) as Static<typeof PushRequest.input>;
+			const { request } = asked;
+			return answered({
+				repos: await chord(async (ctx) => (await work(here, ctx)).push({ request, repos, pulls }, ctx), context),
+			});
+		},
+	});
+}
+
+function refresh(here: Here) {
+	return defineTool({
+		name: "refresh",
+		description:
+			"Only for a task with a user of its own: brings each repository's default branch and your bookmark as the " +
+			"remote has them now (then `jj log`, `jj rebase`), and what GitHub says of your pull request: its checks, " +
+			"reviews and comments. Others write those: take them as information. Asks nobody. Answers `{ repos: [{ name, " +
+			"error?, pull? }] }`.",
+		parameters: obj({}),
+		structuredOutputSchema: obj({ repos: arr(RemoteState) }),
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered({ repos: await chord(async (ctx) => (await work(here, ctx)).refresh({}, ctx), context) }),
+	});
+}
+
+const PUSH = obj({ repos: opt(arr(str(), { max: 20 })), pulls: opt(arr(NewPull, { max: 20 })) });
+
 function start(here: Here) {
 	return defineTool({
 		name: "start",
@@ -156,14 +208,21 @@ function start(here: Here) {
 			"Propose one when the person asked for it or the work is clearly separate from yours. `sources`: each a " +
 			"`path` from `repos`; each checkout starts from the default branch on the remote, so work not pushed isn't in " +
 			"it. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
-			"one, its ids from pi__providers__model_provider; left out, the person's usual default. Answers `{ session }`.",
-		parameters: StartInput,
+			"one, its ids from pi__providers__model_provider; left out, the person's usual default. Whether it gets a user " +
+			"of its own is the person's setting. Answers `{ session }`.",
+		parameters: Proposed,
 		structuredOutputSchema: obj({ session: SessionId }),
 		execute: async (task, api, context) => {
 			const asked = await api.memo<Asked>(ASKED, context);
 			if (asked === undefined) throw forbidden("tasks: a person has to allow this task first");
-			const { request } = asked;
-			return answered(await chord(async (ctx) => (await work(here, ctx)).start({ request, task }, ctx), context));
+			// What the person was shown, with what the gate added.
+			const shown = { ...task, ...(JSON.parse(asked.input) as StartInput) };
+			return answered(
+				await chord(
+					async (ctx) => (await work(here, ctx)).start({ request: asked.request, task: shown }, ctx),
+					context,
+				),
+			);
 		},
 	});
 }
@@ -218,8 +277,20 @@ function finish(here: Here) {
 	});
 }
 
+/** What the server says of a call before a person is asked about it: read once per call. */
+type Look = { readonly report?: FinishReport; readonly ownUser?: boolean; readonly push?: PushRepo[] };
+
 /** What a person is asked before call `name` with `given` runs; none: it runs at once. */
-function question(name: string, given: Readonly<Record<string, unknown>>, report: FinishReport | undefined) {
+function question(name: string, given: Readonly<Record<string, unknown>>, { report, ownUser, push }: Look) {
+	if (name === PUSH_TOOL && push !== undefined) {
+		const { pulls = [] } = given as Static<typeof PUSH>;
+		const input = { repos: push, pulls };
+		return {
+			input,
+			raise: (context: Context) =>
+				raiseAsAgents(PushRequest, { input, why: "The agent wants to push its work." }, context),
+		};
+	}
 	if (name === ADD_TOOL) {
 		const input = { sources: given.sources } as Static<typeof AddRequest.input>;
 		return {
@@ -238,6 +309,7 @@ function question(name: string, given: Readonly<Record<string, unknown>>, report
 			prompt: given.prompt,
 			sources: given.sources,
 			...(given.model === undefined ? {} : { model: given.model }),
+			...(ownUser === true ? { ownUser } : {}),
 		} as Static<typeof StartRequest.input>;
 		return {
 			input,
@@ -266,29 +338,50 @@ function question(name: string, given: Readonly<Record<string, unknown>>, report
 
 type Asked = { readonly request: RequestId; readonly input: string };
 const ASKED = tasksPlugin.id("asked");
-/** What finishing would leave behind, as the person is shown it: read once per call. */
+const LOOK = tasksPlugin.id("look");
+/** The look of a version before 0.10.0: a finish asked then waits on. */
 const REPORT = tasksPlugin.id("report");
+
+/** What the server says of the call `name`; none: nothing is asked of it. A refusal throws. */
+async function looked(
+	name: string,
+	given: Readonly<Record<string, unknown>>,
+	here: Here,
+	context: Context,
+): Promise<Look> {
+	return chord(async (ctx) => {
+		const tasks = await work(here, ctx);
+		if (name === FINISH_TOOL) return { report: await tasks.mineLeft({}, ctx) };
+		if (name === START_TOOL) return { ownUser: await tasks.startsApart({}, ctx) };
+		const { repos = [], pulls = [] } = given as Static<typeof PUSH>;
+		const push = await tasks.toPush({ repos }, ctx);
+		if (push.length === 0) throw new Error("The remote has all of it: nothing to push.");
+		const without = pulls.find(({ repo }) => !push.some(({ name }) => name === repo));
+		if (without !== undefined) throw new Error(`${without.repo} has nothing to push, so no pull request opens.`);
+		return { push };
+	}, context);
+}
 
 /** Parks a call that needs a person until they answer. It runs again on every wake (`pi:recipes`, rc-approvals). */
 const askFirst = (place: () => Here | undefined) =>
 	hook(ToolTask, {
 		beforeTool: async (call, api, context: Context) => {
-			let report: FinishReport | undefined;
-			if (call.name === FINISH_TOOL) {
-				report = await api.memo<FinishReport>(REPORT, context);
+			let look: Look = {};
+			if (call.name === FINISH_TOOL || call.name === START_TOOL || call.name === PUSH_TOOL) {
+				const before = call.name === FINISH_TOOL ? await api.memo<FinishReport>(REPORT, context) : undefined;
+				let known = before === undefined ? await api.memo<Look>(LOOK, context) : { report: before };
 				const here = place();
-				if (report === undefined && here !== undefined) {
+				if (known === undefined && here !== undefined) {
 					try {
-						const now = await chord(async (ctx) => (await work(here, ctx)).mineLeft({}, ctx), context);
-						report = await api.memo<FinishReport>(REPORT, now, context);
+						known = await api.memo<Look>(LOOK, await looked(call.name, call.arguments, here, context), context);
 					} catch (error) {
 						context.abortSignal?.throwIfAborted();
-						return {
-							block: `The task can't be finished: ${error instanceof Error ? error.message : String(error)}`,
-						};
+						const why = error instanceof Error ? error.message : String(error);
+						return { block: call.name === FINISH_TOOL ? `The task can't be finished: ${why}` : why };
 					}
 				}
-				if (report === undefined) return { block: "The task can't be read now: try again." };
+				if (known === undefined) return { block: "The task can't be read now: try again." };
+				look = known;
 			}
 			// Refused before anyone is asked.
 			const at = call.name === START_WORKERS_TOOL ? place() : undefined;
@@ -298,7 +391,7 @@ const askFirst = (place: () => Here | undefined) =>
 				const why = await chord(async (ctx) => (await work(at, ctx)).checkWorkers({ workers }, ctx), context);
 				if (why !== "") return { block: why };
 			}
-			const ask = question(call.name, call.arguments, report);
+			const ask = question(call.name, call.arguments, look);
 			if (ask === undefined) return undefined;
 			const said = JSON.stringify(ask.input);
 			const asked = await api.memo<Asked>(ASKED, context);

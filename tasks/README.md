@@ -48,11 +48,49 @@ one task; workers are for work that needs its own checkouts or pull request, tha
 
 A worker's session looks for its own open requests every two seconds while it runs, since Pi tells no plugin of them.
 
+## A user of its own
+
+By default a task's agent works as you: with your files, SSH keys, logins and sudo. A task can have a user of its own
+instead, which systemd makes for it alone and takes away with it. Choose **A user of its own** under New task, or make it
+the usual choice in Settings. Both show only where the machine is set up for it (below).
+
+- **What it has**: a home with a clone of each repository, git, jj and Nix, the network, and the model. It is a machine
+  to Pi, so terminals, Files and the Changes tab work, and its programs outlive a restart of Pi.
+- **What it hasn't**: your files and logins, sudo, rootless containers, This device, agent to agent, MCP servers that Pi
+  runs, and the tools of plugins this one doesn't know. To give a session one of those, enable it in the session's
+  Settings. An agent can ask you for Admin there: with it, it can enable anything, so say no.
+- **Pushing**: it can't. `natsume__tasks__tasks__push` asks you every time, and shows the commits, the files, what a
+  rewritten branch replaces, and whether GitHub Actions workflows change. Pi then pushes from your clone, as you, and
+  opens the pull request. All of that is read from your clone, where the commits are brought first, not from the agent.
+- **Fetching**: `natsume__tasks__tasks__refresh` brings in the remote's default branch and the state, checks, reviews and
+  comments of the task's own pull request.
+- **Finishing** brings commits that aren't pushed to your clone, on the task's bookmark, before it deletes the user.
+- **Tasks from such a task** get a user of their own too. It can't have workers, since the two would have to talk.
+
+It still reaches the network as this machine, services here that ask for no login, and the Nix store, where the source
+of every flake built here can be read. Code it wrote runs as you once you run it: review before you do.
+
+### Setting a machine up
+
+Pi needs these units, and `PI_TASK_SOCKETS=/run/pi-task` in its server's environment. `<user>` is the one Pi runs as, and
+an instance is 12 hex digits.
+
+- `pi-task@.socket`: `ListenStream=/run/pi-task/%i.sock`, `SocketUser=<user>`, `SocketMode=0600`, `RemoveOnStop=yes`.
+- `pi-task@.service`: `DynamicUser=yes`, `User=pi-task-%i`, `StateDirectory=pi-task/%i`, `HOME` and `ExecPaths=` at
+  `/var/lib/private/pi-task/%i`, `ProtectHome=yes`, `ProtectProc=invisible`, and a slice with a memory limit. It takes the
+  socket (`socat ACCEPT-FD:3,fork EXEC:…`) and, for each connection, reads one line, the token, and runs
+  `pi-env serve --token <token>`, the daemon that comes with the Pi that connects.
+- `pi-task-remove@.service`, a oneshot as root: stops the two, then `systemctl clean --what=state pi-task@%i.service`.
+- A polkit rule that lets `<user>` start `pi-task@….socket` and `pi-task-remove@….service`, and nothing else.
+- If a proxy signs people in by headers, as for [Tailscale sign-in](../tailscale-sign-in/README.md), a firewall rule that
+  keeps every user but the proxy's and `<user>` off Pi's port.
+
 ## What it does to your clones
 
 - A clone that only has git becomes a colocated jj repository the first time a task uses it.
 - A partial clone is made whole, since jj can't download what it lacks.
-- Each task adds a workspace and a bookmark. Finishing removes the workspace, and the bookmark once the default branch
+- A task with a user of its own leaves no workspace: only `refs/pi-task/…`, the commits it asked to push.
+- Each other task adds a workspace and a bookmark. Finishing removes the workspace, and the bookmark once the default branch
   has all of its work. After a squash merge the bookmark can stay, unless [MR watch](../mr-watch/README.md) is on.
 
 A repository needs a remote with a default branch.
@@ -60,6 +98,6 @@ A repository needs a remote with a default branch.
 ## Settings
 
 At the bottom of the Tasks page: where to look for repositories (`~`), the folder for tasks (`~/tasks`) and the
-bookmarks' name (`task/{task}`).
+bookmarks' name (`task/{task}`), and whether new tasks get a user of their own.
 
 The rules for workspaces and finishing come from mosa, a tool for the same in Rex.

@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.0]
+
+- A task can have a user of its own, on a Linux machine set up for it: its agent can't reach your files, logins, sudo or
+  other sessions. Choose it when you start a task, or for all new ones in Settings.
+- Such a task pushes, and opens pull requests, only through you: you see the commits and files first, each time.
+
 ## [0.9.0]
 
 - Finish a task from its session's menu in the sidebar. A sheet over the session shows how it goes: it finishes at once

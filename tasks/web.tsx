@@ -7,11 +7,13 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	appView,
+	CheckRow,
 	ErrorLine,
 	homePath,
 	navigate,
 	pageHold,
 	type RequestFormProps,
+	RowList,
 	requestForm,
 	type ThingViewProps,
 	thingPage,
@@ -37,11 +39,16 @@ import {
 	useState,
 } from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
+import { revealed } from "../shared/revealed.ts";
 import {
 	AddRequest,
 	type FinishReport,
 	FinishRequest,
 	type FoundRepo,
+	type NewPull,
+	OwnUser,
+	type PushRepo,
+	PushRequest,
 	type StartInput,
 	StartRequest,
 	StartWorkersRequest,
@@ -55,7 +62,7 @@ import {
 import { TaskParts } from "./contract.web.ts";
 import { FinishHold, finishAction } from "./finish.tsx";
 import { TasksIcon } from "./icon.tsx";
-import { Left } from "./left.tsx";
+import { Details, Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
@@ -72,6 +79,12 @@ export default defineFacet((host, self) => {
 		views: [],
 		configuration: true,
 	});
+	thingPage(self, OwnUser, {
+		title: messages.message("ownUser"),
+		icon: TasksIcon,
+		views: [],
+		configuration: true,
+	});
 	appView(self, { id: TasksApp, title: messages.message("title"), icon: TasksIcon, component: TasksPage });
 	homePart(self, { slot: "tile", part: tasksPlugin.id("tile"), component: TasksTile });
 	self.contribute(CodingRailSections, [
@@ -81,6 +94,7 @@ export default defineFacet((host, self) => {
 	pageHold(self, FinishHold);
 	requestForm(self, AddRequest);
 	requestForm(self, StartRequest, StartForm);
+	requestForm(self, PushRequest, PushForm);
 	requestForm(self, StartWorkersRequest, WorkersForm);
 	requestForm(self, FinishRequest, FinishForm);
 	self.contribute(Translations, messages.translations);
@@ -106,6 +120,9 @@ function StartForm({
 					</div>
 				))}
 				<Model at={workspace} choice={input.model} />
+				<div data-tasks-runs-as={input.ownUser ? "own" : "you"}>
+					<Secondary>{t(input.ownUser ? "ownUser" : "asYou")}</Secondary>
+				</div>
 			</div>
 			<div data-selectable style={{ ...READING, maxBlockSize: "24rem", overflowY: "auto" }}>
 				{input.prompt}
@@ -117,6 +134,70 @@ function StartForm({
 					</Button>
 					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
 						{t("decline")}
+					</Button>
+				</Stack>
+			) : null}
+		</Stack>
+	);
+}
+
+/** All that goes to the remote, then the choice. */
+function PushForm({
+	input,
+	canAnswer,
+	pending,
+	refreshing,
+	answer,
+}: RequestFormProps<{ repos: PushRepo[]; pulls: NewPull[] }, { allow: boolean }>) {
+	const { t } = useMessages(messages);
+	return (
+		<Stack align="stretch" data-tasks-push-request gap="large">
+			{input.repos.map((repo) => {
+				const pull = input.pulls.find((each) => each.repo === repo.name);
+				const files = repo.more > 0 ? [...repo.files, t("pushMore", repo.more)] : repo.files;
+				return (
+					<Stack align="stretch" data-tasks-push={repo.name} gap="small" key={repo.name}>
+						<div style={{ overflowWrap: "anywhere" }}>
+							<strong>{repo.name}</strong>
+							<div>
+								<Secondary>{t("pushTo", repo.bookmark, repo.remote)}</Secondary>
+							</div>
+						</div>
+						{repo.workflows ? <ErrorLine text={t("pushWorkflows")} /> : null}
+						{repo.commits.length === 0 ? null : <Details lines={repo.commits} title={t("pushCommits")} />}
+						{repo.replaced.length === 0 ? null : <Details lines={repo.replaced} title={t("pushReplaced")} />}
+						{/* The list's own room: a scrolling box cuts off what hangs outside it. */}
+						<div
+							style={{
+								maxBlockSize: "16rem",
+								overflowY: "auto",
+								paddingInlineStart: "var(--semantic-dimension-space-padding-x-small)",
+							}}
+						>
+							<Details lines={files} title={t("pushFiles")} />
+						</div>
+						{pull === undefined ? null : (
+							<div data-selectable>
+								<Secondary>{t("pushPull", pull.draft === true)}</Secondary>
+								<div style={READING}>
+									<strong>{revealed(pull.title)}</strong>
+								</div>
+								<div style={{ ...READING, maxBlockSize: "16rem", overflowY: "auto" }}>
+									{revealed(pull.body)}
+								</div>
+							</div>
+						)}
+					</Stack>
+				);
+			})}
+			<Secondary>{t("pushesAs")}</Secondary>
+			{canAnswer || refreshing ? (
+				<Stack direction="row" gap="small" wrap="wrap">
+					<Button data-tasks-allow disabled={refreshing} onClick={() => answer({ allow: true })} pending={pending}>
+						{t("allowPush")}
+					</Button>
+					<Button disabled={pending || refreshing} hierarchy="tertiary" onClick={() => answer({ allow: false })}>
+						{t("declinePush")}
 					</Button>
 				</Stack>
 			) : null}
@@ -268,9 +349,18 @@ function TasksPage() {
 	return (
 		<PageColumn>
 			<Current held={held} />
-			<NewTask held={held} />
-			<SettingsForm held={held} />
+			<Starting held={held} />
 		</PageColumn>
+	);
+}
+
+function Starting({ held }: { readonly held: HeldTasks }) {
+	const possible = useOwnUsers(held);
+	return (
+		<>
+			<NewTask held={held} possible={possible} />
+			<SettingsForm held={held} possible={possible} />
+		</>
 	);
 }
 
@@ -283,7 +373,23 @@ function Labelled({ label, children }: { readonly label: string; readonly childr
 	);
 }
 
-function NewTask({ held }: { readonly held: HeldTasks }) {
+/** Whether this computer can give a task a user of its own; `false` while it isn't known. */
+function useOwnUsers(held: HeldTasks): boolean {
+	const asking = useAction(held);
+	const [possible, setPossible] = useState(false);
+	const ask = useEffectEvent(async () => {
+		const manage = held.can.manage;
+		if (manage === undefined) return;
+		const result = await asking.run((ctx) => manage.ownUsers({}, ctx));
+		if (result.kind === "done") setPossible(result.value);
+	});
+	useEffect(() => {
+		void ask();
+	}, []);
+	return possible;
+}
+
+function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possible: boolean }) {
 	const { t } = useMessages(messages);
 	const manage = held.can.manage;
 	const links = useLinks();
@@ -295,6 +401,9 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 	const [prompt, setPrompt] = useState("");
 	const [place, setPlace] = useState<WorkspaceId>();
 	const [model, setModel] = useState<ModelChoice>();
+	/** Whether it gets a user of its own, once chosen here. */
+	const [apart, setApart] = useState<boolean>();
+	const ownUser = possible && (apart ?? held.data.settings.ownUser === true);
 	const offered = useSessionModels(place, "new");
 	const models = offered.kind === "ready" ? offered.rows : undefined;
 	// The picker waits and says it has none by itself: a failure it can't tell.
@@ -319,7 +428,9 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 	if (manage === undefined) return null;
 	const start = async () => {
 		const chosen = shownModel === null ? {} : { model: shownModel };
-		const result = await starting.run((ctx) => manage.create({ name, prompt, sources: [...picked], ...chosen }, ctx));
+		const result = await starting.run((ctx) =>
+			manage.create({ name, prompt, sources: [...picked], ownUser, ...chosen }, ctx),
+		);
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
 	return (
@@ -339,6 +450,17 @@ function NewTask({ held }: { readonly held: HeldTasks }) {
 					<ErrorLine text={noModels} />
 				)}
 			</Fieldset.Root>
+			{possible ? (
+				<RowList>
+					<CheckRow
+						checked={ownUser}
+						data={{ "data-tasks-own-user": "" }}
+						description={t("ownUserNote")}
+						label={t("ownUser")}
+						onChange={setApart}
+					/>
+				</RowList>
+			) : null}
 			<ClonePicker
 				clearLabel={t("clearFilter")}
 				clones={found}
@@ -460,6 +582,11 @@ function TaskRow({
 						<TaskStateLabel state={state} />
 					</Stack>
 					<Secondary>{task.repos.map((repo) => repo.name).join(", ")}</Secondary>
+					{task.machine === undefined ? null : (
+						<div data-tasks-apart>
+							<Secondary>{t("ownUser")}</Secondary>
+						</div>
+					)}
 				</div>
 				<Button
 					aria-label={t("openTask", task.name)}
@@ -497,21 +624,26 @@ function TaskRow({
 	);
 }
 
-type Draft = { readonly roots: string; readonly folder: string; readonly bookmark: string };
+type Draft = {
+	readonly roots: string;
+	readonly folder: string;
+	readonly bookmark: string;
+	readonly ownUser: boolean;
+};
 
-function SettingsForm({ held }: { readonly held: HeldTasks }) {
+function SettingsForm({ held, possible }: { readonly held: HeldTasks; readonly possible: boolean }) {
 	const { t } = useMessages(messages);
 	const { settings } = held.data;
 	const manage = held.can.manage;
 	const action = useAction(held);
-	const saved: Draft = { ...settings, roots: settings.roots.join(", ") };
+	const saved: Draft = { ...settings, roots: settings.roots.join(", "), ownUser: settings.ownUser === true };
 	const now = JSON.stringify(settings);
 	/** What the person typed, and the settings they typed it over; none: the fields follow what is saved. */
 	const [edit, setEdit] = useState<{ readonly draft: Draft; readonly over: string }>();
 	if (manage === undefined) return null;
-	const { roots, folder, bookmark } = edit?.draft ?? saved;
+	const { roots, folder, bookmark, ownUser } = edit?.draft ?? saved;
 	const type = (change: Partial<Draft>) =>
-		setEdit({ draft: { roots, folder, bookmark, ...change }, over: edit?.over ?? now });
+		setEdit({ draft: { roots, folder, bookmark, ownUser, ...change }, over: edit?.over ?? now });
 	const changed = edit !== undefined && edit.over !== now;
 	const save = async () => {
 		// Saved elsewhere meanwhile: the first press only says that the person has seen it.
@@ -520,6 +652,7 @@ function SettingsForm({ held }: { readonly held: HeldTasks }) {
 			roots: roots.split(",").flatMap((root) => (root.trim() === "" ? [] : [root.trim()])),
 			folder: folder.trim(),
 			bookmark: bookmark.trim(),
+			ownUser,
 		};
 		const result = await action.run((ctx) => manage.configure(next, ctx));
 		if (result.kind === "done") setEdit(undefined);
@@ -537,6 +670,16 @@ function SettingsForm({ held }: { readonly held: HeldTasks }) {
 				<Labelled label={t("bookmark")}>
 					<Input onValueChange={(value: string) => type({ bookmark: value })} value={bookmark} />
 				</Labelled>
+				{possible ? (
+					<RowList>
+						<CheckRow
+							checked={ownUser}
+							data={{ "data-tasks-own-user-usually": "" }}
+							label={t("ownUserUsually")}
+							onChange={(on) => type({ ownUser: on })}
+						/>
+					</RowList>
+				) : null}
 				{changed ? <ErrorLine text={t("settingsChanged", saved.roots, saved.folder, saved.bookmark)} /> : null}
 				<Stack direction="row" gap="small">
 					<Button

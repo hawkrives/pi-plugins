@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.1]
+
+- A task with a user of its own (Tasks 0.10.0) is watched like any other, but never marked ready to finish: its checkouts
+  are out of reach.
+
 ## [0.7.0]
 
 - A view beside a session, in its "+" menu: what the session watches and how it stands, where you can mute one or stop

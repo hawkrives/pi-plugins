@@ -60,6 +60,9 @@ const PAUSED =
 	"Don't answer this: wait for the person, who can write to either session to go on. News of a worker that comes " +
 	"meanwhile isn't sent: once the person writes, look at `workers`.";
 
+/** A worker and its coordinator message each other, which would lead out of the task's own user. */
+const APART = "A task with a user of its own can't have workers: use subagents, or propose a task.";
+
 /** What the worker is told it is, after its prompt. */
 function brief(coordinator: Task): string {
 	return (
@@ -125,6 +128,7 @@ export function workerMethods({ tasks, change, caller, allowed, start, server, t
 			const coordinator = taskOf(session);
 			if (coordinator === undefined) throw refused("this session has no task");
 			if (coordinator.coordinator !== undefined) throw refused("a worker can't have workers");
+			if (coordinator.machine !== undefined) throw refused(APART);
 			const author = { kind: "agent", session, name: coordinator.name } as const;
 			const started = [];
 			// One at a time: each makes workspaces in the same clones.
@@ -146,6 +150,7 @@ export function workerMethods({ tasks, change, caller, allowed, start, server, t
 			const coordinator = taskOf(caller());
 			if (coordinator === undefined) return "This session has no task: only a task can have workers.";
 			if (coordinator.coordinator !== undefined) return "A worker can't have workers.";
+			if (coordinator.machine !== undefined) return APART;
 			const names = new Set<string>();
 			for (const { name, sources } of workers) {
 				if (slugOf(name) === "") return `${JSON.stringify(name)}: a name needs a letter or a digit.`;

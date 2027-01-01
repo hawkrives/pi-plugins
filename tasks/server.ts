@@ -16,10 +16,12 @@ import {
 	SessionRequests,
 	sessionOf,
 	str,
+	type ThingId,
 	ThingsList,
 	until,
 	Workspace,
 	type WorkspaceId,
+	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Project } from "@earendil-works/pi-roam/v1/coding";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
@@ -27,6 +29,7 @@ import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
 import {
 	admitOwner,
 	type ExecutionEnv,
+	makeThing,
 	makeWorkspace,
 	OneThing,
 	RequestOutcomeOf,
@@ -41,12 +44,17 @@ import { type VcsBackend, VcsBackends, vcsBackend } from "@earendil-works/pi-roa
 import { AgentKind, type ServerInput, SessionControl, SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { archive } from "../shared/archive.ts";
 import { taskBackend } from "./backend.ts";
+import { ANYWHERE, cloneAt, keep, makeCheckout, push, pushOf, tell } from "./carry.ts";
 import { MergedWorkSources } from "./contract.server.ts";
 import {
 	AddRequest,
 	type FinishReport,
 	FinishRequest,
 	leftBy,
+	type NewPull,
+	OwnUser,
+	PushRequest,
+	type RemoteState,
 	Settings,
 	StartRequest,
 	StartWorkersRequest,
@@ -57,26 +65,29 @@ import {
 } from "./contract.ts";
 import { othersIn } from "./files.ts";
 import { MARKER, markerText } from "./marker.ts";
+import { fence, serveOwnUsers } from "./own-user.server.ts";
+import { socketFolder } from "./own-user.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
-import { refused } from "./run.ts";
+import { jj, refused, run } from "./run.ts";
 import { addRepo, committedHead, finishRepo, namedIn, stateOf, undoRepo } from "./work.ts";
 import { workerMethods } from "./workers.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
-/** Version 2: a task may be a worker (`coordinator` and what goes with it, all optional). */
+/** Version 2: a task may be a worker (`coordinator` and what goes with it). Version 3: it may have a `machine`. All optional. */
 const TasksValue = tasksPlugin.thingValue(TasksKind, "list", {
-	version: 2,
+	version: 3,
 	schema: arr(Task),
 	empty: [],
-	// Version 1's tasks are version 2's with no coordinator.
 	migrate: (old) => old as Task[],
 });
 const SettingsValue = tasksPlugin.thingValue(TasksKind, "settings", {
-	version: 1,
+	// Version 2: `ownUser`, optional.
+	version: 2,
 	schema: Settings,
 	empty: { roots: ["~"], folder: "~/tasks", bookmark: "task/{task}" },
+	migrate: (old) => old as Settings,
 });
 /** The project the tasks' sessions live in (`""`: not made yet). */
 const ProjectValue = tasksPlugin.thingValue(TasksKind, "project", { version: 1, schema: str(), empty: "" });
@@ -99,7 +110,8 @@ export default defineFacet((host, self) => {
 		self,
 		taskBackend(() => backends()),
 	);
-	serveRequestTypes(self, [AddRequest, FinishRequest, StartRequest, StartWorkersRequest]);
+	serveRequestTypes(self, [AddRequest, FinishRequest, PushRequest, StartRequest, StartWorkersRequest]);
+	serveOwnUsers(host);
 	host.serve(MergedWorkSources, { compose: (table) => table.flatMap(({ value }) => value) });
 
 	thingServer(host, TasksKind, {
@@ -122,6 +134,19 @@ export default defineFacet((host, self) => {
 				const at = await reachMachine(things, machines.value, await things.pi({}, ctx), machine, ctx);
 				if (at === undefined) throw refused("this device can't be reached");
 				return { machine, env: at.env };
+			};
+			/** Where a task's folder is: this device, or the task's own user. Also for an archived session. */
+			const folderOf = async (task: Task, here: ExecutionEnv, ctx: ServerCtx): Promise<ExecutionEnv> => {
+				if (task.machine === undefined) return here;
+				const at = await machines.value.reach(task.machine as MachineId, OwnUser.name, ctx);
+				if (at === undefined) throw refused(`${task.name}: its user can't be reached`);
+				return at.env;
+			};
+			/** The calling agents' task, which has a user of its own. */
+			const ownUserTask = (): Task => {
+				const task = taskOf(ownSession());
+				if (task.machine === undefined) throw refused("this task works as the person: use git or gh itself");
+				return task;
 			};
 			/** What has landed of `repo` by ways jj can't see; a source that fails adds nothing. */
 			const landedOf = async (env: ExecutionEnv, repo: TaskRepo, ctx: ServerCtx): Promise<string[]> => {
@@ -235,14 +260,104 @@ export default defineFacet((host, self) => {
 				await project.update(() => workspace, ctx);
 				return workspace;
 			};
-			const reportOf = async (env: ExecutionEnv, task: Task, ctx: ServerCtx): Promise<FinishReport> => {
-				const { folder, slug, repos } = task;
-				return {
-					repos: await Promise.all(
-						repos.map(async (repo) => stateOf(env, folder, slug, repo, ctx, await landedOf(env, repo, ctx))),
-					),
-					others: await othersIn(env, folder, repos, ctx),
+			const reportOf = async (here: ExecutionEnv, task: Task, ctx: ServerCtx): Promise<FinishReport> => {
+				const { folder, slug, repos, machine } = task;
+				let env: ExecutionEnv;
+				try {
+					env = await folderOf(task, here, ctx);
+				} catch (error) {
+					ctx.abortSignal?.throwIfAborted();
+					const details = [error instanceof Error ? error.message : String(error)];
+					return { repos: repos.map(({ name }) => ({ name, state: "broken", details })), others: [] };
+				}
+				const state = async (repo: TaskRepo) => {
+					const landed = await landedOf(here, repo, ctx);
+					if (machine === undefined) return stateOf(env, folder, slug, repo, ctx, landed);
+					// Its user can't reach a private remote, and has the only copy of every commit.
+					return stateOf(env, folder, slug, repo, ctx, landed, ANYWHERE, async () =>
+						tell(here, await cloneAt(here, repo.source, ctx), env, `${folder}/${repo.name}`, repo.bookmark, ctx),
+					);
 				};
+				return { repos: await Promise.all(repos.map(state)), others: await othersIn(env, folder, repos, ctx) };
+			};
+			/** Adds `repos` to the folder of a task with its own user, as checkouts that are clones of their own. */
+			const addOwn = async (
+				here: ExecutionEnv,
+				env: ExecutionEnv,
+				{ slug, name, folder }: Pick<Task, "slug" | "name" | "folder">,
+				before: readonly TaskRepo[],
+				repos: readonly TaskRepo[],
+				ctx: ServerCtx,
+			): Promise<void> => {
+				try {
+					for (const repo of repos) await makeCheckout(here, env, `${folder}/${repo.name}`, slug, repo, ctx);
+					const text = markerText({ task: name, repos: [...before, ...repos], ownUser: true });
+					const wrote = await env.writeFile(`${folder}/${MARKER}`, text, ctx);
+					if (!wrote.ok) throw refused(`${folder}/${MARKER}: ${wrote.error.message}`);
+				} catch (error) {
+					for (const { name } of repos) {
+						await env.remove(`${folder}/${name}`, { recursive: true, force: true }, ctx);
+					}
+					throw error;
+				}
+			};
+			/** Gives `session`, cut off from this device, a user of its own, and the task's folder there. */
+			const ownUserFor = async (
+				here: ExecutionEnv,
+				session: SessionId,
+				{ slug, name }: Pick<Task, "slug" | "name">,
+				repos: readonly TaskRepo[],
+				person: PersonId,
+				ctx: ServerCtx,
+			): Promise<{ machine: string; folder: string }> => {
+				const workspace = session as string as WorkspaceId;
+				await fence(workspace, ctx);
+				const made = await makeThing(
+					await ctx.get(Things, {}),
+					OwnUser,
+					{ workspace, name: `${name}'s own user`.slice(0, 200), input: {}, by: { kind: "person", person } },
+					ctx,
+				);
+				const machine = made.thing as string;
+				const at = await machines.value.reach(machine as MachineId, OwnUser.name, ctx);
+				if (at === undefined) throw refused("the task's user can't be reached");
+				const folder = `${at.home}/${slug}`;
+				const dir = await at.env.createDir(folder, { recursive: true }, ctx);
+				if (!dir.ok) throw refused(`${folder}: ${dir.error.message}`);
+				await addOwn(here, at.env, { slug, name, folder }, [], repos, ctx);
+				const list = await ctx.get(ThingsList, { workspace, kind: AgentKind.name, from: "" });
+				const { rows } = await until(list.list, (now) => now.rows.length > 0, ctx);
+				const agent = await ctx.get(AgentKind.contract, { workspace, thing: idOf(AgentKind, rows[0]!)! });
+				const configure = withTicks(agent, "configure");
+				if (configure === undefined) throw refused("the session can't be moved to the task's user");
+				await configure.moveLocation({ location: { machine: machine as MachineId, folder } }, ctx);
+				return { machine, folder };
+			};
+			/** Opens `pull` for the pushed `repo`, as the person; answers what `gh` says of it. */
+			const openPull = async (
+				here: ExecutionEnv,
+				repo: TaskRepo,
+				{ remote, trunk, pull }: { remote: string; trunk: string; pull: NewPull },
+				ctx: ServerCtx,
+			): Promise<void> => {
+				const args = ["--head", repo.bookmark, "--base", trunk, "--title", pull.title, "--body", pull.body];
+				const draft = pull.draft === true ? ["--draft"] : [];
+				await run(here, repo.source, ["gh", "pr", "create", "-R", remote, ...args, ...draft], ctx, 120);
+			};
+			/** What `gh` says of the pull request of `repo`'s bookmark; none: there is none, or it can't tell. */
+			const pullOf = async (here: ExecutionEnv, repo: TaskRepo, ctx: ServerCtx): Promise<string | undefined> => {
+				const fields = "url,state,isDraft,mergeable,reviewDecision,statusCheckRollup,reviews,comments";
+				try {
+					const git = (await jj(here, repo.source, ["git", "root"], ctx)).trim();
+					const { remote } = await cloneAt(here, repo.source, ctx);
+					const get = ["git", `--git-dir=${git}`, "remote", "get-url", remote];
+					const url = (await run(here, repo.source, get, ctx)).trim().replace(/^(https?:\/\/)[^/@]*@/, "$1");
+					const view = ["gh", "pr", "view", repo.bookmark, "-R", url, "--json", fields];
+					return (await run(here, repo.source, view, ctx)).trim().slice(0, 30_000);
+				} catch {
+					ctx.abortSignal?.throwIfAborted();
+					return undefined;
+				}
 			};
 
 			/**
@@ -267,6 +382,7 @@ export default defineFacet((host, self) => {
 					text,
 					sources,
 					model,
+					ownUser = false,
 					worker,
 					like,
 				}: {
@@ -274,6 +390,7 @@ export default defineFacet((host, self) => {
 					text: string;
 					sources: readonly string[];
 					model: ModelChoice | undefined;
+					ownUser?: boolean;
 					/** An agent asked: its session, whose model the task takes where no default names one. */
 					like?: SessionId;
 					/** A worker: whose, and whether its checkouts start from that task's commits. */
@@ -285,6 +402,8 @@ export default defineFacet((host, self) => {
 				return whole(async (ctx) => {
 					const slug = slugOf(name);
 					if (slug === "") throw refused("The name needs a letter or a digit.");
+					if (ownUser && socketFolder() === undefined)
+						throw refused("This computer can't give a task a user of its own.");
 					const { env, machine } = await deviceOf(ctx);
 					const root = await fullPath(env, settings.value.value.folder, ctx);
 					const folder = `${root}/${slug}`;
@@ -301,15 +420,25 @@ export default defineFacet((host, self) => {
 						if (bases.size === 0)
 							throw refused("None of its repositories is in this task: start from the default.");
 					}
-					const made = await env.createDir(folder, { recursive: true }, ctx);
+					if (ownUser) {
+						for (const { source, bookmark } of repos) {
+							if (await namedIn(env, source, slug, bookmark, ctx))
+								throw refused(`${source} has a workspace or a bookmark for ${slug} already`);
+						}
+						if (tasks.value.value.some((task) => task.slug === slug))
+							throw refused(`there is a task named ${slug}`);
+					}
+					// A session starts in a folder on this device; one with its own user moves before its agent hears anything.
+					const made = await env.createDir(ownUser ? root : folder, { recursive: true }, ctx);
 					if (!made.ok) throw refused(`${folder}: ${made.error.message}`);
 					try {
-						await addAll(env, { slug, name, folder, ...coordinator }, [], repos, ctx, bases);
+						if (!ownUser) await addAll(env, { slug, name, folder, ...coordinator }, [], repos, ctx, bases);
 					} catch (error) {
 						await env.remove(folder, { recursive: true, force: true }, ctx);
 						throw error;
 					}
-					let session: SessionId;
+					let session: SessionId | undefined;
+					let own: { machine: string; folder: string } | undefined;
 					try {
 						const place = await placeFor(person, root, machine, ctx);
 						const chosen = model ?? (like === undefined ? undefined : await modelWithout(place, like, ctx));
@@ -320,16 +449,24 @@ export default defineFacet((host, self) => {
 								workspace: place,
 								name,
 								input: {
-									location: { kind: "folder", location: { machine, folder } },
+									location: { kind: "folder", location: { machine, folder: ownUser ? root : folder } },
 									...(chosen === undefined ? {} : { model: chosen }),
 								},
 								by: { kind: "person", person },
 							},
 							ctx,
 						);
-						session = sessionOf(workspace);
-						await tasks.update((now) => [...now, { session, name, slug, folder, repos, ...coordinator }], ctx);
+						const at = sessionOf(workspace);
+						session = at;
+						if (ownUser) own = await ownUserFor(env, at, { slug, name }, repos, person, ctx);
+						const task = { session: at, name, slug, folder, repos, ...coordinator, ...own };
+						await tasks.update((now) => [...now, task], ctx);
 					} catch (error) {
+						if (ownUser) {
+							// The session takes its user along.
+							if (session !== undefined) await forgetSession(session, ctx);
+							throw error;
+						}
 						for (const repo of repos) await undoRepo(env, folder, slug, repo, ctx).catch(() => undefined);
 						await env.remove(folder, { recursive: true, force: true }, ctx);
 						throw error;
@@ -359,6 +496,19 @@ export default defineFacet((host, self) => {
 						.then((control) => control.stop({}, ctx))
 						.catch(() => undefined);
 					await check();
+					if (task.machine !== undefined) {
+						// What was shown as broken has nothing to keep, or can't be read.
+						const user = await folderOf(task, env, ctx).catch(() => undefined);
+						for (const repo of user === undefined ? [] : task.repos) {
+							const kept = keep(env, user!, task.folder, task.slug, repo, await landedOf(env, repo, ctx), ctx);
+							if (!accepted.some((line) => line.startsWith(`${repo.name}:broken:`))) await kept;
+							else await kept.catch(() => undefined);
+						}
+						await removeOwnUser(session, task.machine, ctx);
+						await tasks.update((now) => now.filter((each) => each.session !== session), ctx);
+						await archive(session, ctx);
+						return;
+					}
 					for (const repo of task.repos) {
 						await finishRepo(env, task.folder, task.slug, repo, ctx, await landedOf(env, repo, ctx));
 						// A finish that fails here goes on with the rest the next time.
@@ -403,6 +553,77 @@ export default defineFacet((host, self) => {
 						return findRepos(env, roots, await fullPath(env, folder, root), root);
 					}, ctx),
 
+				ownUsers: async () => socketFolder() !== undefined,
+				startsApart: async () => {
+					const session = ownSession();
+					if (tasks.value.value.some((task) => task.session === session && task.machine !== undefined))
+						return true;
+					return settings.value.value.ownUser === true && socketFolder() !== undefined;
+				},
+				toPush: async ({ repos }) => {
+					const task = ownUserTask();
+					const unknown = repos.filter((name) => !task.repos.some((repo) => repo.name === name));
+					if (unknown.length > 0) throw refused(`this task has no repository ${unknown.join(", ")}`);
+					return whole(async (ctx) => {
+						const { env } = await deviceOf(ctx);
+						const user = await folderOf(task, env, ctx);
+						const found = [];
+						for (const repo of task.repos) {
+							if (repos.length > 0 && !repos.includes(repo.name)) continue;
+							const one = await pushOf(env, user, task.folder, task.slug, repo, ctx);
+							if (one !== undefined) found.push(one);
+						}
+						return found;
+					});
+				},
+				push: async ({ request, repos, pulls }, asking) => {
+					const task = ownUserTask();
+					await allowed(PushRequest, request as RequestId, asking);
+					return whole(async (ctx) => {
+						const { env } = await deviceOf(ctx);
+						const user = await folderOf(task, env, ctx);
+						const done: RemoteState[] = [];
+						for (const shown of repos) {
+							const { name } = shown;
+							try {
+								const repo = task.repos.find((each) => each.name === name);
+								if (repo === undefined) throw refused(`this task has no repository ${name}`);
+								const now = await pushOf(env, user, task.folder, task.slug, repo, ctx);
+								if (JSON.stringify(now) !== JSON.stringify(shown))
+									throw refused("something changed since the person saw it: ask again");
+								const { trunk } = await push(env, user, task.folder, repo, shown, ctx);
+								const pull = pulls.find((each) => each.repo === name);
+								if (pull !== undefined) await openPull(env, repo, { remote: shown.remote, trunk, pull }, ctx);
+								const view = await pullOf(env, repo, ctx);
+								done.push({ name, ...(view === undefined ? {} : { pull: view }) });
+							} catch (error) {
+								ctx.abortSignal?.throwIfAborted();
+								done.push({ name, error: error instanceof Error ? error.message : String(error) });
+							}
+						}
+						return done;
+					});
+				},
+				refresh: async () => {
+					const task = ownUserTask();
+					return whole(async (ctx) => {
+						const { env } = await deviceOf(ctx);
+						const user = await folderOf(task, env, ctx);
+						const done: RemoteState[] = [];
+						for (const repo of task.repos) {
+							try {
+								const clone = await cloneAt(env, repo.source, ctx);
+								await tell(env, clone, user, `${task.folder}/${repo.name}`, repo.bookmark, ctx);
+								const view = await pullOf(env, repo, ctx);
+								done.push({ name: repo.name, ...(view === undefined ? {} : { pull: view }) });
+							} catch (error) {
+								ctx.abortSignal?.throwIfAborted();
+								done.push({ name: repo.name, error: error instanceof Error ? error.message : String(error) });
+							}
+						}
+						return done;
+					});
+				},
 				place: async (_args, ctx) =>
 					runtime.value.host.root(async (root) => {
 						const things = await root.get(Things, {});
@@ -413,15 +634,18 @@ export default defineFacet((host, self) => {
 						}
 						return things.pi({}, root);
 					}, ctx),
-				create: async ({ name, prompt, sources, model }, { principal }) => {
+				create: async ({ name, prompt, sources, model, ownUser = false }, { principal }) => {
 					// The signed-in person whose call this is.
 					if (principal?.kind !== "person") throw forbidden("tasks: only a person starts a task without asking");
 					const { person, name: called } = principal;
 					const author = { kind: "person", person, name: called } as const;
-					return startTask({ name, text: prompt, sources, model }, person, author);
+					return startTask({ name, text: prompt, sources, model, ownUser }, person, author);
 				},
-				start: async ({ request, task: { name, prompt, sources, model } }, asking) => {
+				start: async ({ request, task: { name, prompt, sources, model, ownUser = false } }, asking) => {
 					const session = ownSession();
+					// One that is cut off from this device can't start one that isn't.
+					const apart = tasks.value.value.find((task) => task.session === session)?.machine !== undefined;
+					if (apart && !ownUser) throw refused("a task with its own user starts only such");
 					const person = await allowed(StartRequest, request as RequestId, asking);
 					const asker = await runtime.value.host.root(
 						async (ctx) => (await ctx.get(Workspace, { workspace: session })).info.value.name,
@@ -430,7 +654,7 @@ export default defineFacet((host, self) => {
 					// The words are an agent's: the new agent reads them as such, and that a person let them through.
 					const text = `A person read this prompt and allowed this task to start with it.\n\n${prompt}`;
 					const author = { kind: "agent", session, name: asker } as const;
-					return startTask({ name, text, sources, model, like: session }, person, author);
+					return startTask({ name, text, sources, model, ownUser, like: session }, person, author);
 				},
 
 				report: async ({ session }) =>
@@ -503,7 +727,8 @@ export default defineFacet((host, self) => {
 						const task = taskOf(session);
 						const { env } = await deviceOf(ctx);
 						const repos = await pick(env, task.slug, sources, task.repos, ctx);
-						await addAll(env, task, task.repos, repos, ctx);
+						if (task.machine === undefined) await addAll(env, task, task.repos, repos, ctx);
+						else await addOwn(env, await folderOf(task, env, ctx), task, task.repos, repos, ctx);
 						const next = { ...task, repos: [...task.repos, ...repos] };
 						await tasks.update((now) => now.map((each) => (each.session === session ? next : each)), ctx);
 						return next;
@@ -544,4 +769,18 @@ async function answerEnded(session: SessionId, ctx: ServerCtx): Promise<void> {
 		await new Promise((wake) => setTimeout(wake, 1000));
 		if ((await control.answer({}, ctx)).state === "idle") return;
 	}
+}
+
+/** Removes `session`, which never got to work, and with it all that lives in it. */
+async function forgetSession(session: SessionId, ctx: ServerCtx): Promise<void> {
+	const { parent } = (await ctx.get(Workspace, { workspace: session })).info.value;
+	if (parent === null) return;
+	const above = await ctx.get(Workspace, { workspace: parent });
+	await withTicks(above, "move")?.removeWorkspace({ workspace: session }, ctx);
+}
+
+/** Removes a task's own user: all it runs is stopped and its files are deleted. */
+async function removeOwnUser(session: SessionId, machine: string, ctx: ServerCtx): Promise<void> {
+	const place = await ctx.get(Workspace, { workspace: session });
+	await withTicks(place, "move")?.removeThing({ thing: machine as ThingId }, ctx);
 }

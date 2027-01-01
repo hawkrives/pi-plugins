@@ -446,13 +446,14 @@ async function judge(
 			(watch) =>
 				watch.session === seen.session && !watch.untilMerged && watch.state.issue === undefined && !ended(watch),
 		);
-		if (open || seen.repos.every((repo) => repo.landed.length === 0)) {
+		const task = tasks.find((each) => each.session === seen.session)!;
+		// The checkouts of a task with a user of its own can't be read from here.
+		if (open || task.machine !== undefined || seen.repos.every((repo) => repo.landed.length === 0)) {
 			seen.ready = false;
 			continue;
 		}
 		if (seen.judgeAt > Date.now()) continue;
 		seen.judgeAt = Date.now() + t.shortestWait;
-		const task = tasks.find((each) => each.session === seen.session)!;
 		try {
 			const repos: RepoMerge[] = [];
 			for (const repo of seen.repos) {

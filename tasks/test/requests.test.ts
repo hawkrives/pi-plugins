@@ -62,8 +62,11 @@ async function asVersion1(root: string) {
 	]);
 	const worker = await patched(join(root, "tasks/worker.ts"), [
 		[
-			/api\.memo<FinishReport>\(REPORT, now, context\)/,
-			"api.memo<FinishReport>(REPORT, { others: now.others, repos: now.repos.map(({ name, state, details }) => ({ name, state, details })) }, context)",
+			/known = await api\.memo<Look>\(LOOK, (await looked\(.*?\)), context\);/,
+			`known = $1;
+			const now = known.report;
+			if (now !== undefined)
+				known = { report: await api.memo<FinishReport>(REPORT, { others: now.others, repos: now.repos.map(({ name, state, details }) => ({ name, state, details })) }, context) };`,
 		],
 	]);
 	return async () => {

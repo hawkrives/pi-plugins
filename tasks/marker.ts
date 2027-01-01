@@ -13,6 +13,8 @@ export type Marked = {
 	readonly repos: readonly MarkedRepo[];
 	/** A worker's coordinator: its session. */
 	readonly coordinator?: string;
+	/** The task has a user of its own. */
+	readonly ownUser?: true;
 };
 
 /** A repository's folder name: one step below the task's folder, never a hidden one or a way out. */
@@ -31,14 +33,19 @@ export function parseMarker(text: string): Marked | undefined {
 		return undefined;
 	}
 	if (typeof value !== "object" || value === null) return undefined;
-	const { task, repos, coordinator } = value as { task?: unknown; repos?: unknown; coordinator?: unknown };
+	const { task, repos, coordinator, ownUser } = value as Record<string, unknown>;
 	if (typeof task !== "string" || !Array.isArray(repos)) return undefined;
 	const read: MarkedRepo[] = [];
 	for (const repo of repos as Partial<MarkedRepo>[]) {
 		if (typeof repo?.name !== "string" || !REPO_NAME.test(repo.name)) return undefined;
 		read.push({ name: repo.name, source: String(repo.source ?? ""), bookmark: String(repo.bookmark ?? "") });
 	}
-	return { task, repos: read, ...(typeof coordinator === "string" ? { coordinator } : {}) };
+	return {
+		task,
+		repos: read,
+		...(typeof coordinator === "string" ? { coordinator } : {}),
+		...(ownUser === true ? { ownUser } : {}),
+	};
 }
 
 /** The marker in `folder`; `undefined` when the folder is no task's. */

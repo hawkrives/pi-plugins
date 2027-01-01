@@ -12,7 +12,8 @@ const FETCH_SECONDS = 300;
 /** jj reads a name in a revset as an expression unless it is quoted. */
 const quoted = (text: string) => JSON.stringify(text);
 /** Commits that hold work: not jj's empty, undescribed working copies. */
-const working = (head: string, base: string) => `(::(${head}) ~ ::(${base})) ~ (empty() & description(exact:""))`;
+export const working = (head: string, base: string) =>
+	`(::(${head}) ~ ::(${base})) ~ (empty() & description(exact:""))`;
 const bookmarkAt = (name: string) => `bookmarks(exact:${quoted(name)})`;
 /** The revset `base` and the commits named by `landed`; one the repository doesn't have adds nothing. */
 export const withLanded = (base: string, landed: readonly string[]) =>
@@ -30,7 +31,7 @@ const there = async (env: ExecutionEnv, path: string, context: Context): Promise
 };
 
 /** Makes `source` ready for workspaces: a jj repository, whole, up to date, with a default branch on a remote. */
-async function ready(env: ExecutionEnv, source: string, context: Context): Promise<void> {
+export async function ready(env: ExecutionEnv, source: string, context: Context): Promise<void> {
 	if (!(await there(env, `${source}/.jj`, context))) {
 		for (const busy of ["rebase-merge", "rebase-apply", "MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD"]) {
 			if (await there(env, `${source}/.git/${busy}`, context)) {
@@ -158,12 +159,15 @@ export async function stateOf(
 	{ name }: TaskRepo,
 	context: Context,
 	landed: readonly string[] = [],
+	/** The commits whose work counts; left out: the workspace's. */
+	head = `${quoted(workspace)}@`,
+	/** Learns what the remote has now. */
+	refresh: () => Promise<unknown> = () => jj(env, `${folder}/${name}`, ["git", "fetch"], context, FETCH_SECONDS),
 ): Promise<RepoState> {
 	const dir = `${folder}/${name}`;
-	const head = `${quoted(workspace)}@`;
 	try {
 		// Offline is fine: what jj knows then calls more work unpushed, never less.
-		await jj(env, dir, ["git", "fetch"], context, FETCH_SECONDS).catch(() => {
+		await refresh().catch(() => {
 			context.abortSignal?.throwIfAborted();
 		});
 		const status = lines(await jj(env, dir, ["status"], context));
