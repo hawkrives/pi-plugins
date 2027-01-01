@@ -41,7 +41,8 @@ export type Change = Candidate & {
 export type Plan = {
 	/** The messages the model read. */
 	readonly consumed: readonly string[];
-	readonly facts: number;
+	/** The facts picked out, which the pages were searched for. */
+	readonly facts: readonly string[];
 	readonly changes: readonly Change[];
 	readonly dropped: readonly { readonly path: string; readonly why: string }[];
 	readonly usage: Usage;
@@ -171,7 +172,7 @@ export async function plan(night: Night, memento: Memento, ask: Ask): Promise<Pl
 	}
 	// Each chunk lists its most valuable first; no night looks up more than this.
 	facts.splice(night.limit * 4);
-	if (facts.length === 0) return { consumed, facts: 0, changes: [], dropped: [], usage };
+	if (facts.length === 0) return { consumed, facts: [], changes: [], dropped: [], usage };
 
 	const hits = new Map<string, number>();
 	for (const fact of facts) {
@@ -243,7 +244,7 @@ export async function plan(night: Night, memento: Memento, ask: Ask): Promise<Pl
 		});
 		pending.add(candidate.path);
 	}
-	return { consumed, facts: facts.length, changes, dropped, usage };
+	return { consumed, facts: facts.map(({ fact }) => fact), changes, dropped, usage };
 }
 
 /** How a proposal of `change` is named: unique, so that a lost answer can be matched to it. */

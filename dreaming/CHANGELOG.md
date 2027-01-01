@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.2.0]
+
+- A preview lists the facts the model picked out, or says that it found none.
+
 ## [0.1.1]
 
 - Speaks the MCP version Memento answers with; before, a real Memento refused every request.

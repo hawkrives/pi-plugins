@@ -11,6 +11,7 @@ import {
 	num,
 	obj,
 	oneOf,
+	opt,
 	Server,
 	type Static,
 	str,
@@ -86,6 +87,8 @@ export const Preview = obj({
 	at: int(),
 	error: str(),
 	messages: int(),
+	/** The facts the model picked out; not in a preview stored by 0.1. */
+	found: opt(arr(str())),
 	changes: arr(
 		obj({ kind: oneOf("create", "patch"), path: str(), title: str(), body: str(), reason: str(), from: str() }),
 	),

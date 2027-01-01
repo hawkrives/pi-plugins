@@ -41,6 +41,10 @@ export const messages = dreamingPlugin.messages({
 		queued: (count: number) => `${count} ${count === 1 ? "message" : "messages"} waiting to be read`,
 		previewTitle: "Preview",
 		previewNone: "It would propose nothing.",
+		previewEmpty: "Nothing new to read.",
+		found: (facts: number) => (facts === 1 ? "The fact it found" : `The ${facts} facts it found`),
+		foundNone: (messages: number) =>
+			`The model found no lasting fact in ${messages} ${messages === 1 ? "message" : "messages"}.`,
 		newPage: "New page",
 		changePage: "Change",
 		nights: "Last nights",
