@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.backgrounding",
+	"version": "0.1.0",
+	"title": "Backgrounding",
+	"description": "A shell command that takes long goes on in the background, and the agent gets back to work until it ends.",
+	"icon": "terminal",
+	"requires": ["pi.coding", "pi.environments", "pi.harness", "pi.sessions", "pi.tools"]
+}
