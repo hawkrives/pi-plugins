@@ -18,12 +18,22 @@ import {
 	union,
 } from "@earendil-works/pi-roam/v1";
 import { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { Evidence, SuggestionKind } from "../ideas/contract.ts";
 import { messages } from "./messages.ts";
 import { dreamingPlugin } from "./plugin.ts";
 
 export { messages };
 
 export const LIMIT_MAX = 10;
+
+/** The review of the ideas: whether it runs at night, and the ideas it may read. */
+export const ReviewSettings = obj({
+	on: bool(),
+	/** An idea is read when every clone it is for is one of these. */
+	repos: arr(str({ min: 1, max: 4096 }), { max: 200 }),
+	/** Also ideas for no repository. */
+	loose: bool(),
+});
 
 export const Settings = obj({
 	on: bool(),
@@ -39,6 +49,7 @@ export const Settings = obj({
 	mementoUrl: str({ max: 2000 }),
 	tokenFile: str({ max: 4096 }),
 	editorUrl: str({ max: 2000 }),
+	review: ReviewSettings,
 });
 export type Settings = Static<typeof Settings>;
 
@@ -52,6 +63,7 @@ export const FIRST_SETTINGS: Settings = {
 	mementoUrl: "",
 	tokenFile: "",
 	editorUrl: "",
+	review: { on: false, repos: [], loose: false },
 };
 
 export const Proposal = obj({
@@ -97,19 +109,64 @@ export const Preview = obj({
 });
 export type Preview = Static<typeof Preview>;
 
+/** One review of the ideas, or a preview of one. */
+export const ReviewRecord = obj({
+	at: int(),
+	trigger: oneOf("night", "now", "preview"),
+	outcome: oneOf("done", "nothing", "failed"),
+	error: str(),
+	/** The ideas it looked at. */
+	ideas: int(),
+	verdicts: arr(obj({ title: str(), verdict: oneOf("done", "partly", "open"), why: str() })),
+	suggestions: arr(
+		obj({
+			kind: SuggestionKind,
+			titles: arr(str()),
+			title: str(),
+			/** Left out of a record that isn't a preview: the Ideas page has it. */
+			text: str(),
+			why: str(),
+			evidence: arr(Evidence),
+		}),
+	),
+	/** The clones it couldn't read, and why. */
+	skipped: arr(Dropped),
+	dropped: arr(Dropped),
+	usage: Usage,
+});
+export type ReviewRecord = Static<typeof ReviewRecord>;
+
+/** A run: the memory's night or a preview of it, or the ideas' review or a preview of that. */
+export const Run = oneOf("", "night", "preview", "review", "review-preview");
+export type Run = Static<typeof Run>;
+
 export const Board = obj({
-	running: oneOf("", "night", "preview"),
+	running: Run,
 	/** Asked for and not started yet. */
-	requested: oneOf("", "night", "preview"),
+	requested: Run,
 	/** Messages waiting to be read. */
 	queued: int(),
 	/** The latest first. */
 	nights: arr(NightRecord),
 	preview: union([Preview, nul()]),
+	/** Whether the Ideas plugin is there to review. */
+	hasIdeas: bool(),
+	/** The latest first. */
+	reviews: arr(ReviewRecord),
+	reviewPreview: union([ReviewRecord, nul()]),
 });
 export type Board = Static<typeof Board>;
 
-export const EMPTY_BOARD: Board = { running: "", requested: "", queued: 0, nights: [], preview: null };
+export const EMPTY_BOARD: Board = {
+	running: "",
+	requested: "",
+	queued: 0,
+	nights: [],
+	preview: null,
+	hasIdeas: false,
+	reviews: [],
+	reviewPreview: null,
+};
 
 export const DreamingApp = dreamingPlugin.view("app");
 
@@ -120,6 +177,8 @@ export const DreamingKind = dreamingPlugin.thing("dreaming", {
 		configure: method(Settings),
 		/** Asks for a night now, or with `preview` for what one would propose, proposing nothing. */
 		run: method(obj({ preview: bool() })),
+		/** The same for the ideas. */
+		review: method(obj({ preview: bool() })),
 		/** Does whatever is due now. */
 		check: method(obj({})),
 	},
@@ -127,7 +186,7 @@ export const DreamingKind = dreamingPlugin.thing("dreaming", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["settings", "board", "configure", "run", "check"],
+			gives: ["settings", "board", "configure", "run", "review", "check"],
 			atLeast: admin,
 		},
 	},

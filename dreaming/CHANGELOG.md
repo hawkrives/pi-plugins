@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.3.0]
+
+- Reviews the ideas of the Ideas plugin at night: which are done, partly done or the same, each claim backed by a line
+  that is on main. It only suggests, on the Ideas page. Off until you turn it on and tick repositories.
+
 ## [0.2.1]
 
 - A session archived with messages waiting no longer fails every run. Its messages are still read.

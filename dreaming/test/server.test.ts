@@ -64,7 +64,7 @@ test("reads ticked places, proposes what passes the checks, once", { timeout: 18
 	const tokenFile = join(dir, "token");
 	await writeFile(tokenFile, "memento-token\n");
 
-	const plugins = [...(await installed(dir, ["dreaming"])), TEST_MODEL_PROVIDER];
+	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas", "dreaming"])), TEST_MODEL_PROVIDER];
 	const t = await testServer({ plugins }, context);
 	try {
 		const ann = await owner(t, context);

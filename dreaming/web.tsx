@@ -40,14 +40,15 @@ import {
 	DreamingHome,
 	DreamingKind,
 	LIMIT_MAX,
-	type NightRecord,
 	type Preview,
 	ReviewRequest,
 	type Settings,
 } from "./contract.ts";
 import { DreamingIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { Dropped, Spent, when } from "./parts.tsx";
 import { dreamingPlugin } from "./plugin.ts";
+import { ReviewSettings, Reviews } from "./reviews.tsx";
 
 const READ = ["settings", "board"] as const;
 const HOME_READ = ["thing"] as const;
@@ -200,6 +201,7 @@ function Dreaming({ held }: { readonly held: Held }) {
 			</Stack>
 			{board.preview === null ? null : <Previewed preview={board.preview} />}
 			<Nights editor={editorOf(settings)} nights={board.nights} />
+			{board.hasIdeas ? <Reviews held={held} /> : null}
 		</PageColumn>
 	);
 }
@@ -210,7 +212,11 @@ function editorOf({ editorUrl, mementoUrl }: Settings): string {
 }
 
 const same = (a: Settings, b: Settings) => JSON.stringify(a) === JSON.stringify(b);
-const plain = (settings: Settings): Settings => ({ ...settings, places: [...settings.places] });
+const plain = (settings: Settings): Settings => ({
+	...settings,
+	places: [...settings.places],
+	review: { ...settings.review, repos: [...settings.review.repos] },
+});
 
 function SettingsForm({ held }: { readonly held: Held }) {
 	const { t } = useMessages(messages);
@@ -286,6 +292,9 @@ function SettingsForm({ held }: { readonly held: Held }) {
 			{field("mementoUrl", t("mementoUrl"))}
 			{field("tokenFile", t("tokenFile"))}
 			{field("editorUrl", t("editorUrl"), t("editorHint"))}
+			{held.data.board.hasIdeas ? (
+				<ReviewSettings onChange={(review) => type({ review })} review={draft.review} />
+			) : null}
 			{editing !== undefined && !same(editing.from, saved) ? (
 				<output>
 					<Secondary>{t("changed")}</Secondary>
@@ -369,29 +378,6 @@ function Place({
 					/>
 				))}
 		</>
-	);
-}
-
-const when = (at: number) => new Date(at).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" });
-
-function Spent({ usage }: { readonly usage: NightRecord["usage"] }) {
-	const { t } = useMessages(messages);
-	return <Secondary>{t("spent", usage.input, usage.output, usage.cost.toFixed(4))}</Secondary>;
-}
-
-function Dropped({ dropped }: { readonly dropped: NightRecord["dropped"] }) {
-	const { t } = useMessages(messages);
-	if (dropped.length === 0) return null;
-	return (
-		<details>
-			<summary>{t("dropped", dropped.length)}</summary>
-			{dropped.map(({ path, why }, at) => (
-				// biome-ignore lint/suspicious/noArrayIndexKey: a finished night's list never changes.
-				<Secondary key={at}>
-					{path}: {why}
-				</Secondary>
-			))}
-		</details>
 	);
 }
 
