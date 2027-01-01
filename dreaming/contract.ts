@@ -33,6 +33,8 @@ export const ReviewSettings = obj({
 	repos: arr(str({ min: 1, max: 4096 }), { max: 200 }),
 	/** Also ideas for no repository. */
 	loose: bool(),
+	/** Whether it asks about ideas that are still rough, of the same ones. */
+	clarify: bool(),
 });
 
 export const Settings = obj({
@@ -63,7 +65,7 @@ export const FIRST_SETTINGS: Settings = {
 	mementoUrl: "",
 	tokenFile: "",
 	editorUrl: "",
-	review: { on: false, repos: [], loose: false },
+	review: { on: false, repos: [], loose: false, clarify: false },
 };
 
 export const Proposal = obj({
@@ -129,6 +131,8 @@ export const ReviewRecord = obj({
 			evidence: arr(Evidence),
 		}),
 	),
+	/** What it asked, of which idea; not in a record of 0.4 or before. */
+	asked: opt(arr(obj({ title: str(), questions: arr(str()) }))),
 	/** The clones it couldn't read, and why. */
 	skipped: arr(Dropped),
 	dropped: arr(Dropped),
@@ -220,7 +224,7 @@ export const ReviewRequest = dreamingPlugin.request("review", {
 	title: messages.message("requestTitle"),
 	describe: ({ count, ideas }) => {
 		const memory = count === 0 ? [] : [`${count} memory ${count === 1 ? "proposal" : "proposals"}`];
-		const more = ideas === 0 ? [] : [`${ideas} idea ${ideas === 1 ? "suggestion" : "suggestions"}`];
+		const more = ideas === 0 ? [] : [`${ideas} ${ideas === 1 ? "idea" : "ideas"}`];
 		return `${[...memory, ...more].join(" and ")} to review`;
 	},
 });

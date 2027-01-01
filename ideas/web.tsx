@@ -50,10 +50,11 @@ import { IdeasIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
 import { ARM_AFTER, place, problem, promptOf, revealed, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
+import { Questions } from "./questions.tsx";
 import { type At, ideasRoute, LIST } from "./route.ts";
 import { Suggestions } from "./suggestions.tsx";
 
-const READ = ["open", "ended", "chats", "suggestions"] as const;
+const READ = ["open", "ended", "chats", "suggestions", "questions"] as const;
 const TASKS_READ = [] as const;
 const HOME_READ = ["thing"] as const;
 const CHAT_READ = ["info"] as const;
@@ -373,6 +374,7 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 				</Stack>
 			)}
 			<Suggestions heading={heading} held={held} />
+			<Questions heading={heading} held={held} />
 			{open.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
 			{rows(recent)}
 			{old.length === 0 ? null : (

@@ -50,6 +50,13 @@ export function ReviewSettings({
 					label={t("ideasOn")}
 					onChange={(on) => onChange({ ...now, on })}
 				/>
+				<SwitchRow
+					checked={review.clarify}
+					data={{ "data-dreaming-clarify": "" }}
+					description={t("clarifyHint")}
+					label={t("clarify")}
+					onChange={(clarify) => onChange({ ...now, clarify })}
+				/>
 				<CheckRow
 					checked={review.loose}
 					data={{ "data-dreaming-review-loose": "" }}
@@ -143,7 +150,7 @@ export function Reviews({ held }: { readonly held: Held }) {
 	);
 }
 
-const KINDS = { done: "suggestDone", trim: "suggestTrim", merge: "suggestMerge" } as const;
+const KINDS = { done: "suggestDone", trim: "suggestTrim", merge: "suggestMerge", clarify: "suggestClarify" } as const;
 const VERDICTS = { done: "verdictDone", partly: "verdictPartly", open: "verdictOpen" } as const;
 
 function One({ record }: { readonly record: ReviewRecord }) {
@@ -176,6 +183,16 @@ function One({ record }: { readonly record: ReviewRecord }) {
 							{text}
 						</div>
 					)}
+				</Stack>
+			))}
+			{(record.asked ?? []).map(({ title, questions }) => (
+				<Stack align="stretch" data-dreaming-asked gap="xSmall" key={title}>
+					<Heading level={3} style={{ overflowWrap: "anywhere" }}>
+						{t("asks", title)}
+					</Heading>
+					{questions.map((question) => (
+						<Secondary key={question}>{question}</Secondary>
+					))}
 				</Stack>
 			))}
 			{record.verdicts.length === 0 ? null : (

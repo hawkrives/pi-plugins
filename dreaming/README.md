@@ -56,11 +56,23 @@ An idea is looked at again once it or main changes. Main is read as the clone la
 changes. Only clones that are jj repositories can be read, which a clone becomes with its first task; any other is named
 in that review. Try **Preview** before you turn it on: a wrong "done" would hide an idea that isn't.
 
+### Rough ideas
+
+**Ask about rough ideas** has its own switch and reads the same ideas, right after the review. An idea is rough when an
+agent couldn't start on it without asking you what you meant; one that is open-ended on purpose is left alone.
+
+- It asks about at most one new idea a night, with up to three questions, and only while fewer than three wait. An idea
+  rests for three days first, and one with a suggestion waiting isn't asked about.
+- Answer on the Ideas page. The next night suggests a text with your answers, or asks one more round, then stops.
+- It only clarifies: the prompt forbids ideas of its own, options are yours to choose, and what an agent can look up is
+  written down as "Find out first". You see every new text beside the old one before it counts.
+
 ## What leaves this machine
 
 To the model's provider: the queued messages, session names, the Memento pages found, and the titles of waiting and
 rejected proposals. For the review of the ideas: the ideas of ticked repositories, and of those the names of files, commit
-messages, and the files and changes the model asks to see. To Memento: searches, reads and proposals.
+messages, and the files and changes the model asks to see. For questions
+about rough ideas: the ideas and your answers. To Memento: searches, reads and proposals.
 
 ## Limits
 

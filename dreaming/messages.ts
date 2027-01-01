@@ -30,6 +30,11 @@ export const messages = dreamingPlugin.messages({
 		ideasHint:
 			"Compares the open ideas with each other and with the code on main, and suggests which are done, partly done or the same. You decide on the Ideas page. Runs at the same time as the memory's night, and needs no Memento.",
 		ideasOn: "Review the ideas every night",
+		clarify: "Ask about rough ideas",
+		clarifyHint:
+			"At most one new idea a night, and three waiting. Only ideas at least three days old. Works without the review.",
+		asks: (title: string) => `Asks about ${title}`,
+		suggestClarify: "With your answers",
 		ideasRepos: "Repositories",
 		loose: "Ideas for no repository",
 		looseHint: "They are only compared with each other.",
@@ -54,7 +59,7 @@ export const messages = dreamingPlugin.messages({
 		skipped: (path: string, why: string) => `Couldn't read ${path}: ${why}`,
 		leaves: "What leaves this machine",
 		leavesText:
-			"To the chosen model's provider: what you typed in ticked places and the agents' answers there, session names, the Memento pages found, and titles of waiting and rejected proposals. Never tool results, thinking or attached files. Secrets known by their form are hidden; a plain password written in a sentence is not, so it gets through. For the review of the ideas: those of the ticked repositories, and of these repositories the names of files, commit messages, and the files and changes the model asks to see.",
+			"To the chosen model's provider: what you typed in ticked places and the agents' answers there, session names, the Memento pages found, and titles of waiting and rejected proposals. Never tool results, thinking or attached files. Secrets known by their form are hidden; a plain password written in a sentence is not, so it gets through. For the review of the ideas: those of the ticked repositories, and of these repositories the names of files, commit messages, and the files and changes the model asks to see. For questions about rough ideas: the ideas and your answers.",
 		save: "Save",
 		discard: "Discard changes",
 		changed: "These settings changed elsewhere since you began editing. Saving replaces them.",
@@ -88,6 +93,6 @@ export const messages = dreamingPlugin.messages({
 		waiting: (count: number) =>
 			`${count} memory ${count === 1 ? "proposal waits" : "proposals wait"} for your review.`,
 		ideasWaiting: (count: number) =>
-			`${count} ${count === 1 ? "suggestion about your ideas waits" : "suggestions about your ideas wait"} for your answer.`,
+			`${count} ${count === 1 ? "suggestion or question about your ideas waits" : "suggestions or questions about your ideas wait"} for your answer.`,
 	},
 });

@@ -70,12 +70,27 @@ test(
 						root,
 					);
 					assert.deepEqual(taken, [{ refused: "" }, { refused: "" }]);
+					const questions = [
+						{ question: "Which login?", options: ["The page's", "The agents'"] },
+						{ question: "What is wrong with it?", options: [] },
+					];
+					assert.equal((await review.ask({ idea: login, revision: 1, questions }, root)).refused, "");
 				}, context);
 			});
 
 			await page.open("/?app=natsume.ideas.app");
 			await browser.wait('document.querySelectorAll("[data-ideas-suggestion]").length === 2');
 			await looks(page, "/tmp/pi-ideas", "suggestions", VIEW as never);
+			// Questions: an option fills the answer, which the person can go on writing.
+			await press(`[data-ideas-question="Fix login"]`);
+			await looks(page, "/tmp/pi-ideas", "questions", VIEW as never);
+			assert.ok(await browser.evaluate('document.querySelector("[data-ideas-send-answers]").disabled'));
+			await press("[data-ideas-option]");
+			await browser.wait(`document.querySelector('[data-ideas-answer="0"]').value === "The page's"`);
+			await press("[data-ideas-send-answers]");
+			await browser.wait('document.querySelector("[data-ideas-questions]") === null');
+			await browser.wait('document.querySelector("[data-ideas-asked]") === null');
+
 			await press("[data-ideas-suggestion=trim]");
 			await browser.wait('document.querySelector("[data-ideas-suggested]") !== null');
 			assert.match(

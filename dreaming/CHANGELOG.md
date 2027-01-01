@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.5.0]
+
+- Asks about ideas that are still rough, at most one new one a night, and works your answers into their text for you to
+  accept. It adds nothing of its own. Off until you turn it on.
+
 ## [0.4.0]
 
 - The morning's line in the Inbox also says how many suggestions about your ideas wait, with a button to them.
