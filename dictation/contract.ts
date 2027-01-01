@@ -19,8 +19,6 @@ const Heard = obj({ text: str(), problem: Problem });
 
 export const Status = obj({ signedIn: bool() });
 
-export const BoardView = dictationPlugin.view("board");
-
 export const BoardKind = dictationPlugin.thing("board", {
 	version: 1,
 	state: { status: Status },

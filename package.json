@@ -21,7 +21,8 @@
 			"mr-watch",
 			"one-line-composer",
 			"alerts",
-			"dreaming"
+			"dreaming",
+			"sidebar-settings"
 		]
 	},
 	"engines": {

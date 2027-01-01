@@ -1,10 +1,11 @@
-// The composer's microphone button, and the board's page with the sign-in.
+// The composer's microphone button, and the sign-in in the board's settings.
 
 import { Button, IconButton, Text } from "@earendil-works/elanor-react";
 import { defineFacet, type IdOf, PI_WORKSPACE, Translations } from "@earendil-works/pi-roam/v1";
 import {
 	ErrorLine,
 	Popover,
+	type ThingSettingsProps,
 	type ThingViewProps,
 	thingPage,
 	useAction,
@@ -17,7 +18,7 @@ import { SignInForm } from "@earendil-works/pi-roam/v1/web/auth";
 import { type ComposerButtonProps, composerPart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { useEffect, useRef, useState } from "react";
 import { type Capture, capture } from "./audio.ts";
-import { BoardKind, BoardView, DictationHome, type Problem } from "./contract.ts";
+import { BoardKind, DictationHome, type Problem } from "./contract.ts";
 import { FLOW } from "./flows.ts";
 import { messages } from "./messages.ts";
 import { dictationPlugin } from "./plugin.ts";
@@ -30,7 +31,10 @@ export default defineFacet((_host, self) => {
 	thingPage(self, BoardKind, {
 		title: messages.message("title"),
 		icon: MicIcon,
-		views: [{ id: BoardView, title: messages.message("title"), area: "main", component: BoardScreen, read: READ }],
+		// Its sign-in is a setting: with no view it isn't listed at the top of Pi's sidebar.
+		views: [],
+		configuration: true,
+		settings: { component: BoardSettings, read: READ },
 	});
 	composerPart(self, { slot: "controls", part: dictationPlugin.id("mic"), component: DictationButton });
 	self.contribute(Translations, messages.translations);
@@ -215,12 +219,12 @@ function SignIn({ held }: { held: Held }) {
 	);
 }
 
-function BoardScreen({ held }: ThingViewProps<typeof BoardKind, typeof READ>) {
+function BoardSettings({ held }: ThingSettingsProps<typeof BoardKind, typeof READ>) {
 	const { t } = useMessages(messages);
 	const action = useAction(held);
 	if (!held.data.status.signedIn) return <SignIn held={held} />;
 	return (
-		<div style={{ padding: "1rem", display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "start" }}>
+		<div style={{ display: "flex", flexDirection: "column", gap: "0.75rem", alignItems: "start" }}>
 			<Text>{t("signedIn")}</Text>
 			<Button hierarchy="tertiary" onClick={() => action.run((ctx) => held.can.manage!.signOut(ctx))}>
 				{t("signOut")}

@@ -37,8 +37,6 @@ export const AutocompactDefaultsSchema = obj({
 	modelOverrides: opt(map(AutocompactRuleSchema)),
 });
 
-export const AutocompactDefaultsView = autocompactPlugin.view("defaults-view");
-
 export const AutocompactDefaultsKind = autocompactPlugin.thing("defaults", {
 	version: 1,
 	state: {
