@@ -13,7 +13,7 @@ import {
 	str,
 	union,
 } from "@earendil-works/pi-roam/v1";
-import type { DocumentReader } from "@earendil-works/pi-roam/v1/worker";
+import type { DocumentReader, TaskId } from "@earendil-works/pi-roam/v1/worker";
 import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
 import { onItsMachine } from "./bash.ts";
 import { type Command, CommandsDoc } from "./commands.ts";
@@ -73,9 +73,9 @@ export function backgroundingTools(sources: Sources) {
 		defineTool({
 			name: WAIT_TOOL,
 			description:
-				"Waits for a background command to end, and answers its exit code and the end of its output. Only for when " +
-				"nothing else can be done without it: you get a message at its end anyway. Returns early with `running` when " +
-				"a person's message waits.",
+				"Waits for a background command to end, and answers its exit code and the end of its output; no message follows " +
+				"then. For a script that needs the result, and for a subagent, whose answer is its report. Else end your turn: " +
+				"a message comes at the end. Returns early with `running` when a person's message waits.",
 			parameters: obj({
 				id,
 				seconds: opt(described(int({ min: 1, max: MAX_WAIT }), `At most this long (default ${MAX_WAIT}).`)),
@@ -92,6 +92,15 @@ export function backgroundingTools(sources: Sources) {
 			replay: "safe",
 			execute: async ({ id, seconds = MAX_WAIT }, api, context) => {
 				const command = await one(api, id, context);
+				const change = (to: (now: { waits: TaskId[]; told: boolean }) => void) =>
+					api.commit(async (tx) => {
+						const now = (await tx.doc(CommandsDoc)).commands[id];
+						// Another conversation's call tells nothing to the one that started it.
+						if (now?.conversation === api.conversationId) to(now);
+					}, context);
+				await change((now) => {
+					if (!now.waits.includes(api.taskId)) now.waits.push(api.taskId);
+				});
 				const look = (seconds: number) =>
 					onItsMachine(sources, command, wait(command.key, seconds), context).then(readReport);
 				let unwatch: (() => Promise<unknown>) | undefined;
@@ -106,6 +115,10 @@ export function backgroundingTools(sources: Sources) {
 				const report = (await Promise.race([waited, message])) ?? (await look(0));
 				await unwatch?.();
 				const { state, exitCode, output } = report;
+				if (state !== "running")
+					await change((now) => {
+						now.told = true;
+					});
 				return answered({ state, ...(exitCode === undefined ? {} : { exitCode }), output, log: command.log });
 			},
 		}),

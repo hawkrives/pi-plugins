@@ -39,7 +39,7 @@ Under `natsume__backgrounding__tools__`, with a switch each in a place's Setting
 | Tool | What it does |
 |---|---|
 | `list` | The session's background commands |
-| `wait` | Waits up to 10 minutes for one to end, for a script or a subagent that needs its result |
+| `wait` | Waits up to 10 minutes for one to end, for a script or a subagent that needs its result. No message follows then |
 | `stop` | Stops one and all it started |
 | `check_ins` | Turns check-ins off for one that is meant to run on, such as a server |
 

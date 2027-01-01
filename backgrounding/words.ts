@@ -9,12 +9,21 @@ const COMMAND_LIMIT = 300;
 const short = (command: string) =>
 	command.length > COMMAND_LIMIT ? `${command.slice(0, COMMAND_LIMIT)}… (cut)` : command;
 
+/** In its two largest units: "2 min 30 s". */
 export function duration(ms: number): string {
 	const seconds = Math.round(ms / 1000);
-	if (seconds < 120) return `${seconds} s`;
-	const minutes = Math.round(seconds / 60);
-	return minutes < 120 ? `${minutes} min` : `${Math.round(minutes / 6) / 10} h`;
+	const minutes = Math.floor(seconds / 60);
+	const [large, small] =
+		seconds < 3600
+			? [[minutes, "min"] as const, [seconds % 60, "s"] as const]
+			: [[Math.floor(minutes / 60), "h"] as const, [minutes % 60, "min"] as const];
+	const parts = [large, small].filter(([count]) => count > 0).map(([count, unit]) => `${count} ${unit}`);
+	return parts.length === 0 ? "0 s" : parts.join(" ");
 }
+
+/** How an agent calls one of the tools: they are behind Code Mode. */
+const fromScript = (tool: string, args: string) => `from Code Mode: \`await tools.${tool}({ ${args} })\``;
+const stopping = (id: string) => `stop it ${fromScript(STOP_TOOL, `id: "${id}"`)}`;
 
 export type Moved = { readonly id: string; readonly log: string; readonly subagent: boolean };
 /** Why a call let go of its command. */
@@ -32,17 +41,17 @@ export function movedNote({ id, log, subagent }: Moved, why: Why): string {
 			: "";
 	// A subagent's answer is its report: news after it would reach nobody.
 	const then = subagent
-		? `Your answer is your report, so don't end your turn before the command ends: wait with ${WAIT_TOOL}.`
+		? `Your answer is your report, so don't end your turn before the command ends: wait ${fromScript(WAIT_TOOL, `id: "${id}"`)}.`
 		: "You will get a message when it ends: go on with other work or end your turn. Don't poll or sleep.";
 	return (
 		`${what} Its output goes to \`${log}\`.${examine} ${then} Don't start a second copy. ` +
-		`If it hangs, stop it with ${STOP_TOOL}.`
+		`If it hangs, ${stopping(id)}.`
 	);
 }
 
 export const alreadyRuns = (id: string, log: string) =>
 	`Not started: the same command already runs in the background (ID: ${id}) in this folder. Its output goes to ` +
-	`\`${log}\`. Let it finish, or stop it with ${STOP_TOOL} to run it again.`;
+	`\`${log}\`. Let it finish. To run it again now, first ${stopping(id)}.`;
 
 type About = { readonly id: string; readonly command: string; readonly log: string; readonly ms: number };
 
@@ -67,8 +76,8 @@ export function checkInNote(about: About, report: Report, next: number): string 
 		`Your background command (ID: ${about.id}) has been running for ${duration(about.ms)}. It last printed ` +
 		`something ${duration(report.quietSeconds * 1000)} ago.\n\nCommand: ${short(about.command)}\n\n` +
 		`${tail(report, about.log)}\n\nShould it still be running? If you expect it to, end your turn: you hear again in ` +
-		`${duration(next)}, or when it ends. If it may hang, find out why, or stop it with ${STOP_TOOL}. If it is meant ` +
-		`to run on, such as a server, turn these messages off with ${CHECK_INS_TOOL}.`
+		`${duration(next)}, or when it ends. If it may hang, find out why, or ${stopping(about.id)}. If it is meant ` +
+		`to run on, such as a server, turn these messages off ${fromScript(CHECK_INS_TOOL, `id: "${about.id}", on: false`)}.`
 	);
 }
 

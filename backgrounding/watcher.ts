@@ -14,6 +14,8 @@ import { checkInNote, endedNote } from "./words.ts";
 const MINUTE = 60_000;
 /** When a machine that can't be reached is tried again. */
 const RETRY_MS = MINUTE;
+/** How soon to look again whether a `wait` that sees the same end has told it. */
+const WAIT_ENDS_MS = 500;
 
 /** How long after the check-in before it the `index`-th comes: 10 minutes, then twice as long each time, up to an hour. */
 export function gap(index: number): number {
@@ -92,7 +94,11 @@ export function watcher(sources: Sources) {
 					// As it is now: a stop or a switch may have come while this waited.
 					const now = (await tx.doc(CommandsDoc)).commands[id];
 					if (report.state !== "running") {
-						if (now !== undefined && !now.stopping) await tell(tx, endedNote(about, report), "ended");
+						for (const id of now?.waits ?? [])
+							if ((await tx.task(id))?.state.status !== "terminal")
+								return { status: "sleeping", until: runtime.now() + WAIT_ENDS_MS, checkpoint };
+						if (now !== undefined && !now.stopping && !now.told)
+							await tell(tx, endedNote(about, report), "ended");
 						await forget(tx, id);
 						return done;
 					}

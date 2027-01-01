@@ -169,6 +169,8 @@ async function execute(
 		startedAt: at,
 		checkIns: true,
 		stopping: false,
+		waits: [],
+		told: false,
 	};
 	const subagent = await api.commit(async (tx) => {
 		const owner = (await tx.conversation(api.conversationId))?.owner;
