@@ -46,5 +46,5 @@ Run it again after an edit, or for a new link. Each checkout gets its own, at mo
 - It needs Linux with a systemd user session. With Tailscale, and your user as its operator, it opens from any device
   on your tailnet (ports 8851 to 8853); else on this machine only.
 - It has its own home folder, and none of your accounts or models. The accounts and the model in the sample data are
-  made up, so what needs a real one (an agent's answer, the quotas, a push to a phone) shows an error.
+  made up, so what needs a real one (an agent's answer, a push to a phone) shows an error.
 - It stops after 12 hours and keeps its data; one whose checkout is gone is deleted the next time any of these run.
