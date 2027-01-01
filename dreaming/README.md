@@ -48,7 +48,7 @@ rejected proposals. To Memento: searches, reads and proposals.
 - "Never propose what was rejected" is exact for the same text or fact; a rewording is left to the model's judgement.
 - It tidies only pages that the day's facts led it to, not the whole memory.
 - A model provider with its own configuration (a compatible endpoint, or one from `models.json`) must be usable by the
-  agents of a session being read.
+  agents of a session being read that isn't archived.
 
 ## Where the ideas come from
 

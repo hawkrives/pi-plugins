@@ -38,6 +38,13 @@ const Marks = dreamingPlugin.table("marks", {
 	key: ["key"],
 });
 
+/** A queued session's name and place, noted while it is open: Pi tells neither of an archived one. */
+const Sessions = dreamingPlugin.table("sessions", {
+	version: 1,
+	columns: { session: str(), name: str(), parent: str() },
+	key: ["session"],
+});
+
 /** What is collected: nothing while off; of the sessions right in `places`, what was written from `since` on. */
 const Config = dreamingPlugin.table("collect", {
 	version: 1,
@@ -64,6 +71,9 @@ export const DreamStore = dreamingPlugin.local("store", {
 	members: {
 		configure: method(obj({ on: int(), since: int(), places: arr(str()) })),
 		config: method(obj({}), obj({ on: int(), since: int(), places: arr(str()) })),
+		remember: method(obj({ session: str(), name: str(), parent: str() })),
+		/** What `remember` noted of `session`, if anything. */
+		recall: method(obj({ session: str() }), arr(obj({ name: str(), parent: str() }))),
 		through: method(obj({ session: str(), conversation: str() }), int()),
 		add: method(obj({ session: str(), conversation: str(), through: int(), messages: arr(QueuedMessage) })),
 		/** The queued messages, oldest first. */
@@ -81,6 +91,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const queue = self.table(Queue);
 		const marks = self.table(Marks);
 		const config = self.table(Config);
+		const sessions = self.table(Sessions);
 		const all = async <R>(rows: AsyncIterable<R>) => {
 			const found: R[] = [];
 			for await (const row of rows) found.push(row);
@@ -101,6 +112,16 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					return row === undefined
 						? { on: 0, since: 0, places: [] }
 						: { on: row.on, since: row.since, places: JSON.parse(row.places) as string[] };
+				}, ctx),
+			remember: ({ session, name, parent }, ctx) =>
+				self.tx(async (tx) => {
+					tx.put(sessions, { session, name, parent });
+					return null;
+				}, ctx),
+			recall: ({ session }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await tx.get(sessions, { session });
+					return row === undefined ? [] : [{ name: row.name, parent: row.parent }];
 				}, ctx),
 			through: ({ session, conversation }, ctx) =>
 				self.tx(async (tx) => (await tx.get(marks, { key: `${session}/${conversation}` }))?.through ?? 0, ctx),
@@ -146,6 +167,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}, ctx),
 			purge: ({ session }, ctx) =>
 				self.tx(async (tx) => {
+					tx.delete(sessions, { session });
 					await dropRows(
 						tx,
 						tx.rows(
