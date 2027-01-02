@@ -11,12 +11,12 @@ const DAY = 24 * 60 * MINUTE;
 
 /** How long each wait is. */
 export type Timing = {
-	/** An MR with news is sent once it has been quiet this long, */
+	/** A session's news is sent once it has been quiet this long, */
 	quiet: number;
-	/** or this long after its first news. */
+	/** or this long after its first, */
 	longest: number;
-	/** A message is composed only from a look this fresh. */
-	fresh: number;
+	/** and its agent has been idle this long. */
+	idle: number;
 	shortestWait: number;
 	longestWait: number;
 	/** How long a task waits between searches for a branch's MRs, at most. */
@@ -41,7 +41,7 @@ export function timing(scale = 1): Timing {
 	const real: Timing = {
 		quiet: MINUTE,
 		longest: 5 * MINUTE,
-		fresh: 30 * SECOND,
+		idle: 10 * SECOND,
 		shortestWait: MINUTE,
 		longestWait: 15 * MINUTE,
 		longestSearch: 5 * MINUTE,
@@ -76,8 +76,6 @@ export type Watch = {
 	pending: Event[];
 	firstEventAt: number;
 	lastEventAt: number;
-	/** A message composed and not yet known to have arrived. Its id lets the session take it once. */
-	outbox?: { id: string; text: string; retryAt: number };
 	/** When the watch began: a command from before it doesn't count. */
 	since?: number;
 	/** Commands read and not yet given to the session. */
@@ -171,9 +169,14 @@ export function failed(watch: Watch, why: string, now: number, t: Timing): Watch
 	return { ...next, nextAt: now + (gone ? nextWait(next, now, t) : t.shortestWait) };
 }
 
-/** Whether `watch`'s news has waited long enough to send. */
-export function waited(watch: Watch, now: number, t: Timing): boolean {
-	return watch.pending.length > 0 && (now - watch.lastEventAt >= t.quiet || now - watch.firstEventAt >= t.longest);
+/** Whether the news of a session's watches has waited long enough to send, together. */
+export function waited(watches: readonly Watch[], now: number, t: Timing): boolean {
+	const news = watches.filter((watch) => watch.pending.length > 0);
+	return (
+		news.length > 0 &&
+		(now - Math.max(...news.map((watch) => watch.lastEventAt)) >= t.quiet ||
+			now - Math.min(...news.map((watch) => watch.firstEventAt)) >= t.longest)
+	);
 }
 
 /** What of the news is still true, to send; the watch loses its news either way. */

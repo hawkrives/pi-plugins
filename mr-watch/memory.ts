@@ -17,4 +17,6 @@ export type Repo = {
 	dropped?: string[];
 };
 export type Seen = { session: SessionId; firstSeen: number; repos: Repo[]; ready: boolean; judgeAt: number };
-export type Memory = { tasks: Seen[]; watches: Watch[]; marks?: Mark[] };
+/** A message written and not yet known to have arrived. Its id lets the session take it once. */
+export type Outbox = { session: string; id: string; text: string; retryAt: number };
+export type Memory = { tasks: Seen[]; watches: Watch[]; outboxes?: Outbox[]; marks?: Mark[] };

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.0]
+
+- Messages are short: a line for each request or issue, and what there is to list under it. The rules for them are in the
+  system prompt instead of in every message.
+- A session gets one message for all its requests, once its agent has stopped working, of how things stand then. News
+  that has been overtaken is left out.
+
 ## [0.7.1]
 
 - A task with a user of its own (Tasks 0.10.0) is watched like any other, but never marked ready to finish: its checkouts

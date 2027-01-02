@@ -5,7 +5,7 @@ import { describe, test } from "node:test";
 import { isTokensHost, type Run } from "../forge.ts";
 import { github, issueStateOf, pipelineOf, stateOf } from "../github.ts";
 import { gitlab, pipelineOf as gitlabPipeline, stateOf as gitlabState } from "../gitlab.ts";
-import { compose, composeIssue } from "../message.ts";
+import { compose, composeIssue, together } from "../message.ts";
 import { isReady, repoMerge } from "../ready.ts";
 import { isGitLabIssue, isIssue, mrRef, parseIssueUrl, parseMrUrl, parseRemote } from "../refs.ts";
 import {
@@ -329,12 +329,20 @@ describe("batching and looking", () => {
 	test("sends a burst as one message after a quiet minute", () => {
 		let watch = saw(fresh(), looking("1", "failed"), 0, t);
 		watch = saw(watch, { ...looking("1", "failed"), conflict: true }, 30_000, t);
-		assert.ok(!waited(watch, 80_000, t));
-		assert.ok(waited(watch, 30_000 + MINUTE, t));
+		assert.ok(!waited([watch], 80_000, t));
+		assert.ok(waited([watch], 30_000 + MINUTE, t));
 		assert.deepEqual(
 			take(watch).events.map((e) => e.kind),
 			["pipeline_failed", "conflict"],
 		);
+	});
+
+	test("waits for all of a session's requests to be quiet", () => {
+		const first = saw(fresh(), looking("1", "failed"), 0, t);
+		const second = saw(fresh(), looking("1", "failed"), 30_000, t);
+		assert.ok(!waited([first, second, fresh()], MINUTE, t));
+		assert.ok(waited([first, second, fresh()], 30_000 + MINUTE, t));
+		assert.ok(!waited([fresh()], 100 * MINUTE, t), "no news");
 	});
 
 	test("sends a steady trickle after five minutes", () => {
@@ -342,7 +350,7 @@ describe("batching and looking", () => {
 		for (let at = 0; at <= 5 * MINUTE; at += 30_000) {
 			const comments = Array.from({ length: at / 30_000 + 1 }, (_, i) => comment(`${i}`, "other", i));
 			watch = saw(watch, { ...NOTHING_SEEN, comments }, at, t);
-			assert.equal(waited(watch, at, t), at === 5 * MINUTE);
+			assert.equal(waited([watch], at, t), at === 5 * MINUTE);
 		}
 	});
 
@@ -350,6 +358,20 @@ describe("batching and looking", () => {
 		let watch = saw(fresh(), looking("1", "failed"), 0, t);
 		watch = saw(watch, looking("2", "running"), 1, t);
 		assert.deepEqual(take(watch).events, []);
+	});
+
+	test("drops a pass and a conflict that the request's end overtook, but not a failure", () => {
+		for (const lifecycle of ["merged", "closed"] as const) {
+			const passed = saw(fresh(), { ...looking("1", "passed"), conflict: true }, 0, t);
+			assert.deepEqual(take(saw(passed, { ...looking("1", "passed"), conflict: true, lifecycle }, 1, t)).events, [
+				{ kind: lifecycle },
+			]);
+			const broken = saw(fresh(), looking("1", "failed"), 0, t);
+			assert.deepEqual(
+				take(saw(broken, { ...looking("1", "failed"), lifecycle }, 1, t)).events.map((e) => e.kind),
+				["pipeline_failed", lifecycle],
+			);
+		}
 	});
 
 	test("looks less often while quiet, but not while a pipeline runs", () => {
@@ -370,6 +392,7 @@ describe("batching and looking", () => {
 
 describe("the message", () => {
 	const mr = mrRef("gitlab", "gitlab.com", "g/web", 15);
+	const URL = "https://gitlab.com/g/web/-/merge_requests/15";
 
 	test("puts everything that happened in one, without what was said", () => {
 		const text = compose(mr, [
@@ -378,31 +401,22 @@ describe("the message", () => {
 			{ kind: "comment", author: "alice" },
 			{ kind: "comment", author: "bob" },
 		]);
-		assert.ok(
-			text.startsWith(
-				'MR g/web!15: pipeline failed, 3 new comments.\n\n- Failed jobs: "e2e", "lint".\n' +
-					'- 3 new comments, from "alice", "bob".\nhttps://gitlab.com/g/web/-/merge_requests/15\n',
-			),
+		assert.equal(
 			text,
+			`MR g/web!15: pipeline failed, 3 new comments. ${URL}\n- Failed jobs: "e2e", "lint".\n` +
+				'- Comments from "alice", "bob".',
 		);
-		assert.match(text, /Find the cause.*Do not push/);
-		assert.match(text, /natsume__mr_watch__watch__show.*merge_requests\/15/);
 	});
 
-	test("asks for no fix after a pass or a merge alone, but still forbids merging", () => {
-		for (const all of [[ended("9", "passed")], [{ kind: "merged" } as const]]) {
-			const text = compose(mr, all);
-			assert.doesNotMatch(text, /Find the cause/);
-			assert.match(text, /Nothing needs fixing.*Do not push/);
-		}
-		assert.match(compose(mr, [{ kind: "closed" }]), /closed without merging[\s\S]*Find the cause/);
+	test("takes one line for a pass or a merge", () => {
+		assert.equal(compose(mr, [ended("9", "passed")]), `MR g/web!15: pipeline passed. ${URL}`);
+		assert.equal(compose(mr, [{ kind: "merged" }]), `MR g/web!15: merged. ${URL}`);
 	});
 
 	test("says what a pass leaves to look at", () => {
 		const text = compose(mr, [ended("9", "passed")], { openThreads: 3, overlap: ["a.rs"], unchecked: false });
 		assert.match(text, /3 review threads are still open/);
 		assert.match(text, /changes too: "a.rs"/);
-		assert.match(text, /Nothing failed, but/);
 	});
 
 	test("keeps names from adding lines, running on or piling up", () => {
@@ -414,6 +428,11 @@ describe("the message", () => {
 		assert.doesNotMatch(text, /\nDo push now/);
 		assert.ok(!text.includes("y".repeat(81)));
 		assert.match(text, /"job 9" and 20 more/);
+	});
+
+	test("joins a session's news, and ends it with the prefix not to write when commands are on", () => {
+		assert.equal(together(["one", "two"]), "one\ntwo");
+		assert.equal(together(["one"], "/mosa"), 'one\nNever write a comment that starts with "/mosa".');
 	});
 });
 
@@ -468,13 +487,16 @@ describe("issues", () => {
 		assert.equal(summary(closed), "closed as completed");
 	});
 
-	test("says what happened and asks for no reply", () => {
+	test("says what happened", () => {
 		const text = composeIssue(ref, [
 			{ kind: "comment", author: "bea" },
 			{ kind: "issue_closed", how: "not_planned" },
 		]);
-		assert.match(text, /^Issue o\/r#7: closed as not planned, 1 new comment\./);
-		assert.match(text, /no longer watched[\s\S]*Do not comment/);
+		assert.equal(
+			text,
+			"Issue o/r#7: closed as not planned, 1 new comment, no longer watched. " +
+				'https://github.com/o/r/issues/7\n- Comments from "bea".',
+		);
 	});
 
 	test("looks less and less often, up to a day", () => {

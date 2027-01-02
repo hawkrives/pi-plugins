@@ -1,4 +1,5 @@
-// The agents' tools: watch, unwatch, mute, list and show MRs.
+// On a session's worker: the agents' tools, which watch, unwatch, mute, list and show MRs, and the rules for MR watch's
+// messages.
 
 import {
 	bool,
@@ -12,15 +13,18 @@ import {
 	str,
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { chord, defineExtension } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
+	HarnessPlugins,
 	inEffectAt,
 	type SessionObjects,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { MrWatchKind } from "./contract.ts";
+import { mrWatchPlugin } from "./plugin.ts";
+import { rulesSection } from "./rules.ts";
 
 type Here = SessionObjects["here"];
 
@@ -36,6 +40,8 @@ const url = str({ min: 1, max: 2000 });
 const Said = obj({ text: str() });
 
 export default defineFacet((_host, self) => {
+	// Every conversation has them, whatever the switches: a task's news comes whether or not its agent has the tools.
+	self.contribute(HarnessPlugins, [defineExtension({ name: mrWatchPlugin.id("rules"), sections: [rulesSection] })]);
 	thingTools(self, MrWatchKind, {
 		description:
 			"MR watch: be told when a merge or pull request on GitLab or GitHub, or a GitHub issue, needs you. The MRs " +

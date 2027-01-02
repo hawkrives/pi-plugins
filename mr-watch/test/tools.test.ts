@@ -155,17 +155,17 @@ test("agents watch, mute, take over and read a merge request", { timeout: 180_00
 				"the search doesn't bring it back to the task",
 			);
 
-			const before = task.text().split("automatic message").length;
+			const before = task.text().split("MR o/api#1:").length;
 			forge.write([{ ...pr, comments, state: "MERGED", endedAt: new Date().toISOString() }]);
 			await reviewer.said("MR o/api#1: merged.");
-			assert.equal(task.text().split("automatic message").length, before);
+			assert.equal(task.text().split("MR o/api#1:").length, before);
 			await until(watch.board, (board) => board.ready.includes(session), within("the task is ready", ctx));
 
 			const issue: FakeMr = { repo: "o/api", number: 5, branch: "", head: "", issue: true };
 			forge.write([issue]);
 			await reviewer.call("will hear of new comments and linked PRs");
 			forge.write([{ ...issue, state: "CLOSED" }]);
-			await reviewer.said("Issue o/api#5: closed as completed.");
+			await reviewer.said("Issue o/api#5: closed as completed, no longer watched.");
 		}, context);
 	} finally {
 		await t.close(context);

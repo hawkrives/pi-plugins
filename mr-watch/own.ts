@@ -116,9 +116,8 @@ export function chosen(memory: Memory, url: string, session: string): Watch {
 
 /** Muting drops what was waiting to be sent; what happens while muted is never told. */
 export function mute(memory: Memory, watch: Watch, muted: boolean): void {
-	const { outbox: _, ...rest } = watch;
 	memory.watches[memory.watches.indexOf(watch)] = {
-		...(muted ? rest : watch),
+		...watch,
 		muted,
 		pending: [],
 		firstEventAt: 0,

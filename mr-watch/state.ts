@@ -181,9 +181,10 @@ export function stillTrue(event: Event, state: MrState): boolean {
 		case "pipeline_failed":
 			return ended(event.pipeline, "failed");
 		case "pipeline_ended":
-			return ended(event.pipeline, event.status);
+			// The end of the MR overtakes a pass, and a conflict, but no failure.
+			return (event.status !== "passed" || state.lifecycle === "open") && ended(event.pipeline, event.status);
 		case "conflict":
-			return state.conflict === true;
+			return state.lifecycle === "open" && state.conflict === true;
 		default:
 			return true;
 	}
