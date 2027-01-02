@@ -65,3 +65,11 @@ test("each changeset names plugins of ours, and how far each moves", () => {
 		}
 	}
 });
+
+// Without a title, Changesets puts a new entry inside the newest one. A plugin copied from elsewhere may have none.
+test("each changelog starts with its title", () => {
+	const plugins: string[] = JSON.parse(read("package.json")).chord.plugins;
+	for (const plugin of plugins) {
+		assert.match(read(`${plugin}/CHANGELOG.md`), /^# Changelog\n/, `${plugin}/CHANGELOG.md`);
+	}
+});
