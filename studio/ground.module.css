@@ -34,6 +34,11 @@
 	min-block-size: 64px;
 }
 
+/* The same height where an app's views share the bar's row, which Pi's frame sizes by this. */
+:root [data-frame][data-bar="row"] {
+	--title-row-block-size: var(--titlebar-area-height, 64px);
+}
+
 /* Any app or view but the coding app, which lays its panes out itself. */
 @media (width >= 48rem) {
 	:root [data-frame] > main:not(:has([data-coding-app])) {

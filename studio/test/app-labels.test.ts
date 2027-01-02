@@ -16,17 +16,8 @@ type Entry = {
 	readonly underlined: boolean;
 };
 
-describe("The apps in the title bar, on a desktop", { skip: BROWSER_SKIP }, () => {
-	it("each have their name under their icon", async () => {
-		const page = await openPage(
-			{ plugins: [ROOT, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
-			context,
-		);
-		const b = page.browser;
-		try {
-			await page.open("/");
-			await b.wait(`document.querySelector("[data-studio-apps] [data-studio-global]") !== null`);
-			const entries = await b.evaluate<readonly Entry[]>(`
+/** What each entry of the bar shows, and where. */
+const ENTRIES = `
 				[...document.querySelectorAll("[data-studio-apps] a")].map((link) => {
 					const icon = link.querySelector("svg").getBoundingClientRect();
 					const label = link.querySelector("[data-studio-app-name]");
@@ -41,11 +32,40 @@ describe("The apps in the title bar, on a desktop", { skip: BROWSER_SKIP }, () =
 						underlined: getComputedStyle(link).textDecorationLine !== "none",
 					};
 				})
-			`);
-			if (process.env.SHOTS !== undefined) await b.screenshot(`${process.env.SHOTS}/app-labels.png`);
-			assert.ok(entries.length > 2, `${entries.length} entries`);
-			for (const { title, ...seen } of entries)
-				assert.deepEqual(seen, { said: title, below: true, inside: true, cut: false, underlined: false }, title);
+			`;
+
+describe("The apps in the title bar, on a desktop", { skip: BROWSER_SKIP }, () => {
+	it("each have their name under their icon", async () => {
+		const page = await openPage(
+			{ plugins: [ROOT, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
+			context,
+		);
+		const b = page.browser;
+		try {
+			const heights: Record<string, number> = {};
+			await page.open("/");
+			// Coding and what is opened from it share the bar's row with their views, which Pi lays out its own way.
+			for (const at of ["pi.coding.app", "inbox", "home"]) {
+				const link = at === "pi.coding.app" ? `[data-studio-app="${at}"]` : `[data-studio-global="${at}"]`;
+				await b.wait(`document.querySelector("[data-studio-apps] [data-studio-global]") !== null`);
+				if (at === "home") await page.open("/");
+				else await b.click(link);
+				if (at !== "home") await b.wait(`document.querySelector('${link}[aria-current]') !== null`);
+				await b.wait(`document.querySelector("[data-studio-apps] [data-studio-global]") !== null`);
+				const entries = await b.evaluate<readonly Entry[]>(ENTRIES);
+				heights[at] = await b.evaluate<number>(
+					`document.querySelector("[data-title-bar]").getBoundingClientRect().height`,
+				);
+				if (process.env.SHOTS !== undefined) await b.screenshot(`${process.env.SHOTS}/app-labels-${at}.png`);
+				assert.ok(entries.length > 2, `${entries.length} entries`);
+				for (const { title, ...seen } of entries)
+					assert.deepEqual(
+						seen,
+						{ said: title, below: true, inside: true, cut: false, underlined: false },
+						`${title}, on ${at}`,
+					);
+			}
+			assert.deepEqual(heights, { "pi.coding.app": heights.home, inbox: heights.home, home: heights.home });
 		} finally {
 			await page.close(context);
 		}
