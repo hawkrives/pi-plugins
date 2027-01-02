@@ -23,6 +23,7 @@ test("a person allows a reading, sees it beside the session and ends it", { skip
 	const page = await opened(dir, ["session-reader"]);
 	const { browser } = page;
 	try {
+		let asking = "" as SessionId;
 		await asOwner(dir, page, async (tasks, ctx) => {
 			const make = async (name: string, script: (session: SessionId) => string[]) => {
 				const { session } = await tasks.create({ name, prompt: "", sources: [] }, ctx);
@@ -37,11 +38,25 @@ test("a person allows a reading, sees it beside the session and ends it", { skip
 			await other.send("Build it.");
 			const mine = await make("Watch the build", () => [readCall(other.session), "I read it."]);
 			await mine.send("How is the build?");
+			asking = mine.session;
 		});
 
 		await page.open("/?app=natsume.tasks.app");
 		await browser.click('[aria-label="Open Watch the build"]');
-		await browser.wait(`document.querySelector('${FORM}') !== null`);
+		await browser.wait(
+			`document.querySelector('${FORM}') !== null || document.body.innerText.includes("I read it.")`,
+		);
+		// An agent that answered without a question was refused: say what its call got.
+		if (!(await browser.evaluate<boolean>(`document.querySelector('${FORM}') !== null`))) {
+			await asOwner(dir, page, async (_tasks, ctx) => {
+				const held = withTicks(await conversationOf(asking, ctx), "read")!;
+				const { items } = await held.entries({ limit: 100 }, ctx);
+				const results = (items as { model?: { role: string; content: unknown }[] }[])
+					.flatMap((entry) => entry.model ?? [])
+					.filter(({ role }) => role === "toolResult");
+				assert.fail(`nobody was asked: ${JSON.stringify(results.map(({ content }) => content))}`);
+			});
+		}
 		assert.match(await browser.text(FORM), /may hold secrets/);
 		assert.match(await browser.evaluate<string>("document.body.innerText"), /Read the session "Build the site"/);
 		await looks(page, SHOTS, "request", VIEW);
