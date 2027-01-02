@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.10.0
+
+### Minor Changes
+
+- c44da38: Share ideas with a second Pi. Under Sync on the Ideas page, connect the two and list the owners whose ideas go, such as
+  `github.com/name`; everything else stays where it is. Each machine keeps a copy, so the page works offline. An idea that
+  changed on both waits for you to choose, and starting one asks the other machine first.
+
 ## [0.9.0]
 
 - A suggestion can say that an idea no longer applies, because main took away the files it is about. Accepting drops it.

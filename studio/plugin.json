@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tung.studio",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Studio",
 	"description": "Simpler navigation, a calmer look, a Home that shows what needs you, and a creature for every session.",
 	"requires": [

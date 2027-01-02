@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- 454c701: On a desktop, a session in the sidebar shows its … menu when you point at it, in place of the Archive button. Archive is in the menu.
+
 ## [Unreleased]
 
 ### Added
