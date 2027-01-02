@@ -14,7 +14,7 @@ import { useRoute } from "@earendil-works/pi-roam/v1/web/kit";
 import { useConversationLocation } from "@earendil-works/pi-roam/v1/web/sessions";
 import { useLayoutEffect } from "react";
 import { TasksHome, TasksKind } from "../tasks/contract.ts";
-import { hueOf } from "./hue.ts";
+import { hueOf, huesOf } from "./hue.ts";
 import { tint, tintRules } from "./tint.ts";
 
 const INFO_READ = ["info"] as const;
@@ -63,7 +63,8 @@ function useTaskRepositories(session: SessionId): readonly string[] | undefined 
 
 /** Tints the page for `folders`. While a session's are still read nothing draws this, and the last tint stays. */
 function Tint({ folders }: { readonly folders: readonly string[] }) {
-	const hue = hueOf(folders);
-	useLayoutEffect(() => tint(hue), [hue]);
+	const key = folders.join("/");
+	// biome-ignore lint/correctness/useExhaustiveDependencies: `key` says the same as `folders`, which is new each time.
+	useLayoutEffect(() => tint(hueOf(folders), huesOf(folders)), [key]);
 	return null;
 }

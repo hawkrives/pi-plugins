@@ -13,9 +13,24 @@ import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { clone } from "../../tasks/test/clones.ts";
 import { looks } from "../../tasks/test/looks.ts";
 import { asOwner, opened, skip, VIEW } from "../../tasks/test/page.ts";
-import { hueOf } from "../hue.ts";
+import { hueOf, huesOf } from "../hue.ts";
 
-const HUE = 'document.documentElement.style.getPropertyValue("--folder-tint-hue")';
+const MIX = 'document.documentElement.style.getPropertyValue("--folder-tint-mix")';
+/** The hues of the gradient around the panes, from top to bottom. */
+const GROUND = `[...document.documentElement.style.getPropertyValue("--folder-tint-gradient")
+	.matchAll(/light-dark\\(oklch\\(0.7 0.2 ([\\d.e-]+)\\)/g)].map(([, hue]) => Number(hue))`;
+/** The gradient as the browser takes it, where the page draws it. */
+const DRAWN = 'getComputedStyle(document.querySelector("[data-frame]")).backgroundImage';
+
+/** Whether a pane has the panes' colour, not the ground's under it. */
+const PANE_COVERS = `(() => {
+	const pane = document.querySelector("[data-pane-body]");
+	const probe = pane.appendChild(document.createElement("i"));
+	probe.style.color = "var(--semantic-color-background-canvas)";
+	const covers = getComputedStyle(pane).backgroundColor === getComputedStyle(probe).color;
+	probe.remove();
+	return covers;
+})()`;
 
 /** Whether the browser's own bar over the page has the page's colour. */
 const BAR_FOLLOWS = `document.querySelector("meta[name=theme-color]").content ===
@@ -37,18 +52,21 @@ const CONTRAST = `(() => {
 	};
 	const root = document.documentElement;
 	const grounds = ["canvas", "surface", "fill-secondary"].map((name) => "--semantic-color-background-" + name);
-	if (getComputedStyle(root).getPropertyValue("--studio-ground") !== "") grounds.push("--studio-ground");
-	const before = ${HUE};
+	// The plugin gives it a value without Studio too.
+	grounds.push("--studio-ground");
+	const names = ["--folder-tint-mix", "--folder-tint-first"];
+	const before = names.map((name) => root.style.getPropertyValue(name));
 	let lowest = 21;
 	for (let hue = 0; hue < 360; hue += 15) {
-		root.style.setProperty("--folder-tint-hue", hue);
+		for (const [at, name] of names.entries())
+			root.style.setProperty(name, before[at].replaceAll(/[\\d.e-]+\\)(?=[,)])/g, hue + ")"));
 		for (const ground of grounds)
 			for (const text of ["primary", "secondary"]) {
 				const [a, b] = [light(ground), light("--semantic-color-text-" + text)];
 				lowest = Math.min(lowest, (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05));
 			}
 	}
-	root.style.setProperty("--folder-tint-hue", before);
+	for (const [at, name] of names.entries()) root.style.setProperty(name, before[at]);
 	probe.remove();
 	return lowest;
 })()`;
@@ -59,12 +77,17 @@ for (const [look, more] of [["pi", []] as const, ["studio", ["studio"]] as const
 		const page = await opened(dir, ["folder-tint", ...more]);
 		const { browser, server } = page;
 		const background = () => browser.evaluate<string>("getComputedStyle(document.body).backgroundColor");
-		const tinted = (folders: string[]) => browser.wait(`${HUE} === ${JSON.stringify(String(hueOf(folders)))}`);
+		const tinted = async (folders: string[]) => {
+			await browser.wait(`${MIX}.includes(${JSON.stringify(` ${hueOf(folders)})`)})`);
+			const hues = huesOf(folders);
+			assert.deepEqual(await browser.evaluate(GROUND), hues.length === 1 ? [...hues, ...hues] : hues);
+			assert.match(await browser.evaluate(DRAWN), /^linear-gradient/);
+		};
 		try {
 			const [api, web] = ["api", "web"].map((name) => clone(dir, name)) as [string, string];
 			const sessions: Record<string, string> = {};
 			await asOwner(dir, page, async (tasks, ctx) => {
-				for (const [name, sources] of Object.entries({ One: [api], Both: [api, web] }))
+				for (const [name, sources] of Object.entries({ One: [api], Both: [api, web], Turned: [web, api] }))
 					sessions[name] = (await tasks.create({ name, prompt: "", sources }, ctx)).session;
 			});
 			mkdirSync(join(dir, "elsewhere/web"), { recursive: true });
@@ -84,18 +107,26 @@ for (const [look, more] of [["pi", []] as const, ["studio", ["studio"]] as const
 
 			await page.open("/?app=pi.coding.app");
 			await browser.wait(`document.querySelector('[data-coding-item="${sessions.Scratch}"]') !== null`);
-			const plain = await background();
-			assert.equal(await browser.evaluate(HUE), "");
+			await browser.colorScheme("light");
+			assert.equal(await browser.evaluate(MIX), "");
 
-			const seen = new Set([plain]);
-			for (const [name, folders] of Object.entries({ One: ["api"], Both: ["api", "web"], Plain: ["web"] })) {
+			const seen = new Set<string>();
+			for (const [name, folders] of Object.entries({
+				One: ["api"],
+				Both: ["api", "web"],
+				Turned: ["web", "api"],
+				Plain: ["web"],
+			})) {
 				await page.open(`/at/w/${sessions[name]}`);
 				await tinted(folders);
-				seen.add(await background());
+				seen.add(await browser.evaluate<string>(DRAWN));
+				await browser.wait('document.querySelector("[data-pane-body]") !== null');
+				assert.ok(await browser.evaluate<boolean>(PANE_COVERS), "the ground doesn't show through a pane");
 				if (look === "studio") await browser.wait(BAR_FOLLOWS);
 				await looks(page, "/tmp/pi-folder-tint", `${look}-${name}`, VIEW);
 			}
-			assert.equal(seen.size, 4, `each its own background: ${[...seen].join(", ")}`);
+			// The two tasks in both repositories look alike, whichever came first.
+			assert.equal(seen.size, 3, `each set of folders its own colours: ${[...seen].join("; ")}`);
 			for (const scheme of ["light", "dark"] as const) {
 				await browser.colorScheme(scheme);
 				const lowest = await browser.evaluate<number>(CONTRAST);
@@ -116,7 +147,7 @@ for (const [look, more] of [["pi", []] as const, ["studio", ["studio"]] as const
 			await canvas("");
 
 			await show("Scratch");
-			await browser.wait(`${HUE} === ""`);
+			await browser.wait(`${MIX} === ""`);
 			if (look === "studio") await browser.wait(BAR_FOLLOWS);
 			assert.deepEqual(browser.errors, []);
 		} finally {

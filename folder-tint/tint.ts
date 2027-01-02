@@ -2,9 +2,14 @@
 
 /** On the root element while the page is tinted. */
 const ON = "data-folder-tint";
-const HUE = "--folder-tint-hue";
 
-/** How much of the colour each background takes. Studio's own are here too; without Studio they have no value. */
+/** What `tint` sets on the root: the mixed colour, the ground's first and last, and the grounds' gradient. */
+const MIX = "--folder-tint-mix";
+const FIRST = "--folder-tint-first";
+const LAST = "--folder-tint-last";
+const GRADIENT = "--folder-tint-gradient";
+
+/** How much of the mixed colour each background takes. Studio's own are here too; without Studio they have no value. */
 const AMOUNTS = {
 	"--semantic-color-background-canvas": 7,
 	"--semantic-color-background-surface": 13,
@@ -13,31 +18,57 @@ const AMOUNTS = {
 	"--semantic-color-background-fill-secondary-active": 17,
 	"--studio-pane": 7,
 	"--studio-raised": 7,
-	"--studio-ground": 18,
 };
 
-const mixed = (background: string, amount: number) =>
-	`color-mix(in oklab, ${background}, var(--folder-tint) ${amount}%)`;
+/** How much of the folders' own colours the ground takes: what is around the panes. */
+const GROUND_AMOUNT = 18;
+const GROUND = "--folder-tint-ground";
+
+const colour = (hue: number) => `light-dark(oklch(0.7 0.2 ${hue}), oklch(0.5 0.18 ${hue}))`;
+const mixed = (background: string, tint: string, amount: number) =>
+	`color-mix(in oklab, ${background}, ${tint} ${amount}%)`;
+const ground = (tint: string) => mixed(`var(${GROUND})`, tint, GROUND_AMOUNT);
 const kept = (token: string) => token.replace(/^--/, "--folder-tint-of-");
 const tokens = Object.entries(AMOUNTS);
 
 /**
  * A custom property can't be mixed from its own value on one element. So the root keeps each background's value under
  * another name, and the body, inside it, mixes from that. Whatever sets the root's colours (light or dark, Studio, a
- * theme) is followed by itself. The root's own background shows past the page's ends, and in Studio's phone bar.
+ * theme) is followed by itself.
+ *
+ * The ground runs through the folders' colours from the window's top to its bottom, fixed to the
+ * window so that its parts meet. What needs one colour of it takes the end it is at: a phone's own bar the first (it
+ * reads the root's `background-color`), what fades at the foot of the sidebar the last.
  */
 const CSS = `
 :root[${ON}] {
-	--folder-tint: light-dark(oklch(0.7 0.2 var(${HUE})), oklch(0.5 0.18 var(${HUE})));
+	${GROUND}: var(--studio-ground, var(--semantic-color-background-canvas));
 	${tokens.map(([token]) => `${kept(token)}: var(${token});`).join("\n\t")}
 }
 
-:root:root:root:root[${ON}] {
-	background: ${mixed("var(--studio-ground, var(--semantic-color-background-canvas))", AMOUNTS["--studio-ground"])};
+:root[${ON}] body {
+	${tokens.map(([token, amount]) => `${token}: ${mixed(`var(${kept(token)})`, `var(${MIX})`, amount)};`).join("\n\t")}
+	--studio-ground: ${ground(`var(${FIRST})`)};
 }
 
-:root[${ON}] body {
-	${tokens.map(([token, amount]) => `${token}: ${mixed(`var(${kept(token)})`, amount)};`).join("\n\t")}
+:root:root:root:root[${ON}],
+:root:root:root[${ON}] :is(body, [data-frame], [data-coding-sidebar]:not([data-collapsed]), [data-coding-drawer-kept]) {
+	background: var(${GRADIENT}) fixed ${ground(`var(${FIRST})`)};
+}
+
+/* Pi's own panes show what is under them; a look that colours them, such as Studio, keeps its colour. */
+:where(:root[${ON}] [data-pane-body]) {
+	background: var(--semantic-color-background-canvas);
+}
+
+@media (width < 48rem) {
+	:where(:root[${ON}] [data-frame] > main) {
+		background: var(--semantic-color-background-canvas);
+	}
+}
+
+:root[${ON}] body [data-coding-sidebar] {
+	--studio-ground: ${ground(`var(${LAST})`)};
 }
 `;
 
@@ -48,19 +79,27 @@ export function tintRules(): () => void {
 	sheet.replaceSync(CSS);
 	document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 	return () => {
-		tint(undefined);
+		tint(undefined, []);
 		document.adoptedStyleSheets = document.adoptedStyleSheets.filter((other) => other !== sheet);
 	};
 }
 
-/** Tints the page in `hue`; with none, puts its own colours back. */
-export function tint(hue: number | undefined): void {
+/** Tints the page in `mix`, the ground in `each` from top to bottom; with no hue, puts its own colours back. */
+export function tint(mix: number | undefined, each: readonly number[]): void {
 	const { documentElement: root } = document;
-	const value = hue === undefined ? "" : String(hue);
-	if (root.style.getPropertyValue(HUE) === value) return;
-	root.toggleAttribute(ON, hue !== undefined);
-	if (hue === undefined) root.style.removeProperty(HUE);
-	else root.style.setProperty(HUE, value);
+	const [first, last] = [each[0], each.at(-1)];
+	const on = mix !== undefined && first !== undefined && last !== undefined;
+	if (!on && !root.hasAttribute(ON)) return;
+	root.toggleAttribute(ON, on);
+	const stops = each.map((hue) => ground(colour(hue)));
+	// A gradient takes two stops or more.
+	if (stops.length === 1) stops.push(...stops);
+	const gradient = `linear-gradient(in oklab to bottom, ${stops.join(", ")})`;
+	const values = on
+		? { [MIX]: colour(mix), [FIRST]: colour(first), [LAST]: colour(last), [GRADIENT]: gradient }
+		: { [MIX]: "", [FIRST]: "", [LAST]: "", [GRADIENT]: "" };
+	// An empty value removes the property.
+	for (const [name, value] of Object.entries(values)) root.style.setProperty(name, value);
 	recolour(root);
 }
 
