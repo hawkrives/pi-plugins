@@ -13,7 +13,12 @@ const isSummary = (body: Body) => OURS.test(lastText(body)) || DURABLES.test(las
 describe("a compaction's summary", () => {
 	let w: World;
 	beforeEach(async () => {
-		w = await world((harness) => [defineExtension({ name: "test.summary", hooks: summaryHooks({ harness }) })]);
+		w = await world((harness) => [
+			defineExtension({
+				name: "test.summary",
+				hooks: summaryHooks({ harness, requests: { take: () => undefined } }),
+			}),
+		]);
 		await w.ask(`Fix the parser. ${LONG}`);
 		await w.ask("And the printer.");
 	});

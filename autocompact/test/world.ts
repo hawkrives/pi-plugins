@@ -49,7 +49,7 @@ export async function world(extensions: (harness: () => Harness) => readonly Ext
 			return;
 		}
 		response.writeHead(200, { "content-type": "text/event-stream" });
-		for (const event of events(answer.text)) {
+		for (const event of events(answer.text, size(body))) {
 			response.write(`event: ${event.type}\ndata: ${JSON.stringify(event)}\n\n`);
 		}
 		response.end();
@@ -112,8 +112,11 @@ export function lastText({ messages }: Body): string {
 /** Output tokens of every answer. */
 export const OUTPUT = 7;
 
-function events(text: string): readonly { readonly type: string; readonly [field: string]: unknown }[] {
-	const usage = { input_tokens: 5, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
+/** About how many tokens `body` has. */
+const size = (body: Body): number => Math.ceil(JSON.stringify(body).length / 4);
+
+function events(text: string, input: number): readonly { readonly type: string; readonly [field: string]: unknown }[] {
+	const usage = { input_tokens: input, output_tokens: 1, cache_read_input_tokens: 0, cache_creation_input_tokens: 0 };
 	const message = { id: "msg_1", type: "message", role: "assistant", model: MODEL, content: [], stop_reason: null };
 	return [
 		{ type: "message_start", message: { ...message, usage } },
