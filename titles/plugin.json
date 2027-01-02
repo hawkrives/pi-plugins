@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.titles",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Titles",
 	"description": "A small model names a new session from its first message, and renames one when you ask.",
 	"icon": "title",
