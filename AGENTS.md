@@ -19,9 +19,9 @@ npm run upgrade-check                      # your working copy on the data of ma
 actionlint && zizmor .                     # after a change under .github/
 ```
 
-Run the tests of what you changed too: `npm test` takes every file, so give `node --test` yours, with its flags from
-`package.json`, and `CHROMIUM_BIN=<a Chromium>` for the page tests. Leave the full suite to CI: run it here only to debug
-a failure.
+Leave the tests to CI: push, and let it run them. Parallel runs overload the machine the agents share. Run one here only
+to track down a failure: that file alone, with `node --test`, its flags from `package.json`, and `CHROMIUM_BIN=<a Chromium>`
+for the page tests.
 
 `.github/workflows/ci.yml` runs all of it on every pull request and push to main. In a workflow: `permissions: {}` at
 the top and per job only what it needs, no secrets, no `pull_request_target`, `persist-credentials: false`, actions
