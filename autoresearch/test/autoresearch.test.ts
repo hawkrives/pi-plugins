@@ -2,7 +2,7 @@
 // tests say.
 
 import assert from "node:assert/strict";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { after, afterEach, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -13,7 +13,7 @@ import { fauxAssistantMessage, ROOT_CONVERSATION_ID } from "@earendil-works/pi-r
 import { closeSessions, eventually, script, type World, world } from "../../backgrounding/test/world.ts";
 import { CodingToolsKind } from "../../node_modules/@earendil-works/pi-roam/plugins/tools/contract.ts";
 import { Autoresearch } from "../contract.ts";
-import { answerOf, attempt, PLUGIN, repositoryIn, session, start, TOOLS } from "./world.ts";
+import { answerOf, attempt, PLUGIN, repositoryIn, session, start, TOOLS, waitFor } from "./world.ts";
 
 let w: World;
 before(async () => {
@@ -173,8 +173,9 @@ test("an agent that only talks is told to go on once, and then it is paused", as
 });
 
 test("Pause lets the run end, and no other begins", async () => {
+	const go = join(w.dir, `go-${Math.random()}`);
 	const s = await at("jj", [
-		script(start({ script: 'sleep 1; echo "METRIC bytes=$(cat size)"' })),
+		script(start({ script: `${waitFor(90, go)}; echo "METRIC bytes=$(cat size)"` })),
 		script(attempt(90)),
 		script(attempt(80)),
 	]);
@@ -182,6 +183,7 @@ test("Pause lets the run end, and no other begins", async () => {
 	await eventually(async () => (await s.experiments()).length === 1, "the start");
 	await eventually(() => s.repo.read("size") === "90", "the run");
 	await s.press("pause");
+	writeFileSync(go, "");
 	await asked;
 	const [experiment] = await s.experiments();
 	assert.deepEqual([experiment!.state, experiment!.reason, experiment!.runs.length], ["paused", "person", 2]);
@@ -228,8 +230,9 @@ test("another script begins with a new baseline, and with the runs that were lef
 });
 
 test("a person's message during the experiment is answered, and then it goes on", async () => {
+	const go = join(w.dir, `go-${Math.random()}`);
 	const s = await at("jj", [
-		script(start({ script: 'sleep 1; echo "METRIC bytes=$(cat size)"' })),
+		script(start({ script: `${waitFor(90, go)}; echo "METRIC bytes=$(cat size)"` })),
 		script(attempt(90)),
 		ok,
 		ok,
@@ -241,6 +244,7 @@ test("a person's message during the experiment is answered, and then it goes on"
 	const harness = await s.h.harness(context);
 	const author = { kind: "person", person: "01900000-0000-7000-8000-000000000001", name: "Ann" } as never;
 	await harness.submit(undefined, { text: "How is it?", requestId: "q", whenBusy: "followUp", author }, context);
+	writeFileSync(go, "");
 	await asked;
 	await eventually(async () => (await s.experiments())[0]!.state === "finished", "the end");
 	const order = s.heard.flatMap((text) => /How is it|Go on with the experiment/.exec(text)?.[0] ?? []);

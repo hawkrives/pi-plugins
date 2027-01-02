@@ -1,7 +1,7 @@
 // The pane beside a session in a real browser, as an experiment goes. It needs Chromium: CHROMIUM_BIN names it.
 
 import assert from "node:assert/strict";
-import { mkdirSync, realpathSync } from "node:fs";
+import { mkdirSync, realpathSync, writeFileSync } from "node:fs";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -12,7 +12,7 @@ import { sessionWith } from "../../plan-review/test/world.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { looks } from "../../tasks/test/looks.ts";
 import { skip, VIEW } from "../../tasks/test/page.ts";
-import { attempt, repositoryIn, start, TOOLS } from "./world.ts";
+import { attempt, repositoryIn, start, TOOLS, waitFor } from "./world.ts";
 
 const SHOTS = "/tmp/pi-autoresearch";
 const code = (text: string) => callAnswer("codemode", { code: text });
@@ -30,7 +30,8 @@ test("a person follows an experiment, pauses it and lets it go on", { skip, time
 	const says = (words: string) =>
 		browser.wait(`document.querySelector('[data-autoresearch]')?.innerText.includes(${JSON.stringify(words)})`);
 	try {
-		const slow = 'test "$(cat size)" != 61 || sleep 8; test ! -e broken; echo "METRIC bytes=$(cat size)"';
+		const go = join(dir, "go");
+		const slow = `${waitFor(61, go)}; test ! -e broken; echo "METRIC bytes=$(cat size)"`;
 		const script = [
 			code(start({ maxRuns: 6, script: `set -e\n${slow}` })),
 			code(attempt(80, { why: "Fewer bytes are fewer bytes" })),
@@ -64,6 +65,7 @@ test("a person follows an experiment, pauses it and lets it go on", { skip, time
 		await has('[data-autoresearch-state="paused"]');
 		await browser.wait(`document.activeElement.matches("[data-autoresearch-resume]")`);
 		await says("Paused by");
+		writeFileSync(go, "");
 		await says("Size 61");
 		await browser.wait(`document.querySelectorAll("[data-autoresearch-run]").length === 6`);
 		await lacks("[data-autoresearch-pause]");

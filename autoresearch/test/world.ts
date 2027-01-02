@@ -60,6 +60,10 @@ export const attempt = (size: number | string, more: object = {}) =>
 
 export const start = (more: object = {}) => `return await ${TOOLS}start(${JSON.stringify({ ...START, ...more })});`;
 
+/** Shell that holds the run of `size` until the file `go` is there, so that a test acts while it is measured. */
+export const waitFor = (size: number, go: string) =>
+	`if test "$(cat size)" = ${size}; then until test -e '${go}'; do sleep 0.1; done; fi`;
+
 /** The value a script of the agent returned. */
 export function answerOf(result: { readonly text: string } | undefined) {
 	const text = result?.text ?? "";
