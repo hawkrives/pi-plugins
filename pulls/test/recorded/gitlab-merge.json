@@ -445,7 +445,20 @@
 							}
 						}
 					]
-				}
+				},
+				"userPermissions": {
+					"createNote": true
+				},
+				"may": {
+					"canApprove": false,
+					"canMerge": false
+				},
+				"diffHeadSha": "aaee423e991dcb3eb57845266a89dee158162a3e",
+				"detailedMergeStatus": "REQUESTED_CHANGES",
+				"squashOnMerge": true,
+				"squashReadOnly": false,
+				"shouldRemoveSourceBranch": null,
+				"forceRemoveSourceBranch": true
 			}
 		}
 	}

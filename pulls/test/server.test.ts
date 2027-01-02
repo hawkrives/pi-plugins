@@ -9,7 +9,15 @@ import { after, before, test } from "node:test";
 import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
 import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
-import { owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
+import {
+	owner,
+	person,
+	TEST_MODEL_PROVIDER,
+	type TestServer,
+	testServer,
+	within,
+} from "@earendil-works/pi-roam/v1/testing";
+import { sessionWith } from "../../plan-review/test/world.ts";
 import { sh } from "../../tasks/test/clones.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { PullReader } from "../contract.ts";
@@ -22,7 +30,7 @@ let forge: ReturnType<typeof recordedForge>;
 before(async () => {
 	dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-pulls-")));
 	forge = recordedForge(dir);
-	server = await testServer({ plugins: await installed(dir, ["pulls"]) }, context);
+	server = await testServer({ plugins: [...(await installed(dir, ["pulls"])), TEST_MODEL_PROVIDER] }, context);
 });
 after(async () => {
 	await server.close(context);
@@ -107,4 +115,89 @@ test("finds the repositories of a folder, and of the folders in it", async () =>
 	assert.deepEqual(await find(join(dir, "work/notes")), []);
 	assert.deepEqual(await find(join(dir, "gone")), []);
 	assert.deepEqual(await find(api, "another"), []);
+});
+
+/** What was done on the forge since the last look: its method, where, and with what. */
+function doneSince(seen: { count: number }) {
+	const all = forge.done();
+	const fresh = all.slice(seen.count).map((args) => {
+		const at = args.indexOf("--method");
+		return [args[0], args[at + 1], args[at + 2], ...args.slice(at + 3).filter((arg) => arg !== "--raw-field")];
+	});
+	seen.count = all.length;
+	return fresh;
+}
+
+test("comments, approves, and merges on each forge, at the commit the person saw", async () => {
+	const seen = { count: forge.done().length };
+	forge.change("github-pull", (repo) => {
+		repo.viewerPermission = "WRITE";
+		repo.item.mergeStateStatus = "CLEAN";
+		repo.item.headRefOid = "aaa";
+	});
+	forge.change("gitlab-merge", ({ item }) => {
+		item.may = { canApprove: true, canMerge: true };
+		item.detailedMergeStatus = "MERGEABLE";
+		item.diffHeadSha = "bbb";
+	});
+	const body = "@file isn't read, nor is 1 a number.\n\n`x`";
+	await ask((reader, ctx) => reader.comment({ url: PULL, body }, ctx));
+	await ask((reader, ctx) => reader.approve({ url: PULL, head: "aaa" }, ctx));
+	await ask((reader, ctx) => reader.merge({ url: PULL, head: "aaa", way: "rebase" }, ctx));
+	assert.deepEqual(doneSince(seen), [
+		["gh", "POST", "repos/jj-vcs/jj/issues/10982/comments", `body=${body}`],
+		["gh", "POST", "repos/jj-vcs/jj/pulls/10982/reviews", "event=APPROVE", "commit_id=aaa"],
+		["gh", "PUT", "repos/jj-vcs/jj/pulls/10982/merge", "sha=aaa", "merge_method=rebase"],
+	]);
+	await ask((reader, ctx) => reader.comment({ url: GITLAB_ISSUE, body }, ctx));
+	await ask((reader, ctx) => reader.comment({ url: MERGE, body }, ctx));
+	await ask((reader, ctx) => reader.approve({ url: MERGE, head: "bbb" }, ctx));
+	await ask((reader, ctx) => reader.merge({ url: MERGE, head: "bbb", way: "squash" }, ctx));
+	const project = "projects/gitlab-org%2Fcli";
+	assert.deepEqual(doneSince(seen), [
+		["glab", "POST", `${project}/issues/8792/notes`, `body=${body}`],
+		["glab", "POST", `${project}/merge_requests/4898/notes`, `body=${body}`],
+		["glab", "POST", `${project}/merge_requests/4898/approve`, "sha=bbb"],
+		["glab", "PUT", `${project}/merge_requests/4898/merge`, "sha=bbb", "squash=true"],
+	]);
+});
+
+test("does nothing that the person didn't see, or the forge's rules don't allow", async () => {
+	const seen = { count: forge.done().length };
+	const refuses = (act: Parameters<typeof ask>[0], why: RegExp) => assert.rejects(ask(act), why);
+	const merge = (head: string, way: "merge" | "squash") => (reader: Reader, ctx: Ctx<PiRoamPrincipal>) =>
+		reader.merge({ url: PULL, head, way }, ctx);
+	const stands = (status: string, more: object = {}) =>
+		forge.change("github-pull", (repo) => {
+			repo.viewerPermission = "ADMIN";
+			Object.assign(repo.item, { mergeStateStatus: status, headRefOid: "aaa", ...more });
+		});
+	stands("CLEAN", { viewerDidAuthor: true });
+	await refuses(merge("older", "merge"), /new commits since you read it/);
+	await refuses((reader, ctx) => reader.approve({ url: PULL, head: "older" }, ctx), /new commits since you read it/);
+	await refuses((reader, ctx) => reader.approve({ url: PULL, head: "aaa" }, ctx), /can't approve this/);
+	await refuses(merge("aaa", "squash"), /not in this way/);
+	// GitHub would let an administrator do it.
+	stands("BLOCKED");
+	await refuses(merge("aaa", "merge"), /rules don't allow merging/);
+	stands("UNKNOWN");
+	await refuses(merge("aaa", "merge"), /still working out/);
+	await refuses((reader, ctx) => reader.merge({ url: ISSUE, head: "aaa", way: "merge" }, ctx), /an issue/);
+	assert.deepEqual(doneSince(seen), []);
+	await refuses((reader, ctx) => reader.comment({ url: ISSUE, body: "refuse" }, ctx), /Forbidden \(HTTP 403\)/);
+});
+
+test("an agent can do none of it: only a person is let in", async () => {
+	const seen = { count: forge.done().length };
+	const dirOf = join(dir, "agent");
+	mkdirSync(dirOf);
+	const ann = await owner(server, context);
+	const { session } = await sessionWith(server, ann, dirOf, []);
+	const worker = await server.client({ kind: "worker", session }, context);
+	const as = (act: Parameters<typeof ask>[0]) =>
+		assert.rejects(worker.root(async (ctx) => act(await readerOf(ctx), ctx), context));
+	await as((reader, ctx) => reader.comment({ url: PULL, body: "Hello" }, ctx));
+	await as((reader, ctx) => reader.approve({ url: PULL, head: "aaa" }, ctx));
+	await as((reader, ctx) => reader.merge({ url: PULL, head: "aaa", way: "merge" }, ctx));
+	assert.deepEqual(doneSince(seen), []);
 });

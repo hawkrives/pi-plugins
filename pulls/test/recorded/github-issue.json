@@ -60,8 +60,16 @@
 							}
 						}
 					]
-				}
-			}
+				},
+				"locked": false
+			},
+			"isArchived": false,
+			"viewerPermission": "READ",
+			"viewerDefaultMergeMethod": "MERGE",
+			"mergeCommitAllowed": true,
+			"squashMergeAllowed": false,
+			"rebaseMergeAllowed": true,
+			"deleteBranchOnMerge": true
 		}
 	}
 }

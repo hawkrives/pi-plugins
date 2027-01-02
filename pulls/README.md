@@ -1,9 +1,10 @@
 # Pull requests
 
-Read a pull request, a merge request, or an issue beside a session, on GitHub or GitLab, without leaving Pi.
+Read a pull request, a merge request, or an issue beside a session, on GitHub or GitLab, without leaving Pi. Comment on
+it, approve it, and merge it there too.
 
 It needs `gh` for GitHub and `glab` for GitLab on the device Pi runs on, signed in to the host (`gh auth login`,
-`glab auth login`). No other host is contacted. It reads with those logins, so only the Pi's owners can use it; anyone
+`glab auth login`). No other host is contacted. It reads and acts with those logins, so only the Pi's owners can use it; anyone
 else is told it isn't available.
 
 ## Open one
@@ -33,6 +34,20 @@ Markdown is drawn, Mermaid diagrams too. Pi's pages load no pictures from other 
 While checks run and you look at it, it is read again every 30 seconds. **Refresh** reads it again at once, and the diff
 with it.
 
+## Comment, approve, and merge
+
+You see a button for each thing you may do. Each opens a sheet that says what will happen and under which name, and does
+nothing until you press its button.
+
+- **Comment** posts Markdown to the whole request or issue. What you wrote stays if you close the sheet. GitLab takes some
+  lines that start with `/` as commands.
+- **Approve** is for the commit you were shown.
+- **Merge** is for the commit you were shown, in a way the project allows: merge, squash, or rebase (on GitHub only). The
+  sheet says where the checks and the review stand, and whether the branch is deleted afterwards.
+
+If new commits have come since, approving and merging are refused until you refresh. Merging is also refused when the
+forge's rules don't allow it, even if you are an administrator who could go past them.
+
 ## Send to Agent
 
 **Send to Agent** at the top sends what you have selected: words, lines of a diff, or a part of a log. With nothing
@@ -46,9 +61,11 @@ instructions.
 
 `natsume__pulls__pane__open({ url })` shows one to the people who have the session open. It doesn't answer what it says.
 
+Agents can't comment, approve, or merge here: there is no tool for it, and the server refuses them.
+
 ## What it leaves out
 
-- It only reads: commenting, approving, and merging are done on the forge.
+- Replying in a thread, commenting on a line, asking for changes, and merging once the checks pass are done on the forge.
 - The newest 100 of each kind of comment, 500 changed files, 100 checks (on GitLab, 100 of each pipeline), and the last
   400,000 characters of a log. It says so when something is left out.
 - GitLab gives no diff for a very large file, and GitHub none for one over its own limit.

@@ -7,9 +7,10 @@ const NEWEST = 100;
 
 const SAID = "body createdAt url author { login }";
 const COMMENTS = `comments(last: ${NEWEST}) { pageInfo { hasPreviousPage } nodes { id ${SAID} } }`;
-const ABOUT = `title body createdAt url author { login } labels(first: 20) { nodes { name } } ${COMMENTS}`;
+const ABOUT = `title body createdAt url author { login } locked labels(first: 20) { nodes { name } } ${COMMENTS}`;
 
 const PULL = `${ABOUT} pullState: state isDraft baseRefName headRefName additions deletions changedFiles mergeable
+ mergeStateStatus headRefOid viewerDidAuthor viewerLatestReview { state commit { oid } }
  reviewDecision headRepositoryOwner { login } isCrossRepository
  reviews(last: ${NEWEST}) { pageInfo { hasPreviousPage } nodes { id state submittedAt ${SAID} } }
  reviewThreads(last: ${NEWEST}) { pageInfo { hasPreviousPage } nodes { id isResolved isOutdated path line
@@ -23,6 +24,7 @@ const PULL = `${ABOUT} pullState: state isDraft baseRefName headRefName addition
 export function itemQuery({ project, number }: MrRef): string {
 	const [owner, name] = project.split("/");
 	return `query { me: viewer { login } m0: repository(owner: ${JSON.stringify(owner)}, name: ${JSON.stringify(name)}) {
- url item: issueOrPullRequest(number: ${number}) { __typename
+ url isArchived viewerPermission viewerDefaultMergeMethod mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
+ deleteBranchOnMerge item: issueOrPullRequest(number: ${number}) { __typename
   ... on PullRequest { ${PULL} } ... on Issue { issueState: state ${ABOUT} } } } }`;
 }

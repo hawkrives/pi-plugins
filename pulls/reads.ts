@@ -25,7 +25,7 @@ async function one<T>(answers: Promise<Answer<T>[]>): Promise<T> {
 }
 
 /** A project nobody may see is no project. */
-const inProject = (_me: string, project: Json) => ({ project });
+const inProject = (me: string, project: Json) => ({ me, project });
 
 async function text(run: Run, argv: readonly string[], keep: number): Promise<string> {
 	const out = await run(argv, keep);
@@ -35,8 +35,8 @@ async function text(run: Run, argv: readonly string[], keep: number): Promise<st
 
 export const GITHUB = (run: Run, host: string): Reads => ({
 	item: async (ref) => {
-		const { project } = await one(graphql(run, "gh", host, itemQuery(ref), 1, inProject));
-		return github.itemOf(ref, project);
+		const { me, project } = await one(graphql(run, "gh", host, itemQuery(ref), 1, inProject));
+		return github.itemOf(ref, project, me);
 	},
 	files: async ({ project, number }, page) =>
 		github.filesOf(await rest(run, "gh", host, `repos/${project}/pulls/${number}/files?per_page=100&page=${page}`)),
@@ -55,13 +55,17 @@ export const GITHUB = (run: Run, host: string): Reads => ({
 });
 
 export const GITLAB = (run: Run, host: string): Reads => {
-	const ask = async (query: string) => (await one(graphql(run, "glab", host, query, 1, inProject))).project;
+	const ask = (query: string) => one(graphql(run, "glab", host, query, 1, inProject));
+	const about = async (ref: MrRef, query: string) => {
+		const { me, project } = await ask(query);
+		return gitlab.itemOf(ref, project, me);
+	};
 	return {
 		item: async (ref) => {
-			if (isIssue(ref)) return gitlab.itemOf(ref, await ask(issueQuery(ref)));
-			const [merge, jobs] = await Promise.all([ask(mergeQuery(ref)), ask(jobsQuery(ref))]);
-			const item = gitlab.itemOf(ref, merge);
-			return item?.pull === undefined ? item : { ...item, pull: { ...item.pull, ...gitlab.checksOf(host, jobs) } };
+			if (isIssue(ref)) return about(ref, issueQuery(ref));
+			const [item, jobs] = await Promise.all([about(ref, mergeQuery(ref)), ask(jobsQuery(ref))]);
+			if (item?.pull === undefined) return item;
+			return { ...item, pull: { ...item.pull, ...gitlab.checksOf(host, jobs.project) } };
 		},
 		files: async ({ project, number }, page) => {
 			const path = `projects/${encodeURIComponent(project)}/merge_requests/${number}/diffs`;

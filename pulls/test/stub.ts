@@ -11,26 +11,39 @@ export const ISSUE = "https://github.com/jj-vcs/jj/issues/11052";
 export const MERGE = "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898";
 export const GITLAB_ISSUE = "https://gitlab.com/gitlab-org/cli/-/issues/8792";
 
-/** Puts them first on PATH. `asked` lists the arguments of every call so far. */
+/**
+ * Puts them first on PATH. `asked` lists the arguments of every call so far, `done` those that did something, and
+ * `change` alters what is answered about one from then on.
+ */
 export function recordedForge(dir: string) {
 	const bin = join(dir, "bin");
 	const calls = join(dir, "calls");
+	const changed = join(dir, "changed/");
 	mkdirSync(bin, { recursive: true });
+	mkdirSync(changed, { recursive: true });
 	for (const program of ["gh", "glab"]) {
-		const values = { PROGRAM: program, RECORDED, CALLS: calls };
+		const values = { PROGRAM: program, RECORDED, CHANGED: changed, CALLS: calls };
 		const given = Object.entries(values).map(([name, value]) => `const ${name} = ${JSON.stringify(value)};`);
 		writeFileSync(join(bin, program), `#!${process.execPath}\n${given.join("\n")}\n${SCRIPT}`);
 		chmodSync(join(bin, program), 0o755);
 	}
 	process.env.PATH = `${bin}:${process.env.PATH}`;
+	const asked = () =>
+		existsSync(calls)
+			? readFileSync(calls, "utf8")
+					.trim()
+					.split("\n")
+					.map((line): string[] => JSON.parse(line))
+			: [];
 	return {
-		asked: () =>
-			existsSync(calls)
-				? readFileSync(calls, "utf8")
-						.trim()
-						.split("\n")
-						.map((line): string[] => JSON.parse(line))
-				: [],
+		asked,
+		done: () => asked().filter((args) => args.includes("--method")),
+		// biome-ignore lint/suspicious/noExplicitAny: a forge's answer, as it was recorded
+		change: (name: string, alter: (project: any) => void) => {
+			const answer = JSON.parse(readFileSync(join(RECORDED, `${name}.json`), "utf8"));
+			alter(answer.data.m0);
+			writeFileSync(join(changed, `${name}.json`), JSON.stringify(answer));
+		},
 	};
 }
 
@@ -39,13 +52,14 @@ const SCRIPT = `
 const fs = require("node:fs");
 const args = process.argv.slice(2);
 fs.appendFileSync(CALLS, JSON.stringify([PROGRAM, ...args]) + "\\n");
-const file = (name) => fs.readFileSync(RECORDED + name, "utf8");
+const file = (name) => fs.readFileSync((fs.existsSync(CHANGED + name) ? CHANGED : RECORDED) + name, "utf8");
 const say = (text) => { process.stdout.write(text); process.exit(0); };
 const fail = (text) => { process.stderr.write(text + "\\n"); process.exit(1); };
 const host = args[args.findIndex((arg) => arg === "--hostname" || arg === "--host") + 1];
 const own = PROGRAM === "gh" ? "github.com" : "gitlab.com";
 if (args[0] === "auth" || args[0] === "config") host === own ? say("a-token\\n") : fail("not logged in");
 if (host !== own) fail("not logged in to " + host);
+if (args.includes("--method")) args.includes("body=refuse") ? fail("gh: Forbidden (HTTP 403)") : say("{}");
 const last = args.at(-1);
 const answer = (name, me) => {
 	const value = JSON.parse(file(name + ".json"));
