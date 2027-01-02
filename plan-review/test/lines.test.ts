@@ -122,3 +122,12 @@ test("selected words are found on their lines, past markup, numbers and links", 
 	assert.equal(linesSelected(source, "not there", ""), undefined);
 	assert.equal(linesSelected(source, "…", ""), undefined);
 });
+
+test("a step that only got another number didn't change, and a note goes along with it", () => {
+	const before = "1. Write it\n2. Test it\n3. Ship it\n";
+	const after = "1. Write it\n2. Ask the team\n3. Test it\n4. Ship it\n";
+	assert.deepEqual(marks(before, after), { changed: [[1, "new", ["+2. Ask the team"]]], gone: [] });
+	assert.deepEqual(moved(diff(before, after), 2, 3), { start: 3, end: 4 });
+	// A number that is no item's mark still counts.
+	assert.equal(marks("Wait 3 days.\n", "Wait 4 days.\n").changed.length, 1);
+});

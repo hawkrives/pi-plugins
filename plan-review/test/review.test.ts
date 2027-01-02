@@ -21,7 +21,7 @@ test("an approval without notes says to go ahead", () => {
 });
 
 test("an approval with notes says so, and asks for them", () => {
-	assert.match(text({ notes: [note] }), /verdict="approved with notes"[^]*apply every note as you go/);
+	assert.match(text({ notes: [note] }), /verdict="approved with notes"[\s\S]*apply every note as you go/);
 	assert.match(text({ whole: "Mind the deadline." }), /verdict="approved with notes"/);
 });
 

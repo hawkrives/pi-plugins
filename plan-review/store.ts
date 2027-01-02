@@ -9,7 +9,6 @@ import {
 	invalid,
 	method,
 	obj,
-	oneOf,
 	type PiRoamPrincipal,
 	queries,
 	query,
@@ -19,7 +18,7 @@ import {
 	uuidv7,
 } from "@earendil-works/pi-roam/v1";
 import { messages, NOTES_MAX, Note, Plan, Submitted, Verdict } from "./contract.ts";
-import { diff, moved } from "./lines.ts";
+import { diff, linesOf, moved } from "./lines.ts";
 import { planReviewPlugin } from "./plugin.ts";
 
 /** A refusal whose words people and agents read. */
@@ -165,7 +164,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const ops = diff(before, text);
 					for (const { note, round: of, start, end } of await notesOn(tx, session, plan)) {
 						const there = of === now?.round ? moved(ops, start, end) : undefined;
-						if (there !== undefined) tx.update(notes, { session, note }, { round, ...there });
+						if (there === undefined) continue;
+						tx.update(notes, { session, note }, { round, ...there, quote: linesOf(text, there) });
 					}
 					return { plan: plan as Plan["plan"], name, round };
 				}, ctx),
@@ -183,14 +183,14 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const own = (await notesOn(tx, session, plan)).filter((note) => note.person === person);
 					if (own.length >= NOTES_MAX) throw refused(`A review has at most ${NOTES_MAX} comments.`);
 					const source = await textOf(tx, session, plan, round);
-					const lines = source.split("\n");
-					if (end < start || end > lines.length) throw refused("The plan has no such lines.");
+					if (end < start || end > source.split("\n").length) throw refused("The plan has no such lines.");
 					const latest = round === now.round ? undefined : await textOf(tx, session, plan, now.round);
 					const there = latest === undefined ? undefined : moved(diff(source, latest), start, end);
+					const on = there ?? { start, end };
 					tx.put(notes, {
 						...{ session, note: uuidv7(), person, plan, words, text, at: Date.now() },
-						...{ round: there === undefined ? round : now.round, ...(there ?? { start, end }) },
-						quote: lines.slice(start - 1, end).join("\n"),
+						...{ round: there === undefined ? round : now.round, ...on },
+						quote: linesOf(there === undefined ? source : latest!, on),
 					});
 					return null;
 				}, ctx),

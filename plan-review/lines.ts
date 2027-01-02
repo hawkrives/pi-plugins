@@ -6,6 +6,13 @@ import type { MarkdownBlock } from "@earendil-works/elanor-markdown/core";
 /** A part of a plan that is drawn and commented on as one: a block, or one item of a list with what is under it. */
 export type Piece = { readonly block: MarkdownBlock; readonly first: number; readonly last: number };
 
+/** The lines from `start` to `end` of `text`. */
+export const linesOf = (text: string, { start, end }: { readonly start: number; readonly end: number }) =>
+	text
+		.split("\n")
+		.slice(start - 1, end)
+		.join("\n");
+
 const ITEM = /^( {0,3})([-*+]|\d{1,9}[.)])( +|$)/;
 
 /** Where the items of a list start in its source, as offsets; nothing for any other block. */
@@ -68,14 +75,19 @@ export type Op = {
 /** The most pairs of lines compared: past it, the lines between the first and the last change count as rewritten. */
 const PAIRS_MAX = 4_000_000;
 
+/** A line as it is compared: an item's number is none of it, since a step put in gives every later one another. */
+const unnumbered = (line: string) => line.replace(/^(\s*)\d{1,9}([.)]\s)/, "$1#$2");
+
 /** What turns `before` into `after`, line by line; within a change, what was removed comes first. */
 export function diff(before: string, after: string): Op[] {
 	const old = before.split("\n");
 	const now = after.split("\n");
+	const [oldKeys, nowKeys] = [old.map(unnumbered), now.map(unnumbered)];
 	let head = 0;
-	while (head < old.length && head < now.length && old[head] === now[head]) head++;
+	while (head < old.length && head < now.length && oldKeys[head] === nowKeys[head]) head++;
 	let tail = 0;
-	while (tail < old.length - head && tail < now.length - head && old.at(-1 - tail) === now.at(-1 - tail)) tail++;
+	while (tail < old.length - head && tail < now.length - head && oldKeys.at(-1 - tail) === nowKeys.at(-1 - tail))
+		tail++;
 	const rows = old.length - head - tail;
 	const columns = now.length - head - tail;
 	// `common[i * width + j]`: how many lines the rests from `i` and `j` on have in common.
@@ -86,7 +98,7 @@ export function diff(before: string, after: string): Op[] {
 		for (let i = rows - 1; i >= 0; i--) {
 			for (let j = columns - 1; j >= 0; j--) {
 				common[i * width + j] =
-					old[head + i] === now[head + j]
+					oldKeys[head + i] === nowKeys[head + j]
 						? common[(i + 1) * width + j + 1]! + 1
 						: Math.max(common[(i + 1) * width + j]!, common[i * width + j + 1]!);
 			}
@@ -106,7 +118,7 @@ export function diff(before: string, after: string): Op[] {
 		else if (column >= columns) put("removed");
 		else if (row >= rows) put("added");
 		else if (!compared) put("removed");
-		else if (old[i] === now[j]) put("same");
+		else if (oldKeys[i] === nowKeys[j]) put("same");
 		else put(common[(row + 1) * width + column]! >= common[row * width + column + 1]! ? "removed" : "added");
 	}
 	return inOrder(ops);
