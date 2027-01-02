@@ -58,14 +58,24 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 		await page.open("/?app=natsume.dreaming.app");
 		await browser.wait('document.querySelector("[data-dreaming-place=Pi]") !== null');
 		await looks(page, "/tmp/pi-dreaming", "new", VIEW);
+		// Not set up yet: it opens at the settings.
+		assert.equal(await browser.text("[data-dreaming-tab][aria-selected=true]"), "Settings");
 		await press("[data-dreaming-on]");
 		await press("[data-dreaming-place=Pi]");
 		await browser.type('[data-dreaming-field="mementoUrl"]', memento.url);
 		await browser.type('[data-dreaming-field="tokenFile"]', tokenFile);
 		await press("[data-dreaming-review-loose]");
+		// What was typed is still there after a look at another tab.
+		await press("[data-dreaming-tab=memory]");
+		await browser.wait('document.querySelector("[data-dreaming-run]")?.disabled');
+		assert.match(await browser.text("[data-dreaming-runs]"), /Choose a model/);
+		await looks(page, "/tmp/pi-dreaming", "memory-new", VIEW);
+		await press("[data-dreaming-tab=settings]");
+		await browser.wait(
+			`document.querySelector('[data-dreaming-field="mementoUrl"]').value === ${JSON.stringify(memento.url)}`,
+		);
 		await press("[data-dreaming-save]");
 		await browser.wait('document.querySelector("[data-dreaming-save][disabled]") !== null');
-		await browser.wait('document.querySelector("[data-dreaming-run]").disabled');
 		await looks(page, "/tmp/pi-dreaming", "set", VIEW);
 
 		// A model, chosen from elsewhere, and something said.
@@ -89,18 +99,33 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 			await until(manage.board, (now) => now.queued >= 2, within("the queue", ctx));
 		}, context);
 		await browser.wait('document.querySelector("[data-dreaming-place=Work]") !== null');
+		await press("[data-dreaming-tab=memory]");
 		await press("[data-dreaming-preview]");
 		await browser.wait('document.querySelector("[data-dreaming-previewed]") !== null');
 		assert.match(await browser.text("[data-dreaming-previewed]"), /laptop-backups/);
 		assert.match(await browser.text("[data-dreaming-found]"), /Backups run at 02:00\./);
 		// No idea yet: a review's preview has nothing to ask the model.
+		await press("[data-dreaming-tab=ideas]");
 		await press("[data-dreaming-review-preview]");
 		await browser.wait('document.querySelector("[data-dreaming-reviewed=preview]") !== null');
+		await looks(page, "/tmp/pi-dreaming", "ideas", VIEW);
+		// The address keeps the tab.
+		await browser.evaluate("location.reload()");
+		await browser.wait('document.querySelector("[data-dreaming-tab=ideas][aria-selected=true]") !== null');
+		await browser.wait('document.querySelector("[data-dreaming-reviewed=preview]") !== null');
+		await press("[data-dreaming-tab=memory]");
 		await press("[data-dreaming-run]");
 		await browser.wait('document.querySelector("[data-dreaming-night=done]") !== null');
 		assert.match(await browser.text("[data-dreaming-nights]"), /Laptop backups/);
 		assert.equal(memento.proposals.length, 1);
 		await looks(page, "/tmp/pi-dreaming", "night", VIEW);
+		await press("[data-dreaming-tab=settings]");
+		// Set up by now: what is set once is folded away.
+		const folded = 'document.querySelector("[data-dreaming-fold=memento]").open';
+		assert.equal(await browser.evaluate(folded), false);
+		await press("[data-dreaming-fold=memento] summary");
+		assert.equal(await browser.evaluate(folded), true);
+		await press("[data-dreaming-fold=memento] summary");
 		for (const [name, width, phone] of [["narrow", 390, true] as const, ["wide", 1280, false] as const]) {
 			await browser.size({ width, height: 2400, phone });
 			await new Promise((drawn) => setTimeout(drawn, 1000));

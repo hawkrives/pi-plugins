@@ -74,7 +74,8 @@ type Clone = { readonly name: string; readonly path: string };
 
 /** More clones than this show a field to filter them. */
 const FILTER_FROM = 8;
-const LIST: CSSProperties = { maxBlockSize: "20rem", overflowY: "auto" };
+/** A long list in a page, which scrolls by itself. */
+export const LIST: CSSProperties = { maxBlockSize: "20rem", overflowY: "auto" };
 
 /** The clones to pick from, a group with its own name. A picked one always shows, whatever the filter. */
 export function ClonePicker({
