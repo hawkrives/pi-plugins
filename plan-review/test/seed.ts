@@ -33,7 +33,7 @@ export default {
 			await store.settle({ ...at, round: 1, verdict: "changes", by: w.person.name, notes: [] }, ctx);
 			await store.submit({ ...at, name: NAME, text: `${SECOND}\nAsk the team.\n` }, ctx);
 			await store.add({ ...note, start: 8, end: 8, text: "Which hash?" }, ctx);
-			await store.add({ ...note, start: 19, end: 19, text: "Who exactly?" }, ctx);
+			await store.add({ ...note, start: 18, end: 18, text: "Who exactly?" }, ctx);
 			await store.submit({ ...at, name: NAME, text: THIRD }, ctx);
 			await store.submit(
 				{ ...at, plan: "other-plan", name: "Move the backups", text: "# Move the backups\n\n- Copy them\n" },
@@ -51,11 +51,11 @@ export default {
 				notes.map(({ round, start, quote, text }) => [round, start, quote, text]),
 				[
 					[3, 8, "2. Store the hash of the token, never the token itself", "Which hash?"],
-					[2, 19, "Ask the team.", "Who exactly?"],
+					[2, 18, "Ask the team.", "Who exactly?"],
 				],
 			);
 			assert.equal(await store.text({ session, plan: PLAN, round: 1 }, ctx), FIRST);
-			await store.edit({ ...at, note: notes[0]!.note, text: "Which one?" }, ctx);
+			await store.edit({ session, person: at.person, note: notes[0]!.note, text: "Which one?" }, ctx);
 			const sent = { session, plan: PLAN, round: 3, by: w.person.name, notes: notes.map(({ note }) => note) };
 			await store.settle({ ...sent, verdict: "approved" }, ctx);
 			assert.deepEqual((await store.read(at, ctx)).notes, []);
