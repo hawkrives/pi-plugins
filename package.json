@@ -25,7 +25,8 @@
 			"dreaming",
 			"guardian",
 			"titles",
-			"session-reader"
+			"session-reader",
+			"replies"
 		]
 	},
 	"engines": {
@@ -71,6 +72,10 @@
 		"./titles/contract": "./titles/contract.ts",
 		"./alerts/contract": "./alerts/contract.ts",
 		"./session-reader/contract": "./session-reader/contract.ts",
-		"./session-reader/contract.web": "./session-reader/contract.web.ts"
+		"./session-reader/contract.web": "./session-reader/contract.web.ts",
+		"./replies/contract": "./replies/contract.ts",
+		"./replies/contract.server": "./replies/contract.server.ts",
+		"./replies/contract.web": "./replies/contract.web.ts",
+		"./replies/contract.worker": "./replies/contract.worker.ts"
 	}
 }

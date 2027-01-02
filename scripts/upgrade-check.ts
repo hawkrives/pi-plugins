@@ -90,15 +90,23 @@ function declared(dir: string, names: readonly string[]): string[] {
 
 /** Those of `names` that nothing in the data folder holds: a document of that kind, or a table of that name. */
 function missing(names: readonly string[]): string[] {
-	const db = new DatabaseSync(join(work, "data/server/store.sqlite"), { readOnly: true });
-	const documents = db.prepare("SELECT DISTINCT kind FROM chord_documents").all();
-	const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all();
-	db.close();
-	const stored = new Set([
-		...documents.map(({ kind }) => String(kind)),
+	const data = join(work, "data");
+	// The server keeps one store, and each session's worker its own.
+	const workers = join(data, "workers");
+	const stores = [
+		join(data, "server"),
+		...(existsSync(workers) ? readdirSync(workers).map((worker) => join(workers, worker)) : []),
+	];
+	const stored = new Set<string>();
+	for (const store of stores) {
+		const db = new DatabaseSync(join(store, "store.sqlite"), { readOnly: true });
+		const documents = db.prepare("SELECT DISTINCT kind FROM chord_documents").all();
+		const tables = db.prepare("SELECT name FROM sqlite_schema WHERE type = 'table'").all();
+		db.close();
+		for (const { kind } of documents) stored.add(String(kind));
 		// A table is named `<owner>:<name>`.
-		...tables.map(({ name }) => String(name).split(":").at(-1)!),
-	]);
+		for (const { name } of tables) stored.add(String(name).split(":").at(-1)!);
+	}
 	return names.filter((name) => !stored.has(name));
 }
 

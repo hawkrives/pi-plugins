@@ -7,6 +7,7 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	appView,
 	CheckRow,
+	Components,
 	ConfirmPopover,
 	ErrorLine,
 	homePath,
@@ -25,12 +26,14 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { offered } from "../replies/contract.web.ts";
 import { LoadingStatus, NotReady, PageColumn, Secondary } from "../shared/page.tsx";
 import { TaskParts } from "../tasks/contract.web.ts";
 import { type Board, MrWatchApp, MrWatchHome, MrWatchKind, type Row, type Settings } from "./contract.ts";
 import { WatchedPane } from "./contract.web.ts";
 import { MrWatchIcon } from "./icon.tsx";
 import { messages } from "./messages.ts";
+import { PILLS } from "./pills.web.ts";
 import { mrWatchPlugin } from "./plugin.ts";
 
 const READ = ["board"] as const;
@@ -49,6 +52,7 @@ export default defineFacet((_host, self) => {
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: mrWatchPlugin.id("rail"), order: 4, component: RailButton },
 	]);
+	self.contribute(Components, offered(PILLS));
 	self.contribute(Translations, messages.translations);
 });
 
@@ -58,7 +62,7 @@ type Watched =
 	| { readonly kind: "waiting" }
 	| { readonly kind: "unavailable" };
 
-function useWatched(): Watched {
+export function useWatched(): Watched {
 	const home = useHeld(MrWatchHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.thing : "";
 	const watch = useThing(MrWatchKind, PI_WORKSPACE, id === "" ? undefined : (id as IdOf<typeof MrWatchKind>), READ);

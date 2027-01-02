@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.9.0]
+
+- With Replies on, a task's session gets buttons above the message box: **Open PR** or **Open MR** while work has no
+  request, **View #12** or **View !12** while one is open, and **Finish task** once everything has merged. Archive stays
+  off the row while work or a request is left.
+
 ## [0.8.0]
 
 - Messages are short: a line for each request or issue, and what there is to list under it. The rules for them are in the

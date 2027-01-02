@@ -63,6 +63,22 @@ export type Board = Static<typeof Board>;
 const Url = str({ min: 1, max: 2000 });
 const Said = obj({ text: str() });
 
+const Forge = oneOf("github", "gitlab");
+
+/** Where a task's work stands, for the buttons and facts of Replies (`work.ts`). */
+export const SessionWork = obj({
+	/** The open request to look at. */
+	request: opt(obj({ number: num(), url: str(), forge: Forge })),
+	/** There is work with no request, which would open on this forge. */
+	open: opt(Forge),
+	/** Something merged and nothing is left unmerged. */
+	ready: bool(),
+	facts: arr(str()),
+	/** Something would be left behind or isn't over, so the session shouldn't be archived. */
+	holds: bool(),
+});
+export type SessionWork = Static<typeof SessionWork>;
+
 export const MrWatchApp = mrWatchPlugin.view("app");
 
 export const MrWatchKind = mrWatchPlugin.thing("watch", {
@@ -71,6 +87,8 @@ export const MrWatchKind = mrWatchPlugin.thing("watch", {
 	methods: {
 		/** Does whatever is due now: searches, looks and sends. */
 		check: method(obj({})),
+		/** Where the task of `session` stands; all false for a session with no task. */
+		sessionWork: method(obj({ session: SessionId }), SessionWork),
 		/** Turns `/mosa` comments on or off. On, they go in under the caller's name. */
 		configure: method(obj({ commands: bool(), prefix: str({ min: 1, max: 30, pattern: "^\\S+$" }) })),
 		/** As `mute` and `unwatch`, for a person, on the watch of the session named. */
@@ -90,7 +108,7 @@ export const MrWatchKind = mrWatchPlugin.thing("watch", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["board", "check", "settings", "configure", "muteFor", "stopFor"],
+			gives: ["board", "check", "sessionWork", "settings", "configure", "muteFor", "stopFor"],
 			atLeast: admin,
 		},
 		work: {

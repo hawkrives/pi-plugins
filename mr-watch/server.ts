@@ -43,7 +43,7 @@ import { gitlabCable } from "./cable.ts";
 import { type Commands, NO_COMMANDS, orderText } from "./commands.ts";
 import { Board, MrWatchHome, MrWatchKind, type Row } from "./contract.ts";
 import { details } from "./details.ts";
-import { FORGES, forgeOf, holdsWork, jj, projectOf, runner } from "./device.ts";
+import { FORGES, forgeOf, holdsWork, jj, projectOf, runner, withHeads } from "./device.ts";
 import { commentMark, showEyes } from "./eyes.ts";
 import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
@@ -55,8 +55,10 @@ import { chosen, describe, drop, mute, otherOwner, Refusal, watchFor } from "./o
 import { mrWatchPlugin } from "./plugin.ts";
 import { isReady, type RepoMerge, repoMerge } from "./ready.ts";
 import { isGitLabIssue, type MrRef, type Project, parseIssueUrl, parseMrUrl } from "./refs.ts";
+import { tellReplies } from "./replies.ts";
 import { isPass, type MrState, NOTHING_SEEN, outcome, settle } from "./state.ts";
 import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, waited } from "./watch.ts";
+import { type Checkout, sessionWork } from "./work.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
@@ -96,6 +98,8 @@ const BoardValue = mrWatchPlugin.thingValue(MrWatchKind, "board", {
 	empty: EMPTY,
 	migrate: (old) => old as unknown as Board,
 });
+
+const NOTHING_HERE = { ready: false, facts: [], holds: false };
 
 /** A test's waits are a fraction of the real ones. */
 const SCALE = Number(process.env.PI_MR_WATCH_TIME_SCALE) || 1;
@@ -540,8 +544,7 @@ async function judge(
 			for (const repo of seen.repos) {
 				const dir = `${task.folder}/${repo.name}`;
 				const head = `${JSON.stringify(task.slug)}@`;
-				const beyond = (heads: readonly string[]) =>
-					holdsWork(env, dir, head, ["trunk()", ...heads.map((id) => `present(${id})`)].join(" | "), ctx);
+				const beyond = (heads: readonly string[]) => holdsWork(env, dir, head, withHeads("trunk()", heads), ctx);
 				let merge = await repoMerge(repo.landed, beyond);
 				// The merged head may have commits made on the forge, which the clone doesn't have yet.
 				if (merge === "not_merged" && repo.landed.length > 0) {
@@ -557,6 +560,36 @@ async function judge(
 			reportError(`mr-watch: couldn't check whether ${task.name} is ready to finish`, error, ctx);
 		}
 	}
+}
+
+/** What each repository of `task` holds, by what jj knows without asking a remote. */
+async function checkoutsOf(env: ExecutionEnv, memory: Memory, task: Task, ctx: ServerCtx): Promise<Checkout[]> {
+	// The checkouts of a task with a user of its own can't be read from here.
+	if (task.machine !== undefined) return [];
+	const seen = memory.tasks.find((each) => each.session === task.session);
+	const checkouts: Checkout[] = [];
+	for (const { name, source } of task.repos) {
+		const dir = `${task.folder}/${name}`;
+		const head = `${JSON.stringify(task.slug)}@`;
+		const heads = seen?.repos.find((each) => each.name === name)?.landed ?? [];
+		const uncommitted = await holdsWork(env, dir, head, `${head}-`, ctx);
+		const unpushed = await holdsWork(env, dir, head, withHeads("remote_bookmarks()", heads), ctx);
+		const beyondMain = await holdsWork(env, dir, head, withHeads("trunk()", heads), ctx);
+		let forge: Checkout["forge"];
+		const project = beyondMain ? await projectOf(env, source, ctx) : undefined;
+		if (project !== undefined) {
+			forge = await forgeOf(env, project.host, ctx).then(
+				({ kind }) => kind,
+				// A host nobody signed in to has no request to open.
+				() => {
+					ctx.abortSignal?.throwIfAborted();
+					return undefined;
+				},
+			);
+		}
+		checkouts.push({ repo: name, uncommitted, unpushed, beyondMain, forge });
+	}
+	return checkouts;
 }
 
 /**
@@ -666,7 +699,16 @@ async function boardOf(memory: Memory, before: Board, ctx: ServerCtx): Promise<B
 	};
 }
 
+/** The tasks there are now. */
+async function tasksNow(ctx: ServerCtx): Promise<readonly Task[]> {
+	const home = (await ctx.get(OneThing, { kind: TasksKind.name })).thing;
+	const id = await until(home, (value) => value !== "", ctx);
+	const tasksThing = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: id as never });
+	return until(withTicks(tasksThing, "manage")!.tasks, () => true, ctx);
+}
+
 export default defineFacet((host) => {
+	tellReplies(host);
 	contribute(host, mrWatchPlugin.id("landed"), (self) => {
 		self.contribute(MergedWorkSources, [landed]);
 	});
@@ -735,10 +777,7 @@ export default defineFacet((host) => {
 				});
 
 			const check = async (ctx: ServerCtx) => {
-				const home = (await ctx.get(OneThing, { kind: TasksKind.name })).thing;
-				const id = await until(home, (value) => value !== "", ctx);
-				const tasksThing = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: id as never });
-				const tasks = await until(withTicks(tasksThing, "manage")!.tasks, () => true, ctx);
+				const tasks = await tasksNow(ctx);
 
 				const t = timing(SCALE);
 				const memory = remember(structuredClone(stored.value.value), tasks, Date.now());
@@ -787,6 +826,15 @@ export default defineFacet((host) => {
 					return null;
 				},
 
+				// Not queued: a press mustn't wait for a check's calls to the forges.
+				sessionWork: ({ session }) =>
+					runtime.value.host.root(async (ctx) => {
+						const task = (await tasksNow(ctx)).find((each) => each.session === session);
+						if (task === undefined) return NOTHING_HERE;
+						const env = await onDevice(ctx);
+						const memory = stored.value.value;
+						return sessionWork(memory, session, await checkoutsOf(env, memory, task, ctx));
+					}, BACKGROUND_CONTEXT),
 				muteFor: ({ session, url, muted }) => change(session, url, (memory, watch) => mute(memory, watch, muted)),
 				stopFor: ({ session, url }) => change(session, url, drop),
 

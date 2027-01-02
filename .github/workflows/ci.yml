@@ -78,6 +78,8 @@ jobs:
         env:
           TEST_SHARD: ${{ matrix.shard }}/4
           FLAKINESS_REPORT: flakiness-report
+          # The browser tests of plugins copied from dinhtungdu/pi-roam-plugins run only when asked.
+          PI_ROAM_BROWSER_TESTS: "1"
         # The runner's own Chrome: Ubuntu lets it make its sandbox.
         run: CHROMIUM_BIN="$(command -v google-chrome)" nix develop -c npm run test:ci
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

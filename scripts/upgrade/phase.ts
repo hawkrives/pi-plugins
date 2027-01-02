@@ -7,13 +7,17 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
-import { testServer } from "@earendil-works/pi-roam/v1/testing";
+import { TEST_MODEL_PROVIDER, testServer } from "@earendil-works/pi-roam/v1/testing";
 import { type Seed, worldOf } from "./world.ts";
 
 const [work, ...seeds] = process.argv.slice(2) as [string, ...string[]];
 process.env.PI_MR_WATCH_TIME_SCALE = "0.02";
 
-const server = await testServer({ plugins: [join(work, "package")], dataDir: join(work, "data") }, context);
+const server = await testServer(
+	// The test model is there for the seeds that need a session to answer.
+	{ plugins: [join(work, "package"), TEST_MODEL_PROVIDER], dataDir: join(work, "data") },
+	context,
+);
 let failed = false;
 const fail = (what: string, error: unknown) => {
 	failed = true;
