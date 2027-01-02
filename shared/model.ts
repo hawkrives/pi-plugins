@@ -6,29 +6,15 @@ import {
 	type Context,
 	type Ctx,
 	type KindName,
-	lit,
-	method,
-	obj,
 	type PiRoamPrincipal,
 	PluginError,
-	plugin,
-	Server,
-	str,
 	type TableItem,
-	union,
-	unknown,
 	until,
-	WorkspaceId,
+	type WorkspaceId,
 	withAbortSignal,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
-import {
-	ModelId,
-	type ModelProvider,
-	ProviderId,
-	type ProviderTypeId,
-	SessionModels,
-} from "@earendil-works/pi-roam/v1/providers";
+import { type ModelProvider, type ProviderTypeId, SessionModels } from "@earendil-works/pi-roam/v1/providers";
 import {
 	calculateCost,
 	clampThinkingLevel,
@@ -41,25 +27,7 @@ import {
 	Things,
 } from "@earendil-works/pi-roam/v1/server";
 import type { ModelDefinitionSource } from "@earendil-works/pi-roam/v1/server/providers";
-
-/** The providers plugin's definitions with their revisions, which a configured provider's requests are bound to. */
-const WorkerDefinitions = plugin("pi.providers").remote("worker-definitions", {
-	version: 1,
-	params: { workspace: WorkspaceId },
-	hostAddress: () => Server(),
-	admission: obj({}),
-	state: {},
-	methods: {
-		definition: method(
-			obj({ provider: ProviderId, model: ModelId }),
-			union([
-				obj({ kind: lit("bound"), definition: unknown(), revision: str() }),
-				obj({ kind: lit("plain"), definition: unknown() }),
-			]),
-		),
-	},
-	ticks: { worker: { gives: ["definition"] } },
-});
+import { WorkerDefinitions } from "./definitions.ts";
 
 /** The built-in provider whose request code speaks each API, for one with no code of its own. */
 const BY_API: Readonly<Record<string, string>> = {

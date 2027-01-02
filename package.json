@@ -21,7 +21,8 @@
 			"mr-watch",
 			"one-line-composer",
 			"alerts",
-			"dreaming"
+			"dreaming",
+			"guardian"
 		]
 	},
 	"engines": {
@@ -54,6 +55,7 @@
 		"./backgrounding/contract": "./backgrounding/contract.ts",
 		"./dreaming/contract": "./dreaming/contract.ts",
 		"./dictation/contract": "./dictation/contract.ts",
+		"./guardian/contract": "./guardian/contract.ts",
 		"./ideas/contract": "./ideas/contract.ts",
 		"./jj/contract": "./jj/contract.ts",
 		"./mr-watch/contract": "./mr-watch/contract.ts",
