@@ -23,6 +23,10 @@ const idea = (name: string, more: Partial<Idea> = {}): Idea => ({
 	rewritten: false,
 	claim: "",
 	claimedBy: "",
+	away: false,
+	taskAway: false,
+	claimAway: false,
+	ticked: false,
 	...more,
 });
 const asked = (name: string, state: AskedIdea["state"], round = 1): AskedIdea => ({

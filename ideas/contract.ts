@@ -67,6 +67,12 @@ export const Idea = obj({
 	claim: str(),
 	/** That session's name as it was then. */
 	claimedBy: str(),
+	/** Whether the session that recorded it is on the other machine; its task's; the one that claimed it. */
+	away: bool(),
+	taskAway: bool(),
+	claimAway: bool(),
+	/** Whether it goes to the other machine although it is for no repository. */
+	ticked: bool(),
 });
 export type Idea = Static<typeof Idea>;
 
@@ -97,6 +103,13 @@ export type Read = Static<typeof Read>;
 /** What an idea says. */
 export const Content = obj({ title: str(), text: str(), sources: arr(str()) });
 export type Content = Static<typeof Content>;
+
+/** An idea that changed on both machines: what the other one has. Its repositories go by their projects' names. */
+export const Conflict = obj({
+	idea: IdeaId,
+	theirs: obj({ title: str(), text: str(), repos: arr(str()) }),
+});
+export type Conflict = Static<typeof Conflict>;
 
 /** What backs a suggestion: the part of an idea that is done, and the line of a clone's main branch that says so. */
 export const Evidence = obj({ part: str(), source: str(), path: str(), quote: str() });
