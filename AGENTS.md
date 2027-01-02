@@ -1,7 +1,9 @@
 # Working on these plugins
 
 - One folder per plugin, listed in `chord.plugins` of `package.json` (its `contract.ts` in `exports`) and in
-  `README.md`. Each has its own `README.md`, and a `CHANGELOG.md` entry per version.
+  `README.md`. Each has its own `README.md` and `CHANGELOG.md`.
+- A change people will notice in a plugin comes with a changeset: see "Changesets". Never edit a version or a
+  `CHANGELOG.md` for it.
 - The repository is public: no secrets or private details. Version control is `jj`.
 - Check before you open a pull request: see "Checks".
 - Code two plugins need lives in `shared/`. A plugin imports another's `contract*.ts` only.
@@ -40,6 +42,30 @@ a line in it.
 - It goes one step, from main (`-- --base <commit>` for another), and sees only the data the seeds write. A stored
   schema of `unknown()` hides changes inside it. A changed stored shape still needs its version, its migration and a
   test ([versions and migrations](https://github.com/earendil-works/pi/blob/main/apps/roam/docs/data.md)).
+
+## Changesets
+
+[Changesets](https://changesets.dev) keeps the versions, so that two branches can't take the same one. A branch adds a
+file in `.changeset/`, with any name that ends in `.md`:
+
+```md
+---
+"natsume.mr-watch": minor
+---
+
+Messages are shorter.
+```
+
+- A name is the `name` in the plugin's `plugin.json`; one file may list several. The text becomes the `CHANGELOG.md`
+  entry: say what changes for the person who uses the plugin.
+- `minor` for something new, `patch` for a fix. While a plugin is below 1.0.0, never `major`: it would make it 1.0.0.
+- None for a change nobody using a plugin would notice: tests, the build, these instructions.
+- A new plugin starts at the version its `plugin.json` is given, with its first `CHANGELOG.md`, which starts with
+  `# Changelog`.
+- Write the file by hand: `npx changeset add` finds no packages here.
+
+On each push to main, `.github/workflows/version.yml` runs `npm run version` (`scripts/version.ts`) and keeps a pull
+request, "Version packages", with the new versions and changelog entries. Merging it releases them.
 
 ## Showing it to someone
 

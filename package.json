@@ -38,6 +38,8 @@
 	},
 	"devDependencies": {
 		"@biomejs/biome": "2.3.5",
+		"@changesets/cli": "3.2.0",
+		"@changesets/parse": "1.1.0",
 		"@earendil-works/pi-roam": "1.12.0",
 		"@flakiness/flakiness-report": "0.36.0",
 		"@flakiness/sdk": "3.6.0",
@@ -53,6 +55,7 @@
 		"check": "tsc -p . && biome check --error-on-warnings . && pi-roam plugin check .",
 		"test": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 \"*/test/*.test.ts\"",
 		"upgrade-check": "node scripts/upgrade-check.ts",
+		"version": "node scripts/version.ts",
 		"test:ci": "node --disable-warning=ExperimentalWarning --import @earendil-works/pi-roam/v1/testing/register --test --test-timeout=120000 --test-concurrency=2 --test-shard=${TEST_SHARD:-1/1} --test-reporter=spec --test-reporter-destination=stdout --test-reporter=./scripts/no-skips.ts --test-reporter-destination=stdout --test-reporter=./scripts/flakiness-report.ts --test-reporter-destination=stdout \"*/test/*.test.ts\""
 	},
 	"exports": {
