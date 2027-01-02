@@ -63,6 +63,8 @@ export function SelectionMenu() {
 			if (event.pointerType !== "mouse" || event.button !== 0 || isInMenu(event.target)) return;
 			pressing = true;
 			clearTimeout(timer);
+			// The selection's own change can come only after the press: until then the menu would act on the words before it.
+			setSelected(undefined);
 		};
 		const onUp = () => {
 			if (held) {

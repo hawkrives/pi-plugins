@@ -221,6 +221,13 @@ for (const others of [[], OTHERS])
 			await drag("Mouse users", "every image.");
 			await browser.call("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape" });
 			await browser.wait(NONE);
+			// A press elsewhere takes the menu away by itself: on the selected words it leaves the selection until it lifts.
+			await drag("Mouse users", "every image.");
+			const word = await edge("The next arrow", false);
+			await mouse("mousePressed", word);
+			assert.equal(await browser.evaluate("getSelection().isCollapsed"), false);
+			await browser.wait(NONE);
+			await mouse("mouseReleased", word, 0);
 			await drag("Mouse users", "every image.");
 			// Under the area for files while one is dragged over the conversation.
 			const files = (type: string) =>
