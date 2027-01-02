@@ -1,0 +1,54 @@
+# Keeps one pull request, "Version packages", that moves each plugin to the version main's changesets ask for. Merge it
+# to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is merged.
+name: Version
+
+on:
+  push:
+    branches: [main]
+
+permissions: {}
+
+# One at a time: each run rewrites the same branch.
+concurrency:
+  group: version
+  cancel-in-progress: false
+
+jobs:
+  version:
+    name: Version packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          # The history: a changelog line names the commit that added its changeset.
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.npm
+          key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
+      - run: nix develop -c npm ci --ignore-scripts
+      - run: nix develop -c npm run version
+      - name: Open or update the pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # No changesets: nothing to release.
+          if [ -z "$(git status --porcelain)" ]; then exit 0; fi
+          branch=changeset-release/main
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git switch --create "$branch"
+          git add --all -- .changeset '*/CHANGELOG.md' '*/plugin.json'
+          git commit --message 'Version packages'
+          gh auth setup-git
+          git push --force origin "$branch"
+          if [ -z "$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')" ]; then
+            gh pr create --head "$branch" --base main --title 'Version packages' \
+              --body 'Each plugin that has a changeset on main moves to its next version. Merge to release.'
+          fi
