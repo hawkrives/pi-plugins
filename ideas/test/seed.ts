@@ -4,6 +4,7 @@ import { within } from "@earendil-works/pi-roam/v1/testing";
 import type { Seed, World } from "../../scripts/upgrade/world.ts";
 import { IdeasReview } from "../contract.server.ts";
 import { IdeasKind } from "../contract.ts";
+import { IdeasStore } from "../store.ts";
 
 /** Adds an idea named `title`, after finding the ideas `before`. */
 async function add(w: World, before: readonly string[], title: string): Promise<void> {
@@ -38,6 +39,10 @@ async function add(w: World, before: readonly string[], title: string): Promise<
 				mark: idea,
 			}));
 		for (const { refused } of await review.suggest({ suggestions, dry: false }, ctx)) assert.equal(refused, "");
+		// Claimed as an agent's session would, and left so.
+		const store = await ctx.get(IdeasStore, {});
+		const [unclaimed] = (await review.ideas({ since: 0 }, ctx)).filter(({ claim }) => claim === "");
+		await store.claim({ idea: unclaimed!.idea, session: "seed", name: "Seed" }, ctx);
 		const asked = (await review.asked({}, ctx)).map(({ idea }) => idea);
 		for (const { idea, revision } of await review.ideas({ since: 0 }, ctx)) {
 			if (asked.includes(idea)) continue;

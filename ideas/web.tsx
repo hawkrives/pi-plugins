@@ -266,6 +266,8 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 	const [edited, setEdited] = useState(BLANK);
 	const heading = useRef<HTMLDivElement>(null);
 	const { open, ended, chats } = held.data;
+	// A claim ends with its session: those that ended since someone last looked go now.
+	usePrune(held, true);
 	const show = (next: Shown) => {
 		setShown(next);
 		sheet.open("idea");
@@ -442,7 +444,8 @@ function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly 
 function Row({ idea, onShow }: { readonly idea: Idea; readonly onShow: () => void }) {
 	const { t, locale } = useMessages(messages);
 	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
-	const state = idea.state === "open" ? "" : ` · ${t(idea.state)}`;
+	const claim = idea.claim === "" ? "" : ` · ${t("claimed", revealed(idea.claimedBy))}`;
+	const state = idea.state === "open" ? claim : ` · ${t(idea.state)}`;
 	return (
 		<ValueRow
 			data={{ "data-ideas-row": idea.title }}
@@ -500,6 +503,18 @@ function One({
 		if (result.kind === "done" && idea.state === "open") onGone();
 	};
 	const restore = () => action.run((ctx) => manage!.restore({ idea: idea.idea }, ctx));
+	const release = async () => {
+		const result = await action.run((ctx) => manage!.unclaim({ idea: idea.idea }, ctx));
+		// Release is gone: its focus goes to Start.
+		if (result.kind === "done") setReleased(true);
+	};
+	const startButton = useRef<HTMLButtonElement>(null);
+	const [released, setReleased] = useState(false);
+	useEffect(() => {
+		if (!released || idea.claim !== "") return;
+		startButton.current?.focus();
+		setReleased(false);
+	}, [released, idea.claim]);
 	const prompt = promptOf(idea);
 	const shown = revealed(prompt);
 	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
@@ -521,11 +536,14 @@ function One({
 			</div>
 			{shown === prompt ? null : <Secondary>{t("escaped")}</Secondary>}
 			{changed ? <ErrorLine text={t("changed")} /> : null}
+			{idea.claim === "" ? null : <Claim held={held} idea={idea} onRelease={release} pending={action.pending} />}
 			{manage === undefined ? null : idea.state === "open" ? (
 				<Stack direction="row" gap="small" wrap="wrap">
-					<Button data-ideas-start disabled={!armed} onClick={start} pending={action.pending}>
-						{t("start")}
-					</Button>
+					{idea.claim === "" ? (
+						<Button data-ideas-start disabled={!armed} onClick={start} pending={action.pending} ref={startButton}>
+							{t("start")}
+						</Button>
+					) : null}
 					<Button data-ideas-edit disabled={action.pending} hierarchy="secondary" onClick={onEdit}>
 						{t("edit")}
 					</Button>
@@ -558,6 +576,61 @@ function One({
 			)}
 			<LoadingStatus label={starting ? t("starting") : undefined} />
 			<ErrorLine text={action.error} />
+		</Stack>
+	);
+}
+
+/** Releases the claims of sessions that are gone, each time `due` turns true. */
+function usePrune(held: Held, due: boolean) {
+	const pruning = useAction(held);
+	const prune = useEffectEvent(() => {
+		const { manage } = held.can;
+		if (manage !== undefined) void pruning.run((ctx) => manage.prune({}, ctx));
+	});
+	useEffect(() => {
+		if (due) prune();
+	}, [due]);
+}
+
+/** The session that works on an idea, and the ways to it and out of the claim. */
+function Claim({
+	held,
+	idea,
+	onRelease,
+	pending,
+}: {
+	readonly held: Held;
+	readonly idea: Idea;
+	readonly onRelease: () => void;
+	readonly pending: boolean;
+}) {
+	const { t } = useMessages(messages);
+	const links = useLinks();
+	const session = idea.claim as SessionId;
+	const claimant = useWorkspace(session, CHAT_READ);
+	// An archived or removed session can't be read; the server says whether that is why.
+	const unread = claimant.kind === "unavailable" || claimant.kind === "failed";
+	usePrune(held, unread);
+	return (
+		<Stack align="stretch" data-ideas-claim gap="small">
+			<Secondary>{t("claimed", revealed(idea.claimedBy))}</Secondary>
+			<Secondary>{t("claimedHint")}</Secondary>
+			<Stack direction="row" gap="small" wrap="wrap">
+				{unread ? null : (
+					<Button
+						data-ideas-open-claim
+						hierarchy="secondary"
+						onClick={() => links.open({ kind: "workspace", workspace: session }, IN_CODING)}
+					>
+						{t("openClaim")}
+					</Button>
+				)}
+				{held.can.manage === undefined ? null : (
+					<Button data-ideas-release disabled={pending} hierarchy="tertiary" onClick={onRelease}>
+						{t("release")}
+					</Button>
+				)}
+			</Stack>
 		</Stack>
 	);
 }
