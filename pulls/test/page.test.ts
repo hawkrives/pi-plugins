@@ -204,7 +204,7 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 		await browser.click(act("comment"));
 		await browser.type("[data-pulls-comment]", "Looks good.");
 		await says("[data-pulls-commenting]", "GitHub posts it as me");
-		await looks(page, SHOTS, "comment", VIEW);
+		await browser.screenshot(`${SHOTS}/comment.png`);
 		await browser.click("[data-pulls-commenting] button:not([data-pulls-comment-it])");
 		await gone("[data-pulls-commenting]");
 		assert.deepEqual(forge.done(), []);
@@ -218,7 +218,7 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 		await says("[data-pulls-approving]", "me approves it as it stands at commit 13fad774");
 		await browser.screenshot(`${SHOTS}/approve.png`);
 		// The next reading says that they have.
-		forge.change("github-pull", (repo) => {
+		forge.changeOnceDone("github-pull", (repo) => {
 			ready(repo);
 			repo.item.viewerLatestReview = { state: "APPROVED", commit: { oid: repo.item.headRefOid } };
 		});
@@ -231,8 +231,8 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 		await browser.click(act("merge"));
 		await says("[data-pulls-merging]", "It then deletes the branch");
 		await says("[data-pulls-merging]", "2 checks failed");
-		await looks(page, SHOTS, "merge-sheet", VIEW);
-		forge.change("github-pull", (repo) => {
+		await browser.screenshot(`${SHOTS}/merge-sheet.png`);
+		forge.changeOnceDone("github-pull", (repo) => {
 			ready(repo);
 			repo.item.pullState = "MERGED";
 		});

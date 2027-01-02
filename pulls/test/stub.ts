@@ -13,7 +13,7 @@ export const GITLAB_ISSUE = "https://gitlab.com/gitlab-org/cli/-/issues/8792";
 
 /**
  * Puts them first on PATH. `asked` lists the arguments of every call so far, `done` those that did something, and
- * `change` alters what is answered about one from then on.
+ * `change` alters what is answered about one from then on, and `changeOnceDone` from when something is next done.
  */
 export function recordedForge(dir: string) {
 	const bin = join(dir, "bin");
@@ -28,6 +28,13 @@ export function recordedForge(dir: string) {
 		chmodSync(join(bin, program), 0o755);
 	}
 	process.env.PATH = `${bin}:${process.env.PATH}`;
+	// biome-ignore lint/suspicious/noExplicitAny: a forge's answer, as it was recorded
+	type Alter = (project: any) => void;
+	const write = (name: string, alter: Alter, ending: string) => {
+		const answer = JSON.parse(readFileSync(join(RECORDED, `${name}.json`), "utf8"));
+		alter(answer.data.m0);
+		writeFileSync(join(changed, `${name}.json${ending}`), JSON.stringify(answer));
+	};
 	const asked = () =>
 		existsSync(calls)
 			? readFileSync(calls, "utf8")
@@ -38,12 +45,8 @@ export function recordedForge(dir: string) {
 	return {
 		asked,
 		done: () => asked().filter((args) => args.includes("--method")),
-		// biome-ignore lint/suspicious/noExplicitAny: a forge's answer, as it was recorded
-		change: (name: string, alter: (project: any) => void) => {
-			const answer = JSON.parse(readFileSync(join(RECORDED, `${name}.json`), "utf8"));
-			alter(answer.data.m0);
-			writeFileSync(join(changed, `${name}.json`), JSON.stringify(answer));
-		},
+		change: (name: string, alter: Alter) => write(name, alter, ""),
+		changeOnceDone: (name: string, alter: Alter) => write(name, alter, ".next"),
 	};
 }
 
@@ -59,7 +62,13 @@ const host = args[args.findIndex((arg) => arg === "--hostname" || arg === "--hos
 const own = PROGRAM === "gh" ? "github.com" : "gitlab.com";
 if (args[0] === "auth" || args[0] === "config") host === own ? say("a-token\\n") : fail("not logged in");
 if (host !== own) fail("not logged in to " + host);
-if (args.includes("--method")) args.includes("body=refuse") ? fail("gh: Forbidden (HTTP 403)") : say("{}");
+if (args.includes("--method")) {
+	if (args.includes("body=refuse")) fail("gh: Forbidden (HTTP 403)");
+	for (const next of fs.readdirSync(CHANGED).filter((name) => name.endsWith(".next"))) {
+		fs.renameSync(CHANGED + next, CHANGED + next.slice(0, -".next".length));
+	}
+	say("{}");
+}
 const last = args.at(-1);
 const answer = (name, me) => {
 	const value = JSON.parse(file(name + ".json"));
