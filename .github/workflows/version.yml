@@ -1,6 +1,7 @@
-# Makes a GitHub release and a tag for each plugin version on main that has none. Then keeps one pull request, "Version
-# packages", that moves each plugin to the version main's changesets ask for and shows its new changelog entries: merge
-# it to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is merged.
+# Makes a GitHub release and a tag for each plugin version on main that has no release. Then keeps one pull request,
+# "Version packages", that moves each plugin to the version main's changesets ask for and shows its new changelog
+# entries: merge it to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is
+# merged.
 name: Version
 
 on:
@@ -25,7 +26,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The history: a changelog line names the commit that added its changeset, and a tag says what is released.
+          # The history: a changelog line names the commit that added its changeset.
           fetch-depth: 0
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
@@ -35,7 +36,7 @@ jobs:
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: nix develop -c npm ci --ignore-scripts
       # Before versioning, which moves the versions in this checkout past main's.
-      - name: Release the versions that have no tag
+      - name: Release the versions that have no release yet
         env:
           GH_TOKEN: ${{ github.token }}
         run: nix develop -c node scripts/release.ts
