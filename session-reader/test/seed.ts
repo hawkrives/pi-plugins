@@ -11,7 +11,7 @@ async function keep(w: World, before: readonly string[], target: string): Promis
 			assert.equal((await store.get({ session: "seed", target: each }, ctx))[0]?.name, each);
 		}
 		await store.keep(
-			{ session: "seed", target, name: target, by: "Ann", request: target, until: 0, ended: false },
+			{ session: "seed", target, name: target, by: "Ann", request: target, until: 0, ended: false, at: 1 },
 			ctx,
 		);
 	}, BACKGROUND_CONTEXT);

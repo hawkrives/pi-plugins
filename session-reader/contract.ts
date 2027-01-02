@@ -7,6 +7,7 @@ import {
 	arr,
 	bool,
 	int,
+	invalid,
 	method,
 	obj,
 	oneOf,
@@ -86,6 +87,10 @@ export const ReadRequest = sessionReaderPlugin.request("read", {
 	version: 1,
 	input: ReadRequestInput,
 	answer: ReadAnswer,
+	validateAnswer: (input, answer) => {
+		if (answer.session !== input.session)
+			throw invalid("args", "session-reader: that is not the session asked about");
+	},
 	answeredBy: { atLeast: admin },
 	raisedBy: "agents",
 	workerRaise: true,

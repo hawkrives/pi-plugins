@@ -36,6 +36,7 @@ import { AgentConversation, AgentKind, SessionControl } from "@earendil-works/pi
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 // The other plugin's contract is imported by path: a folder of this repository can't import another by the package's
 // name.
+import { revealed } from "../shared/revealed.ts";
 import { TasksKind } from "../tasks/contract.ts";
 import { type Lasts, type Read, type ReadAnswer, ReaderKind, ReadRequest, SessionReads } from "./contract.ts";
 import { sessionReaderPlugin } from "./plugin.ts";
@@ -97,7 +98,7 @@ export default defineFacet((host, self) => {
 				const access = await accessOf(target, { kind: "server" }, ctx);
 				if (access === null) throw invalid("args", "session-reader: there is no such session");
 				const place = await ctx.get(Workspace, { workspace: target });
-				return { agentThing: access.agentThing, name: place.info.value.name };
+				return { agentThing: access.agentThing, name: revealed(place.info.value.name) };
 			};
 
 			const yesOf = async (session: SessionId, target: SessionId, ctx: ServerCtx) => {
@@ -178,7 +179,10 @@ export default defineFacet((host, self) => {
 						}
 						const lasts = LASTS[answer.lasts ?? "hour"];
 						const end = lasts === 0 ? 0 : outcome.at + lasts;
-						await store.keep({ session, target, name, by, request, until: end, ended: false }, root);
+						await store.keep(
+							{ session, target, name, by, request, until: end, ended: false, at: outcome.at },
+							root,
+						);
 					});
 					return null;
 				},
@@ -201,9 +205,9 @@ export default defineFacet((host, self) => {
 		({ session }, _principal, _admitted, self) => {
 			const store = self.get(ReaderStore, {});
 			return {
-				grants: self.derive([self.liveQuery(store.yeses.all, {}, { first: 500 })], ([{ rows }]) =>
+				grants: self.derive([self.liveQuery(store.yeses.ofSession, { session }, { first: 500 })], ([{ rows }]) =>
 					rows
-						.filter((yes) => yes.session === session && live(yes))
+						.filter(live)
 						.map(({ target, name, by, until }) => ({ session: target as SessionId, name, by, until })),
 				),
 				end: async ({ target }, ctx) => {

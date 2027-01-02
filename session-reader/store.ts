@@ -4,6 +4,7 @@
 import {
 	arr,
 	bool,
+	eq,
 	type FacetHost,
 	int,
 	method,
@@ -27,6 +28,8 @@ const columns = {
 	/** `0`: until a person ends it. */
 	until: int(),
 	ended: bool(),
+	/** When the yes was given: an older one never takes a newer one's place. */
+	at: int(),
 };
 
 const Yeses = sessionReaderPlugin.table("yeses", { version: 1, columns, key: ["session", "target"] });
@@ -37,9 +40,9 @@ export const ReaderStore = sessionReaderPlugin.local("store", {
 	version: 1,
 	params: {},
 	members: {
-		yeses: queries(Yes, { all: obj({}) }),
+		yeses: queries(Yes, { ofSession: obj({ session: str() }) }),
 		get: method(obj({ session: str(), target: str() }), arr(Yes, { max: 1 })),
-		/** Keeps the yes, unless its request was kept already. */
+		/** Keeps the yes, unless the one kept for its two sessions is as new: acted on already, or given later. */
 		keep: method(Yes),
 		end: method(obj({ session: str(), target: str() })),
 		/** Drops what names `session`, which is gone for good. */
@@ -51,14 +54,15 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 	host.serve(ReaderStore, (_params, self) => {
 		const yeses = self.table(Yeses);
 		return {
-			// Read whole and filtered by the reader: a Pi has few.
 			yeses: self.queries(
 				yeses,
 				{
 					map: (row) => ({ ...row }),
-					reads: ["session", "target", "name", "by", "request", "until", "ended"],
+					reads: ["session", "target", "name", "by", "request", "until", "ended", "at"],
 				},
-				{ all: (_args: Record<never, never>) => query(Yeses) },
+				{
+					ofSession: ({ session }: { session: string }) => query(Yeses).where((row) => eq(row.session, session)),
+				},
 			),
 			get: ({ session, target }, ctx) =>
 				self.tx(async (tx) => {
@@ -68,7 +72,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			keep: (yes, ctx) =>
 				self.tx(async (tx) => {
 					const old = await tx.get(yeses, { session: yes.session, target: yes.target });
-					if (old?.request !== yes.request) tx.put(yeses, yes);
+					if (old === undefined || yes.at > old.at) tx.put(yeses, yes);
 					return null;
 				}, ctx),
 			end: ({ session, target }, ctx) =>

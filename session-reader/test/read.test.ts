@@ -15,6 +15,7 @@ import {
 import { OneThing } from "@earendil-works/pi-roam/v1/server";
 import { callAnswer, person, within } from "@earendil-works/pi-roam/v1/testing";
 import { type Read, ReaderKind, SessionReads } from "../contract.ts";
+import { ReaderStore } from "../store.ts";
 import { NOTE } from "../worker.ts";
 import { readCall, world } from "./world.ts";
 
@@ -243,6 +244,82 @@ test(
 		await assert.rejects(read(), /a person has to allow this first/);
 	},
 );
+
+/** The reader as `session`'s worker holds it: its agent's calls, without the gate before them. */
+async function asWorker(session: SessionId) {
+	const thing = await w.asServer(async (ctx) => {
+		const found = (await ctx.get(OneThing, { kind: ReaderKind.name })).thing;
+		return until(found, (id) => id !== "", within("the reader", ctx));
+	});
+	const worker = await w.t.client({ kind: "worker", session }, context);
+	return <T>(work: (reader: Awaited<ReturnType<typeof held>>, ctx: Ctx<PiRoamPrincipal>) => Promise<T>) =>
+		worker.root(async (ctx) => work(await held(ctx), ctx), context);
+
+	async function held(ctx: Ctx<PiRoamPrincipal>) {
+		const found = await ctx.get(ReaderKind.contract, { workspace: session, thing: thing as never });
+		return withTicks(found, "use")!;
+	}
+}
+
+test("an older yes doesn't undo the end of a newer one", { timeout: 120_000 }, async () => {
+	const target = await other("Twice");
+	const mine = await reader("Replayer", [readCall(target), readCall(target)]);
+	const requests: string[] = [];
+	const allowed = (lasts: string) => async () => {
+		const asked = await w.asked();
+		requests.push(asked.request);
+		await asked.answer({ allow: true, session: target, lasts });
+	};
+	const end = () =>
+		asAnn(async (ctx) => (await ctx.get(SessionReads, { session: mine.session })).end({ target }, ctx));
+	await mine.turn(allowed("ended"));
+	await end();
+	await mine.turn(allowed("hour"));
+	await end();
+
+	const call = await asWorker(mine.session);
+	await call((reader, ctx) => reader.allow({ request: requests[0]! }, ctx));
+	await assert.rejects(
+		call((reader, ctx) => reader.read({ session: target }, ctx)),
+		/a person has to allow this first/,
+	);
+});
+
+test("a yes names the session the question named", { timeout: 120_000 }, async () => {
+	const target = await other("Shown");
+	const unshown = await other("Unshown");
+	const mine = await reader("Switched", [readCall(target)]);
+	await mine.turn(async () => {
+		const asked = await w.asked();
+		await assert.rejects(asked.answer({ allow: true, session: unshown }), /that is not the session asked about/);
+		await asked.answer({ allow: false, session: target });
+	});
+	await grantsOf(mine.session, 0);
+});
+
+test("a session's yes is listed however many others there are", { timeout: 120_000 }, async () => {
+	const mine = await w.session("Crowded", []);
+	await w.asServer(async (ctx) => {
+		const store = await ctx.get(ReaderStore, {});
+		const yes = { name: "n", by: "Ann", until: 0, ended: false, at: 1 };
+		// Sorted before every session's id, so they fill a page of the whole table.
+		for (let at = 0; at < 500; at++) {
+			await store.keep({ ...yes, session: "0", target: `${at}`, request: `${at}` }, ctx);
+		}
+		await store.keep({ ...yes, session: mine, target: "t", request: "t" }, ctx);
+	});
+	await grantsOf(mine, 1);
+});
+
+test("the question shows what a session's name hides", { timeout: 120_000 }, async () => {
+	const target = await w.session("Safe\u202Eeman", []);
+	const mine = await reader("Careful", [readCall(target)]);
+	await mine.turn(async () => {
+		const asked = await w.asked();
+		assert.deepEqual(asked.input, { session: target, name: "Safe\\u{202e}eman" });
+		await asked.answer({ allow: false, session: target });
+	});
+});
 
 test("a session whose worker has stopped can be read", { timeout: 120_000 }, async () => {
 	const target = await other("Asleep");
