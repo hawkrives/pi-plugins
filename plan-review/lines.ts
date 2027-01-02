@@ -215,9 +215,7 @@ export function moved(ops: readonly Op[], start: number, end: number): { start: 
 const letters = (text: string) => text.replace(/[^\p{L}\p{N}]/gu, "");
 /** A line of Markdown without what its reader doesn't see: an item's mark, a check box, where a link goes. */
 const seen = (line: string) =>
-	line
-		.replace(/^[\s>]*(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?/, "")
-		.replace(/\]\([^)]*\)/g, "]");
+	line.replace(/^[\s>]*(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s)?/, "").replace(/\]\([^)]*\)/g, "]");
 
 /**
  * The lines of `source` that `words`, selected where it is drawn, are on, from 0; `before`: what is drawn before them.

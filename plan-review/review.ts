@@ -48,10 +48,7 @@ export function reviewOf(
 /** The agent's words for it, and what it does next. */
 function verdictOf(review: Review): readonly [verdict: string, next: string] {
 	if (review.verdict === "changes") {
-		return [
-			"changes requested",
-			"Changes requested. Deal with every note, edit the document, then submit it again.",
-		];
+		return ["changes requested", "Changes requested. Deal with every note, edit the document, then submit it again."];
 	}
 	return hasNotes(review)
 		? ["approved with notes", "Approved with notes. Go ahead, and apply every note as you go."]
