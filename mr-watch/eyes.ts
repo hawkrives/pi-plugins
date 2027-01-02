@@ -1,9 +1,9 @@
 // The 👀 reactions: on a command's comment until the agent stops working on it, and on each MR of the person's where a
 // command reaches an agent. Ported from mosa (rex-orca), src/mrwatch/watcher.rs.
 
+import type { MrRef } from "../shared/forge/refs.ts";
 import type { Eyes } from "./forge.ts";
 import type { Memory } from "./memory.ts";
-import type { MrRef } from "./refs.ts";
 import { ended, type Timing, type Watch } from "./watch.ts";
 
 export type Mark = {

@@ -1,9 +1,9 @@
 // Who watches what. Each MR has one owner, which hears all of its news; any number of sessions can wait for it to end.
 // Ported from mosa (rex-orca), src/mrwatch/commands.rs and store.rs.
 
+import type { MrRef } from "../shared/forge/refs.ts";
 import type { Memory, Repo } from "./memory.ts";
 import { label } from "./message.ts";
-import type { MrRef } from "./refs.ts";
 import { type MrState, stripped, summary } from "./state.ts";
 import { newWatch, nextWait, type Timing, type Watch } from "./watch.ts";
 

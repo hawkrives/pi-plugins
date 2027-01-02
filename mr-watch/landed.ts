@@ -1,7 +1,8 @@
 // Tells tasks which commits a squash merge already put on a default branch.
 
+import { projectOf, runner } from "../shared/forge/device.ts";
 import type { MergedWork } from "../tasks/contract.server.ts";
-import { forgeOf, projectOf, runner } from "./device.ts";
+import { forgeOf } from "./device.ts";
 
 /**
  * The heads of the MRs from the task's branch that merged into the default branch. Tasks takes a bookmark away only when

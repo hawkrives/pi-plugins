@@ -1,8 +1,8 @@
 // What GitLab pushes: a websocket per host, subscribed to each watched MR, saying which to look at now. Ported from mosa
 // (rex-orca), src/mrwatch/live.rs.
 
+import type { MrRef } from "../shared/forge/refs.ts";
 import { type Cable, type CableConfig, type CableEvent, gitlabCable, openCable } from "./cable.ts";
-import type { MrRef } from "./refs.ts";
 import type { MrState } from "./state.ts";
 
 /** How long to wait before trying a refused login again. */

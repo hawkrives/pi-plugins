@@ -1,23 +1,9 @@
 // GitHub, through `gh`. Ported from mosa (rex-orca), src/mrwatch/query.rs.
 
-import {
-	batches,
-	checkedId,
-	comparedFiles,
-	editedByOther,
-	type Forge,
-	type Found,
-	graphql,
-	inBoth,
-	inUrl,
-	type Json,
-	list,
-	reacting,
-	rest,
-	textOf,
-	timeOf,
-} from "./forge.ts";
-import { isIssue, type MrRef, mrRef, parseMrUrl } from "./refs.ts";
+import { checkFailed, checkOutcome, replaced } from "../shared/forge/checks.ts";
+import { batches, graphql, type Json, list, rest, textOf, timeOf } from "../shared/forge/forge.ts";
+import { isIssue, type MrRef, mrRef, parseMrUrl } from "../shared/forge/refs.ts";
+import { checkedId, comparedFiles, editedByOther, type Forge, type Found, inBoth, inUrl, reacting } from "./forge.ts";
 import { type CloseReason, type Comment, type MrState, type Pipeline, type PipelineStatus, writerOf } from "./state.ts";
 
 const BATCH = 20;
@@ -126,32 +112,6 @@ function reviewOf(me: string, review: Json): Comment[] {
 	};
 	const findings = comment.writer === "bot" ? botFindings(review) : undefined;
 	return [findings === undefined ? comment : { ...comment, findings }];
-}
-
-/** How a check run or a commit status is doing; empty for a check run that hasn't ended. */
-const checkOutcome = (check: Json) => textOf(check.__typename === "CheckRun" ? check.conclusion : check.state);
-
-const FAILED = new Set(["FAILURE", "ERROR", "TIMED_OUT", "STARTUP_FAILURE", "CANCELLED", "ACTION_REQUIRED"]);
-const checkFailed = (check: Json) => FAILED.has(checkOutcome(check));
-
-/**
- * Whether a newer run of the workflow that made `check`, started by the same kind of event, replaced it. GitHub itself
- * leaves out what a rerun replaced, so two checks in one run are different jobs, even under one name.
- */
-function replaced(check: Json, all: readonly Json[]): boolean {
-	const own = check.checkSuite?.workflowRun;
-	if (typeof own?.databaseId !== "number") return false;
-	return all.some((other) => {
-		const newer = other.checkSuite?.workflowRun;
-		return (
-			typeof newer?.databaseId === "number" &&
-			newer.databaseId > own.databaseId &&
-			newer.workflow?.databaseId === own.workflow?.databaseId &&
-			newer.event === own.event &&
-			// A run makes some checks only once others have ended, so a canceled one may not have its successor yet.
-			(other.name === check.name || checkOutcome(check) === "CANCELLED")
-		);
-	});
 }
 
 export function pipelineOf(pr: Json): Pipeline | undefined {

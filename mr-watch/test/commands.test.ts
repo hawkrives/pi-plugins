@@ -2,10 +2,10 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
+import { mrRef } from "../../shared/forge/refs.ts";
 import { type Commands, orderIn } from "../commands.ts";
 import { commentMark, type Reactions, showEyes } from "../eyes.ts";
 import type { Memory } from "../memory.ts";
-import { mrRef } from "../refs.ts";
 import { type Comment, type MrState, NOTHING_SEEN, type Writer } from "../state.ts";
 import { newWatch, saw, timing, type Watch } from "../watch.ts";
 

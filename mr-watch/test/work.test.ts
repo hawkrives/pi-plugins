@@ -2,8 +2,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { mrRef } from "../../shared/forge/refs.ts";
 import type { Memory } from "../memory.ts";
-import { mrRef } from "../refs.ts";
 import type { MrState } from "../state.ts";
 import { newWatch, type Watch } from "../watch.ts";
 import { type Checkout, sessionWork } from "../work.ts";

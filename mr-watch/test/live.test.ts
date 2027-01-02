@@ -3,9 +3,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { setTimeout as delay } from "node:timers/promises";
+import { mrRef } from "../../shared/forge/refs.ts";
 import { type CableEvent, openCable } from "../cable.ts";
 import { channels, Live } from "../live.ts";
-import { mrRef } from "../refs.ts";
 import { type MrState, NOTHING_SEEN } from "../state.ts";
 import { cableServer } from "./cable-server.ts";
 

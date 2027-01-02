@@ -3,24 +3,17 @@
 import {
 	type Answer,
 	batches,
-	checkedId,
-	comparedFiles,
-	editedByOther,
-	type Forge,
-	type Found,
 	graphql,
-	inBoth,
-	inUrl,
 	type Json,
 	list,
 	printable,
 	type Run,
-	reacting,
 	rest,
 	textOf,
 	timeOf,
-} from "./forge.ts";
-import { type MrRef, mrRef } from "./refs.ts";
+} from "../shared/forge/forge.ts";
+import { type MrRef, mrRef } from "../shared/forge/refs.ts";
+import { checkedId, comparedFiles, editedByOther, type Forge, type Found, inBoth, inUrl, reacting } from "./forge.ts";
 import { type Job, type MrState, type Pipeline, type PipelineStatus, writerOf } from "./state.ts";
 
 /** GitLab limits how complex one query may be: it allows 4 of these, and refuses 6. */

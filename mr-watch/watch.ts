@@ -1,8 +1,8 @@
 // One session's watch of one MR: what was last seen, what waits to be told, and when to look and send. Ported from
 // mosa (rex-orca), src/mrwatch/watcher.rs and schedule.rs. Times are milliseconds since the epoch.
 
+import type { MrRef } from "../shared/forge/refs.ts";
 import { type Commands, type Order, orderIn } from "./commands.ts";
-import type { MrRef } from "./refs.ts";
 import { added, diff, type Event, type MrState, NOTHING_SEEN, settle, stillTrue, stripped } from "./state.ts";
 
 const SECOND = 1000;
