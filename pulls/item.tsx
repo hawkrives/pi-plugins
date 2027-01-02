@@ -4,8 +4,9 @@ import { Button, Heading, IconButton, Link, Stack, Tabs } from "@earendil-works/
 import type { SessionId } from "@earendil-works/pi-roam/v1";
 import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { CloudSyncIcon, ErrorLine, plugin, useAction, useMessages, usePageSlot } from "@earendil-works/pi-roam/v1/web";
-import { type ReactNode, useEffect, useEffectEvent, useRef, useState } from "react";
+import { type ReactNode, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { LoadingStatus, PageColumn, Secondary } from "../shared/page.tsx";
+import { Acts } from "./acts.tsx";
 import { isGoing } from "./checks.ts";
 import { ChangedFiles } from "./code.tsx";
 import type { Item } from "./contract.ts";
@@ -28,7 +29,7 @@ type Props = {
 	readonly url: string;
 };
 
-/** What is at `url`, read again as its checks go on. `turn` counts the person's own refreshes. */
+/** What is at `url`, read again as its checks go on, or the forge works out whether it can be merged. `turn` counts the person's own refreshes. */
 function useItem(reader: Reader, url: string, root: { readonly current: HTMLElement | null }) {
 	const action = useAction(reader);
 	const [item, setItem] = useState<Item>();
@@ -43,7 +44,7 @@ function useItem(reader: Reader, url: string, root: { readonly current: HTMLElem
 	useEffect(() => {
 		void read();
 	}, [turn]);
-	const going = item?.pull?.checks.some(isGoing) === true;
+	const going = item?.pull?.checks.some(isGoing) === true || item?.pull?.merging === "unknown";
 	useEffect(() => {
 		if (!going) return;
 		const timer = setInterval(() => {
@@ -58,6 +59,7 @@ function useItem(reader: Reader, url: string, root: { readonly current: HTMLElem
 export function ItemView({ session, conversation, reader, url }: Props) {
 	const { t } = useMessages(messages);
 	const root = useRef<HTMLDivElement>(null);
+	const title = useRef<HTMLDivElement>(null);
 	const { item, turn, error, pending, refresh } = useItem(reader, url, root);
 	const sender = useSender(session, conversation);
 	const [picked, setPicked] = useState<Pick>();
@@ -83,7 +85,7 @@ export function ItemView({ session, conversation, reader, url }: Props) {
 	return (
 		<div className={styles.view} data-pulls-item={item.label} ref={root}>
 			<div className={styles.head}>
-				<Head item={item} />
+				<Head item={item} title={title} />
 				<Stack align="center" direction="row" gap="small" wrap="wrap">
 					{pick === undefined ? null : (
 						<Button
@@ -105,6 +107,13 @@ export function ItemView({ session, conversation, reader, url }: Props) {
 							{t("send")}
 						</Button>
 					)}
+					<Acts
+						item={item}
+						onDone={refresh}
+						reader={reader}
+						standing={(pull) => <Standing pull={pull} />}
+						title={title}
+					/>
 					<Link href={item.url} rel="noreferrer" target="_blank">
 						{t("onForge", item.forge)}
 					</Link>
@@ -142,12 +151,12 @@ export function ItemView({ session, conversation, reader, url }: Props) {
 	);
 }
 
-function Head({ item }: { readonly item: Item }) {
+function Head({ item, title }: { readonly item: Item; readonly title: RefObject<HTMLDivElement | null> }) {
 	const { t } = useMessages(messages);
 	const when = useWhen();
 	return (
 		<div>
-			<div className={styles.title}>
+			<div className={styles.title} ref={title} tabIndex={-1}>
 				<Heading level={2}>{item.title}</Heading>
 			</div>
 			<Secondary>
@@ -253,6 +262,7 @@ function Standing({ pull }: { readonly pull: NonNullable<Item["pull"]> }) {
 	const lines = [
 		pull.review === "" ? "" : t(`review_${pull.review}`),
 		pull.conflict ? t("conflict", pull.into) : "",
+		pull.ways.length > 0 && pull.merging !== "ready" ? t(`merging_${pull.merging}`) : "",
 		failed > 0 ? t("checksFailed", failed) : "",
 		going > 0 ? t("checksGoing", going) : "",
 		pull.checks.length > 0 && failed + going === 0 ? t("checksPassed") : "",

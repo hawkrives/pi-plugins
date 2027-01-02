@@ -9,7 +9,7 @@ import { recorded } from "./recorded.ts";
 const PULL = mrRef("github", "github.com", "jj-vcs/jj", 10982);
 
 test("a pull request: what it is, and where it stands", () => {
-	const item = itemOf(PULL, recorded.githubPull().data.m0)!;
+	const item = itemOf(PULL, recorded.githubPull().data.m0, "me")!;
 	assert.deepEqual(
 		[item.kind, item.label, item.title, item.state, item.url, item.home],
 		[
@@ -37,7 +37,7 @@ test("a pull request: what it is, and where it stands", () => {
 });
 
 test("its threads say where they are; a review that says nothing is left out", () => {
-	const item = itemOf(PULL, recorded.githubPull().data.m0)!;
+	const item = itemOf(PULL, recorded.githubPull().data.m0, "me")!;
 	const threads = item.entries.filter((entry) => entry.kind === "thread");
 	assert.equal(threads.length, 9);
 	assert.deepEqual(threads.map(({ path, line, resolved }) => [path, line, resolved]).slice(0, 2), [
@@ -53,7 +53,7 @@ test("its threads say where they are; a review that says nothing is left out", (
 });
 
 test("its checks: failed ones first, each with its workflow, and a log for a job", () => {
-	const { checks } = itemOf(PULL, recorded.githubPull().data.m0)!.pull!;
+	const { checks } = itemOf(PULL, recorded.githubPull().data.m0, "me")!.pull!;
 	assert.deepEqual(
 		checks.slice(0, 3).map(({ name, state, log }) => [name, state, log]),
 		[
@@ -77,7 +77,7 @@ test("reviews with a verdict are told apart, and a draft from an open one", () =
 		{ ...review, id: "2", state: "CHANGES_REQUESTED", body: "No." },
 		{ ...review, id: "3", state: "PENDING", body: "Not sent yet" },
 	];
-	const item = itemOf(PULL, answer)!;
+	const item = itemOf(PULL, answer, "me")!;
 	assert.equal(item.state, "draft");
 	assert.deepEqual(
 		item.entries
@@ -93,13 +93,13 @@ test("reviews with a verdict are told apart, and a draft from an open one", () =
 test("an issue, also behind a pull request's link", () => {
 	const ref = parseIssueUrl("https://github.com/jj-vcs/jj/issues/11052")!;
 	for (const asked of [ref, { ...PULL, number: 11052 }]) {
-		const item = itemOf(asked, recorded.githubIssue().data.m0)!;
+		const item = itemOf(asked, recorded.githubIssue().data.m0, "me")!;
 		assert.deepEqual([item.kind, item.state, item.entries.length, item.pull], ["issue", "open", 4, undefined]);
 		assert.equal(item.url, "https://github.com/jj-vcs/jj/issues/11052");
 	}
 });
 
-test("a number that is nothing", () => assert.equal(itemOf(PULL, { url: "x", item: null }), undefined));
+test("a number that is nothing", () => assert.equal(itemOf(PULL, { url: "x", item: null }, "me"), undefined));
 
 test("changed files, with their hunks", () => {
 	const files = filesOf(recorded.githubPullFiles());
@@ -110,4 +110,59 @@ test("changed files, with their hunks", () => {
 		{ filename: "a.png", status: "renamed", previous_filename: "b.png", additions: 0, deletions: 0 },
 	]);
 	assert.deepEqual(binary, { path: "a.png", from: "b.png", status: "renamed", added: 0, removed: 0 });
+});
+
+test("what the person may do: theirs by the repository's rules, and nothing once it is merged", () => {
+	const answer = recorded.githubPull().data.m0;
+	const may = () => {
+		const { mayComment, pull } = itemOf(PULL, answer, "me")!;
+		const { mayApprove, ways, merging, deletes } = pull!;
+		return { mayComment, mayApprove, ways, merging, deletes };
+	};
+	// As recorded: anyone may comment and approve, and only those who can push may merge.
+	assert.deepEqual(may(), { mayComment: true, mayApprove: true, ways: [], merging: "blocked", deletes: true });
+	assert.equal(itemOf(PULL, answer, "me")!.pull!.head, answer.item.headRefOid);
+
+	Object.assign(answer, { viewerPermission: "WRITE", viewerDefaultMergeMethod: "REBASE" });
+	Object.assign(answer.item, { mergeStateStatus: "UNSTABLE", isCrossRepository: true });
+	assert.deepEqual(may(), {
+		mayComment: true,
+		mayApprove: true,
+		ways: ["rebase", "merge"],
+		merging: "ready",
+		deletes: false,
+	});
+	for (const [status, merging] of [
+		["CLEAN", "ready"],
+		["UNKNOWN", "unknown"],
+		["BLOCKED", "blocked"],
+		["BEHIND", "blocked"],
+	]) {
+		answer.item.mergeStateStatus = status;
+		assert.equal(may().merging, merging, status);
+	}
+
+	// An approval counts for the commit it was given to.
+	answer.item.viewerLatestReview = { state: "APPROVED", commit: { oid: "an older one" } };
+	assert.equal(may().mayApprove, true);
+	answer.item.viewerLatestReview.commit.oid = answer.item.headRefOid;
+	assert.equal(may().mayApprove, false);
+	Object.assign(answer.item, { viewerLatestReview: null, viewerDidAuthor: true });
+	assert.equal(may().mayApprove, false);
+
+	Object.assign(answer.item, { viewerDidAuthor: false, mergeStateStatus: "UNKNOWN", pullState: "MERGED" });
+	const { mayApprove, ways, merging } = may();
+	assert.deepEqual([mayApprove, ways, merging], [false, [], "blocked"]);
+});
+
+test("a locked conversation takes comments from those who can push, and an archived repository none", () => {
+	const answer = recorded.githubIssue().data.m0;
+	const ref = parseIssueUrl("https://github.com/jj-vcs/jj/issues/11052")!;
+	const mayComment = () => itemOf(ref, answer, "me")!.mayComment;
+	answer.item.locked = true;
+	assert.equal(mayComment(), false);
+	answer.viewerPermission = "WRITE";
+	assert.equal(mayComment(), true);
+	answer.isArchived = true;
+	assert.equal(mayComment(), false);
 });

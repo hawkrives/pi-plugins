@@ -20,12 +20,13 @@ const item = (label: string) => `[data-pulls-item="${label}"]`;
 
 async function opened() {
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-pulls-page-")));
-	recordedForge(dir);
+	const forge = recordedForge(dir);
 	const plugins = [...(await installed(dir, ["pulls"])), TEST_MODEL_PROVIDER];
 	const page = await openPage({ plugins, as: owner, viewport: VIEW }, context);
 	const { browser } = page;
 	return {
 		dir,
+		forge,
 		page,
 		...page,
 		has: (selector: string) => browser.wait(`document.querySelector('${selector}') !== null`),
@@ -176,6 +177,78 @@ test("opens what a person types, each in its own tab", { skip, timeout: 240_000 
 		await has(item("gitlab-org/cli!4898"));
 		await page.open(await browser.evaluate<string>("location.pathname + location.search"));
 		await has(item("gitlab-org/cli!4898"));
+		assert.deepEqual(browser.errors, []);
+		assert.deepEqual(server.errors, []);
+	} finally {
+		await close();
+	}
+});
+
+test("a person comments, approves, and merges, after seeing what each does", { skip, timeout: 240_000 }, async () => {
+	const { dir, forge, page, browser, server, has, says, start, close } = await opened();
+	const act = (name: string) => `[data-pulls-act="${name}"]`;
+	const gone = (selector: string) => browser.wait(`document.querySelector('${selector}') === null`);
+	try {
+		const ready = (repo: { viewerPermission: string; item: object }) => {
+			repo.viewerPermission = "WRITE";
+			Object.assign(repo.item, { mergeable: "MERGEABLE", mergeStateStatus: "CLEAN", isCrossRepository: false });
+		};
+		forge.change("github-pull", ready);
+		const { session } = await sessionWith(server, page.as, dir, []);
+		await page.open(`/at/w/${session}`);
+		await has("[data-coding-add]");
+		await start(PULL);
+		await has(act("merge"));
+
+		// What was written stays when the sheet is closed.
+		await browser.click(act("comment"));
+		await browser.type("[data-pulls-comment]", "Looks good.");
+		await says("[data-pulls-commenting]", "GitHub posts it as me");
+		await browser.screenshot(`${SHOTS}/comment.png`);
+		await browser.click("[data-pulls-commenting] button:not([data-pulls-comment-it])");
+		await gone("[data-pulls-commenting]");
+		assert.deepEqual(forge.done(), []);
+		await browser.click(act("comment"));
+		await browser.wait('document.querySelector("[data-pulls-comment]").value === "Looks good."');
+		await browser.click("[data-pulls-comment-it]");
+		await gone("[data-pulls-commenting]");
+		assert.equal(forge.done().at(-1)!.at(-1), "body=Looks good.");
+
+		await browser.click(act("approve"));
+		await says("[data-pulls-approving]", "me approves it as it stands at commit 13fad774");
+		await browser.screenshot(`${SHOTS}/approve.png`);
+		// The next reading says that they have.
+		forge.changeOnceDone("github-pull", (repo) => {
+			ready(repo);
+			repo.item.viewerLatestReview = { state: "APPROVED", commit: { oid: repo.item.headRefOid } };
+		});
+		await browser.click("[data-things-confirm-go]");
+		await gone(act("approve"));
+		assert.ok(forge.done().at(-1)!.includes("event=APPROVE"));
+		// The button that had the focus is gone.
+		await browser.wait("document.activeElement !== document.body");
+
+		await browser.click(act("merge"));
+		await says("[data-pulls-merging]", "It then deletes the branch");
+		await says("[data-pulls-merging]", "2 checks failed");
+		await browser.screenshot(`${SHOTS}/merge-sheet.png`);
+		forge.changeOnceDone("github-pull", (repo) => {
+			ready(repo);
+			repo.item.pullState = "MERGED";
+		});
+		await browser.click("[data-things-confirm-go]");
+		await gone(act("merge"));
+		assert.ok(forge.done().at(-1)!.includes("merge_method=merge"));
+		await says(item("jj-vcs/jj#10982"), "Merged");
+		assert.equal(forge.done().length, 3);
+
+		// Nobody let them approve or merge this one.
+		await start(MERGE);
+		await has(`${item("gitlab-org/cli!4898")} ${act("comment")}`);
+		assert.equal(
+			await browser.evaluate(`document.querySelectorAll('${item("gitlab-org/cli!4898")} [data-pulls-act]').length`),
+			1,
+		);
 		assert.deepEqual(browser.errors, []);
 		assert.deepEqual(server.errors, []);
 	} finally {

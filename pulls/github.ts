@@ -4,7 +4,7 @@ import { checkFailed, checkOutcome, replaced } from "../shared/forge/checks.ts";
 import { type Json, list, textOf, timeOf } from "../shared/forge/forge.ts";
 import type { MrRef } from "../shared/forge/refs.ts";
 import { hasRun, inOrder } from "./checks.ts";
-import type { ChangedFile, Check, CheckState, Entry, Item, Note } from "./contract.ts";
+import type { ChangedFile, Check, CheckState, Entry, Item, MergeWay, Note } from "./contract.ts";
 import { jobOf } from "./log.ts";
 
 const count = (value: Json): number => (typeof value === "number" ? value : 0);
@@ -68,10 +68,39 @@ function checkOf(check: Json): Check {
 	};
 }
 
-function pullOf(pull: Json): NonNullable<Item["pull"]> {
+/** Whether the person can push to `repo`, and so merge there. */
+const mayPush = (repo: Json) =>
+	repo.isArchived !== true && ["ADMIN", "MAINTAIN", "WRITE"].includes(textOf(repo.viewerPermission));
+
+function waysOf(repo: Json): MergeWay[] {
+	if (!mayPush(repo)) return [];
+	const own = textOf(repo.viewerDefaultMergeMethod).toLowerCase();
+	const allowed: Record<MergeWay, Json> = {
+		merge: repo.mergeCommitAllowed,
+		squash: repo.squashMergeAllowed,
+		rebase: repo.rebaseMergeAllowed,
+	};
+	return (["merge", "squash", "rebase"] as const)
+		.filter((way) => allowed[way] === true)
+		.sort((a, b) => Number(b === own) - Number(a === own));
+}
+
+/** `UNSTABLE`: a check failed that isn't required. */
+const MERGING: Record<string, NonNullable<Item["pull"]>["merging"]> = {
+	CLEAN: "ready",
+	HAS_HOOKS: "ready",
+	UNSTABLE: "ready",
+	UNKNOWN: "unknown",
+};
+
+/** `open`: neither merged nor closed. */
+function pullOf(pull: Json, repo: Json, open: boolean): NonNullable<Item["pull"]> {
 	const contexts = pull.commits?.nodes?.[0]?.commit?.statusCheckRollup?.contexts;
 	const all = list(contexts);
 	const fork = pull.isCrossRepository === true ? `${textOf(pull.headRepositoryOwner?.login) || "ghost"}:` : "";
+	const head = textOf(pull.headRefOid);
+	const last = pull.viewerLatestReview;
+	const approved = last?.state === "APPROVED" && last.commit?.oid === head;
 	const reviews = { APPROVED: "approved", CHANGES_REQUESTED: "changes", REVIEW_REQUIRED: "required" } as const;
 	return {
 		from: `${fork}${textOf(pull.headRefName)}`,
@@ -83,11 +112,17 @@ function pullOf(pull: Json): NonNullable<Item["pull"]> {
 		review: reviews[textOf(pull.reviewDecision) as keyof typeof reviews] ?? "",
 		checks: inOrder(all.filter((check) => !replaced(check, all)).map(checkOf)),
 		moreChecks: contexts?.pageInfo?.hasNextPage === true,
+		head,
+		mayApprove: open && repo.isArchived !== true && pull.viewerDidAuthor !== true && !approved,
+		ways: open ? waysOf(repo) : [],
+		merging: !open || pull.isDraft === true ? "blocked" : (MERGING[textOf(pull.mergeStateStatus)] ?? "blocked"),
+		// A fork's branch is the fork's.
+		deletes: repo.deleteBranchOnMerge === true && pull.isCrossRepository !== true,
 	};
 }
 
-/** `repo` as `itemQuery` asks for it; `undefined` when it has no such number. */
-export function itemOf(ref: MrRef, repo: Json): Item | undefined {
+/** `repo` as `itemQuery` asks for it for `me`; `undefined` when it has no such number. */
+export function itemOf(ref: MrRef, repo: Json, me: string): Item | undefined {
 	const value = repo?.item;
 	if (typeof value?.title !== "string") return undefined;
 	const issue = value.__typename === "Issue";
@@ -113,7 +148,9 @@ export function itemOf(ref: MrRef, repo: Json): Item | undefined {
 		older: [value.comments, value.reviews, value.reviewThreads].some(
 			(all) => all?.pageInfo?.hasPreviousPage === true,
 		),
-		...(issue ? {} : { pull: pullOf(value) }),
+		me,
+		mayComment: repo.isArchived !== true && (value.locked !== true || mayPush(repo)),
+		...(issue ? {} : { pull: pullOf(value, repo, state === "OPEN") }),
 	};
 }
 

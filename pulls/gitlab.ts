@@ -3,7 +3,7 @@
 import { type Json, list, textOf, timeOf } from "../shared/forge/forge.ts";
 import { isIssue, type MrRef } from "../shared/forge/refs.ts";
 import { hasRun, inOrder } from "./checks.ts";
-import type { ChangedFile, Check, CheckState, Entry, Item, Note } from "./contract.ts";
+import type { ChangedFile, Check, CheckState, Entry, Item, MergeWay, Note } from "./contract.ts";
 import { parseHunks } from "./diff.ts";
 import { labelOf } from "./target.ts";
 
@@ -53,12 +53,28 @@ function reviewOf(merge: Json): "" | "approved" | "changes" {
 	return merge.approved === true && list(merge.approvedBy).length > 0 ? "approved" : "";
 }
 
-/** `project` as `mergeQuery` or `issueQuery` asks for it; `undefined` when it has no such number. */
-export function itemOf(ref: MrRef, project: Json): Item | undefined {
+/** Whether one is squashed is a choice of its own; the rest is the project's. */
+function waysOf(merge: Json): MergeWay[] {
+	if (merge.may?.canMerge !== true) return [];
+	const [own, other] = merge.squashOnMerge === true ? (["squash", "merge"] as const) : (["merge", "squash"] as const);
+	return merge.squashReadOnly === true ? [own] : [own, other];
+}
+
+const MERGING: Record<string, NonNullable<Item["pull"]>["merging"]> = {
+	MERGEABLE: "ready",
+	CHECKING: "unknown",
+	UNCHECKED: "unknown",
+	PREPARING: "unknown",
+};
+
+/** `project` as `mergeQuery` or `issueQuery` asks for it for `me`; `undefined` when it has no such number. */
+export function itemOf(ref: MrRef, project: Json, me: string): Item | undefined {
 	const value = project?.item;
 	if (typeof value?.title !== "string") return undefined;
 	const sum = value.diffStatsSummary;
 	const open = value.draft === true ? "draft" : "open";
+	const opened = value.state === "opened";
+	const approved = list(value.approvedBy).some((each) => each.username === me);
 	return {
 		kind: isIssue(ref) ? "issue" : "pull",
 		forge: "gitlab",
@@ -75,6 +91,8 @@ export function itemOf(ref: MrRef, project: Json): Item | undefined {
 			.flatMap(entryOf)
 			.sort((a, b) => a.at - b.at),
 		older: value.discussions?.pageInfo?.hasPreviousPage === true,
+		me,
+		mayComment: value.userPermissions?.createNote === true,
 		...(isIssue(ref)
 			? {}
 			: {
@@ -89,6 +107,11 @@ export function itemOf(ref: MrRef, project: Json): Item | undefined {
 						// Asked for apart.
 						checks: [],
 						moreChecks: false,
+						head: textOf(value.diffHeadSha),
+						mayApprove: opened && value.may?.canApprove === true && !approved,
+						ways: opened ? waysOf(value) : [],
+						merging: opened ? (MERGING[textOf(value.detailedMergeStatus)] ?? "blocked") : "blocked",
+						deletes: (value.shouldRemoveSourceBranch ?? value.forceRemoveSourceBranch) === true,
 					},
 				}),
 	};

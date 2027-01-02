@@ -75,6 +75,20 @@ export async function rest(run: Run, program: "gh" | "glab", host: string, path:
 	return JSON.parse(out.stdout);
 }
 
+/** Has a forge's REST API do something; throws what it says when it refuses. */
+export async function act(
+	run: Run,
+	program: "gh" | "glab",
+	host: string,
+	method: "POST" | "PUT",
+	path: string,
+	fields: Readonly<Record<string, string>>,
+): Promise<void> {
+	const given = Object.entries(fields).flatMap(([name, value]) => ["--raw-field", `${name}=${value}`]);
+	const out = await run([program, "api", "--hostname", host, "--method", method, path, ...given]);
+	if (out.exitCode !== 0) throw new Error(`${program}: ${printable(out.stderr || out.stdout)}`);
+}
+
 /** The variables `gh` and `glab` read a token from. */
 const TOKENS = {
 	github: ["GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GITHUB_ENTERPRISE_TOKEN"],

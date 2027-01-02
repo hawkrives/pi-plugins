@@ -910,8 +910,20 @@
 							}
 						}
 					]
-				}
-			}
+				},
+				"locked": false,
+				"mergeStateStatus": "DIRTY",
+				"headRefOid": "13fad774efb514e305ba49a00737a127017239e5",
+				"viewerDidAuthor": false,
+				"viewerLatestReview": null
+			},
+			"isArchived": false,
+			"viewerPermission": "READ",
+			"viewerDefaultMergeMethod": "MERGE",
+			"mergeCommitAllowed": true,
+			"squashMergeAllowed": false,
+			"rebaseMergeAllowed": true,
+			"deleteBranchOnMerge": true
 		}
 	}
 }

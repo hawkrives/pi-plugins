@@ -2,6 +2,7 @@
 
 import { pullsPlugin } from "./plugin.ts";
 
+const named = (forge: "github" | "gitlab") => (forge === "github" ? "GitHub" : "GitLab");
 const count = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export const messages = pullsPlugin.messages({
@@ -26,7 +27,7 @@ export const messages = pullsPlugin.messages({
 		opened: (author: string, when: string) => `Opened by ${author}, ${when}`,
 		branches: (from: string, into: string) => `${from} → ${into}`,
 		refresh: "Refresh",
-		onForge: (forge: "github" | "gitlab") => `Open on ${forge === "github" ? "GitHub" : "GitLab"}`,
+		onForge: (forge: "github" | "gitlab") => `Open on ${named(forge)}`,
 		summary: "Summary",
 		timeline: (n: number) => (n === 0 ? "Timeline" : `Timeline ${n}`),
 		code: (n: number) => `Code ${n}`,
@@ -88,6 +89,32 @@ export const messages = pullsPlugin.messages({
 		logCut: "Only the end of the log is shown.",
 		logEmpty: "The log is empty.",
 		openCheck: "Open its page",
+		// What a person does to one.
+		comment: "Comment",
+		commentOn: (label: string) => `Comment on ${label}`,
+		commentText: "Your comment, in Markdown",
+		commentHint: (forge: "github" | "gitlab", me: string) =>
+			`${named(forge)} posts it as ${me}, for everyone who can see this.`,
+		quickActions: "GitLab may take a line that starts with / as a command, and carry it out.",
+		commentTwice: "Before you try again, refresh and look at the comments: it may have been posted.",
+		approve: "Approve",
+		approveTitle: (label: string) => `Approve ${label}?`,
+		approveText: (forge: "github" | "gitlab", me: string, commit: string) =>
+			`${named(forge)} records that ${me} approves it as it stands at commit ${commit}.`,
+		merge: "Merge",
+		mergeTitle: (label: string) => `Merge ${label}?`,
+		mergeText_merge: (from: string, into: string) => `All commits of ${from} go into ${into}.`,
+		mergeText_squash: (from: string, into: string) => `All changes of ${from} go into ${into} as one commit.`,
+		mergeText_rebase: (from: string, into: string) => `The commits of ${from} are put on top of ${into}, one by one.`,
+		mergeAs: (forge: "github" | "gitlab", me: string, commit: string) =>
+			`${named(forge)} merges it as ${me}, as it stands at commit ${commit}.`,
+		mergeDeletes: (from: string) => `It then deletes the branch ${from}.`,
+		way: "How",
+		way_merge: "Merge",
+		way_squash: "Squash",
+		way_rebase: "Rebase",
+		merging_blocked: "It can't be merged now",
+		merging_unknown: "Whether it can be merged isn't known yet",
 		// To the agent.
 		send: "Send to Agent",
 		sendSaid: (author: string) => `Send ${author}'s comment to the agent`,

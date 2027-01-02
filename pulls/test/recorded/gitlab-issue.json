@@ -98,6 +98,9 @@
 							}
 						}
 					]
+				},
+				"userPermissions": {
+					"createNote": true
 				}
 			}
 		}

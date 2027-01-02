@@ -88,6 +88,14 @@ jobs:
           name: flakiness-report-${{ matrix.shard }}
           path: flakiness-report
           retention-days: 7
+      # What the page showed when a browser test stopped waiting. A part that runs out of time counts as cancelled.
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ failure() || cancelled() }}
+        with:
+          name: screenshots-${{ matrix.shard }}
+          path: /tmp/pi-roam-shots
+          if-no-files-found: ignore
+          retention-days: 7
 
   flakiness:
     name: Send results to flakiness.io

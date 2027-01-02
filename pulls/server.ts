@@ -1,12 +1,14 @@
-// Reads pull requests, merge requests, and issues for the pane, when it asks, with the logins of `gh` and `glab` on this
-// device.
+// Reads pull requests, merge requests, and issues for the pane, when it asks, and does to them what a person presses,
+// with the logins of `gh` and `glab` on this device.
 
 import { type Context, type Ctx, defineFacet, invalid, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
 import { type MachineId, ThisDevice } from "@earendil-works/pi-roam/v1/environments";
 import { admitOwner, type ExecutionEnv, OneThing, ServerRuntime, Things } from "@earendil-works/pi-roam/v1/server";
 import { MachineConnections, reachMachine } from "@earendil-works/pi-roam/v1/server/environments";
 import { gitProjectOf, kindOf, projectOf, runner } from "../shared/forge/device.ts";
-import { printable } from "../shared/forge/forge.ts";
+import { printable, type Run } from "../shared/forge/forge.ts";
+import type { ForgeKind, MrRef } from "../shared/forge/refs.ts";
+import { ACTS, refusalOf } from "./acts.ts";
 import { type Files, type Item, messages, PullReader, type Repository } from "./contract.ts";
 import { jobOf } from "./log.ts";
 import { GITHUB, GITLAB, type Reads } from "./reads.ts";
@@ -79,10 +81,17 @@ export default defineFacet((host) => {
 					return { machine, env: reached.env };
 				}, ctx);
 			/** How `host`'s forge is asked; refused when nobody is signed in to it. */
-			const reads = async (name: string, ctx: ServerCtx): Promise<Reads> => {
+			const asked = async (name: string, ctx: ServerCtx): Promise<{ forge: ForgeKind; run: Run; reads: Reads }> => {
 				const { env } = await device(ctx);
 				const forge = await kindOf(env, name, ctx);
-				return (forge === "github" ? GITHUB : GITLAB)(runner(env, forge, name, ctx), name);
+				const run = runner(env, forge, name, ctx);
+				return { forge, run, reads: (forge === "github" ? GITHUB : GITLAB)(run, name) };
+			};
+			const reads = async (name: string, ctx: ServerCtx) => (await asked(name, ctx)).reads;
+			const itemAt = async (ref: MrRef, from: Reads): Promise<Item> => {
+				const item = await from.item(ref);
+				if (item === undefined) throw new Error("There is nothing with this number, or you may not see it.");
+				return item;
 			};
 			const refOf = (url: string) => {
 				const ref = parseLink(url);
@@ -98,9 +107,7 @@ export default defineFacet((host) => {
 				read: ({ url }, ctx) =>
 					told(async (): Promise<Item> => {
 						const ref = refOf(url);
-						const item = await (await reads(ref.host, ctx)).item(ref);
-						if (item === undefined) throw new Error("There is nothing with this number, or you may not see it.");
-						return item;
+						return itemAt(ref, await reads(ref.host, ctx));
 					}, ctx),
 				files: ({ url }, ctx) =>
 					told(async (): Promise<Files> => {
@@ -120,6 +127,31 @@ export default defineFacet((host) => {
 						if (job === undefined) throw new Error("This check has no log that can be read here.");
 						const text = await (await reads(job.host, ctx)).log(job.project, job.job, LOG);
 						return { text, cut: text.length === LOG };
+					}, ctx),
+				comment: ({ url, body }, ctx) =>
+					told(async () => {
+						const ref = refOf(url);
+						const { forge, run } = await asked(ref.host, ctx);
+						await ACTS[forge](run, ref).comment(body);
+						return {};
+					}, ctx),
+				approve: ({ url, head }, ctx) =>
+					told(async () => {
+						const ref = refOf(url);
+						const { forge, run, reads } = await asked(ref.host, ctx);
+						const refusal = refusalOf(await itemAt(ref, reads), head);
+						if (refusal !== undefined) throw new Error(refusal);
+						await ACTS[forge](run, ref).approve(head);
+						return {};
+					}, ctx),
+				merge: ({ url, head, way }, ctx) =>
+					told(async () => {
+						const ref = refOf(url);
+						const { forge, run, reads } = await asked(ref.host, ctx);
+						const refusal = refusalOf(await itemAt(ref, reads), head, way);
+						if (refusal !== undefined) throw new Error(refusal);
+						await ACTS[forge](run, ref).merge(head, way);
+						return {};
 					}, ctx),
 			};
 		},

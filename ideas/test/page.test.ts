@@ -14,6 +14,7 @@ import { TasksKind } from "../../tasks/contract.ts";
 import { clone } from "../../tasks/test/clones.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { looks } from "../../tasks/test/looks.ts";
+import { press as pressOn } from "../../tasks/test/press.ts";
 import { IdeasKind } from "../contract.ts";
 
 const VIEW = { width: 390, height: 844, phone: true };
@@ -54,10 +55,7 @@ test("adds, reads, edits, drops, restores and starts an idea", { skip, timeout: 
 		const row = '[data-ideas-row="Retry the fetch"]';
 		const ready = (selector: string) =>
 			browser.wait(`document.querySelector('${selector}:not([disabled])') !== null`);
-		const press = async (selector: string) => {
-			await ready(selector);
-			await browser.click(selector);
-		};
+		const press = (selector: string) => pressOn(page, selector);
 
 		// The form looks for the repositories each time it is built (also when the page's width changes), and their list
 		// moves Save down once it is there: a click aimed before then lands on a repository.

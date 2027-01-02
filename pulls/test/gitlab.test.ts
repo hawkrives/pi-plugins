@@ -10,7 +10,7 @@ import { recorded } from "./recorded.ts";
 const MERGE = mrRef("gitlab", "gitlab.com", "gitlab-org/cli", 4898);
 
 test("a merge request: what it is, and where it stands", () => {
-	const item = itemOf(MERGE, recorded.gitlabMerge().data.m0)!;
+	const item = itemOf(MERGE, recorded.gitlabMerge().data.m0, "me")!;
 	assert.deepEqual(
 		[item.kind, item.label, item.state, item.home, item.pull!.files, item.pull!.into, item.pull!.conflict],
 		["pull", "gitlab-org/cli!4898", "open", "https://gitlab.com/gitlab-org/cli", 6, "main", false],
@@ -19,7 +19,7 @@ test("a merge request: what it is, and where it stands", () => {
 });
 
 test("what people said is kept, GitLab's own notes are not, but for a verdict", () => {
-	const { entries } = itemOf(MERGE, recorded.gitlabMerge().data.m0)!;
+	const { entries } = itemOf(MERGE, recorded.gitlabMerge().data.m0, "me")!;
 	assert.ok(!entries.some((entry) => /^(assigned to|requested review|added 1 commit)/.test(entry.body)));
 	assert.deepEqual(
 		entries.filter((entry) => entry.kind === "changes").map(({ author, body }) => [author, body]),
@@ -81,7 +81,7 @@ test("a pipeline whose jobs can't be seen still shows how it ended", () => {
 
 test("an issue", () => {
 	const ref = parseLink("https://gitlab.com/gitlab-org/cli/-/issues/8792")!;
-	const item = itemOf(ref, recorded.gitlabIssue().data.m0)!;
+	const item = itemOf(ref, recorded.gitlabIssue().data.m0, "me")!;
 	assert.deepEqual(
 		[item.kind, item.label, item.state, item.entries.length, item.url],
 		["issue", "gitlab-org/cli#8792", "open", 3, "https://gitlab.com/gitlab-org/cli/-/issues/8792"],
@@ -101,4 +101,38 @@ test("changed files: lines are counted, and one too large has no hunks", () => {
 	);
 	const [large] = filesOf([{ new_path: "a", old_path: "a", new_file: true, diff: "", too_large: true }]);
 	assert.deepEqual(large, { path: "a", from: "a", status: "added", added: 0, removed: 0 });
+});
+
+test("what the person may do, as GitLab says it", () => {
+	const answer = recorded.gitlabMerge().data.m0;
+	const may = () => {
+		const { mayComment, pull } = itemOf(MERGE, answer, "me")!;
+		const { mayApprove, ways, merging, deletes } = pull!;
+		return { mayComment, mayApprove, ways, merging, deletes };
+	};
+	assert.deepEqual(may(), { mayComment: true, mayApprove: false, ways: [], merging: "blocked", deletes: true });
+	assert.equal(itemOf(MERGE, answer, "me")!.pull!.head, answer.item.diffHeadSha);
+
+	answer.item.may = { canApprove: true, canMerge: true };
+	answer.item.detailedMergeStatus = "MERGEABLE";
+	answer.item.shouldRemoveSourceBranch = false;
+	assert.deepEqual(may(), {
+		mayComment: true,
+		mayApprove: true,
+		ways: ["squash", "merge"],
+		merging: "ready",
+		deletes: false,
+	});
+	answer.item.squashOnMerge = false;
+	assert.deepEqual(may().ways, ["merge", "squash"]);
+	answer.item.squashReadOnly = true;
+	assert.deepEqual(may().ways, ["merge"]);
+	answer.item.detailedMergeStatus = "CHECKING";
+	assert.equal(may().merging, "unknown");
+
+	answer.item.approvedBy.nodes = [{ username: "me" }];
+	assert.equal(may().mayApprove, false);
+	Object.assign(answer.item, { state: "merged", approvedBy: { nodes: [] } });
+	const { mayApprove, ways, merging } = may();
+	assert.deepEqual([mayApprove, ways, merging], [false, [], "blocked"]);
 });
