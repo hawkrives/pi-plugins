@@ -36,9 +36,13 @@ the device Pi runs on.
 
 A task's agent can split its work: it proposes workers (`natsume__tasks__tasks__start_workers`), each a task of its own
 with its name, repositories, prompt and maybe a model. You read every prompt and allow all of them or none (8 at most).
-The Tasks page shows them under their coordinator. Subagents, which Pi has already, are for small parallel work inside
+The Tasks page and the sidebar show them under their coordinator. Subagents, which Pi has already, are for small parallel work inside
 one task; workers are for work that needs its own checkouts or pull request, that you can watch and step into.
 
+- **Sidebar**: a coordinator's arrow folds its workers away, on this device. They are still sessions of the Tasks project:
+  Pi puts no session inside another, so the plugin draws that project itself, above Pi's own list, and hides it there.
+  Should a Pi update break that, Tasks shows twice or its workers stand flat, and nothing is lost. A pinned coordinator
+  shows in both places. Archived by hand, it leaves its workers on their own.
 - **Start**: a worker starts from the default branch, or from its coordinator's last commit, which needs no push: both
   are workspaces of one clone.
 - **Coming back**: a worker pushes its own pull request, or leaves its commits on its bookmark for the coordinator to

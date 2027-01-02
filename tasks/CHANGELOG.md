@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.0]
+
+- Workers stand under their coordinator in the sidebar, behind a fold. The Tasks project now comes before your other
+  projects there.
+
 ## [0.11.1]
 
 - No change to what you see: the code that names a task is now shared with the Titles plugin.

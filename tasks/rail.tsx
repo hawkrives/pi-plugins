@@ -2,7 +2,7 @@
 // another, so this draws the rail's own Places tree once more, over a model that lists the Tasks project alone and puts
 // each worker after its coordinator; all else in the project, and every row, stays Pi's. A style indents the workers and
 // hides the project in Pi's own tree. Both go by names Pi doesn't promise (`data-coding-item`, `data-coding-places`,
-// `--rail-row-start`, `--rail-step`): where a Pi renames them, Tasks shows twice or its workers stand flat, and nothing
+// `data-coding-fold`, `--rail-row-start`, `--rail-step`): where a Pi renames them, Tasks shows twice or its workers stand flat, and nothing
 // is lost. Who may not see the tasks has Pi's own tree.
 
 import { arr, type IdOf, PI_WORKSPACE, str, type WorkspaceId } from "@earendil-works/pi-roam/v1";
@@ -10,7 +10,7 @@ import { plugin, useHeld, usePageSlot, useThing } from "@earendil-works/pi-roam/
 import type { CodingRailSection, RailModel } from "@earendil-works/pi-roam/v1/web/coding";
 import { type CSSProperties, useLayoutEffect, useMemo } from "react";
 import { type Task, TasksHome, TasksKind } from "./contract.ts";
-import { nested } from "./nest.ts";
+import { type Nested, nested } from "./nest.ts";
 import { tasksPlugin } from "./plugin.ts";
 
 const HOME_READ = ["thing"] as const;
@@ -95,7 +95,7 @@ function Project({
 			},
 		};
 	}, [model, root, project, held, above, folded, setFolded, nesting, tasks]);
-	useStyles(styles(project, [...nesting.workers]));
+	useStyles(styles(project, nesting));
 	return (
 		<div data-tasks-rail style={STARTS}>
 			<Places model={own} root={root} />
@@ -115,11 +115,13 @@ function openings(model: RailModel, coordinators: ReadonlySet<string>, folded: r
 
 const item = (id: string) => `[data-coding-item="${CSS.escape(id)}"]`;
 
-function styles(project: string, workers: readonly string[]): string {
-	const hidden = `[data-coding-places] ${item(project)}:not([data-tasks-rail] *) { display: none; }`;
-	if (workers.length === 0) return hidden;
-	return `${hidden}
-		[data-tasks-rail] :is(${workers.map(item).join(", ")}) { --rail-row-start: var(--tasks-worker-start); }`;
+/** Hides the project in the rail's own tree, indents the workers, and keeps the arrow of a folded coordinator in sight. */
+function styles(project: string, { workers, coordinators }: Nested<unknown>): string {
+	const folds = [...coordinators].map((id) => `[data-coding-fold="${CSS.escape(id)}"] > [aria-hidden]`);
+	return `
+		[data-coding-places] ${item(project)}:not([data-tasks-rail] *) { display: none; }
+		[data-tasks-rail] :is(${[...workers].map(item).join()}) { --rail-row-start: var(--tasks-worker-start); }
+		[data-tasks-rail] :is(${folds.join()}) { display: inline-flex; }`;
 }
 
 /** Rules for the page while mounted, set before it is painted. Pi's content policy refuses a `<style>`. */

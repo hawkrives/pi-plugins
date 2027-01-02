@@ -22,6 +22,7 @@ import {
 	type OpenedPage,
 	openPage,
 	owner,
+	PHONE,
 	person,
 	TEST_MODEL_PROVIDER,
 } from "@earendil-works/pi-roam/v1/testing";
@@ -67,6 +68,20 @@ async function choose({ browser }: OpenedPage, workspace: string, action: string
 		.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true, clientX: 80, clientY: 200 }))`);
 	await browser.click(`[data-coding-action='${action}']`);
 	await browser.wait(`document.querySelector("[data-coding-action]") === null`);
+}
+
+/** Pictures of the sidebar: beside the session, and in a phone's drawer. */
+async function pictures(page: OpenedPage, name: string): Promise<void> {
+	const { browser } = page;
+	await looks(page, "/tmp/pi-tasks", name, PHONE);
+	await browser.click('[aria-label="Projects and sessions"]');
+	for (const scheme of ["dark", "light"] as const) {
+		await browser.colorScheme(scheme);
+		await new Promise((drawn) => setTimeout(drawn, 500));
+		await browser.screenshot(`/tmp/pi-tasks/${name}-drawer-${scheme}.png`);
+	}
+	await browser.escape();
+	await browser.size(VIEW);
 }
 
 test("workers stand under their coordinator in the sidebar", { skip, timeout: 240_000 }, async () => {
@@ -123,12 +138,16 @@ test("workers stand under their coordinator in the sidebar", { skip, timeout: 24
 		const both = seen.filter((row) => row.includes("upgrade-"));
 		assert.deepEqual([...both].sort(), [". . upgrade-one", ". . upgrade-two"]);
 		await shows(page, ["Tasks", ". Upgrade", ...both, ...rest]);
-		await looks(page, "/tmp/pi-tasks", "rail", VIEW);
+		await pictures(page, "rail");
 
 		// The fold hides them, also after a reload.
 		const fold = `[data-tasks-rail] [data-coding-fold='${session}']`;
 		await browser.click(fold);
 		await shows(page, ["Tasks", ". Upgrade", ...rest]);
+		// At rest too it says that it has some: the pointer goes elsewhere.
+		await browser.click("[data-composer]");
+		assert.ok(await browser.evaluate(`document.querySelector("${fold} svg").getClientRects().length > 0`));
+		await pictures(page, "rail-folded");
 		await page.open(`/at/w/${session}`);
 		await shows(page, ["Tasks", ". Upgrade", ...rest]);
 		await browser.click(fold);
