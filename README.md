@@ -59,8 +59,9 @@ Messages are shorter.
 ```
 
 The name is the one in the plugin's `plugin.json`; `minor` is for something new, `patch` for a fix. Merging the
-"Version packages" pull request, which CI keeps up to date, releases them. [`AGENTS.md`](AGENTS.md#changesets) has the
-rest.
+"Version packages" pull request, which CI keeps up to date and which shows the new changelog entries, releases them:
+each version gets a tag and a [GitHub release](https://github.com/hawkrives/pi-plugins/releases).
+[`AGENTS.md`](AGENTS.md#changesets) has the rest.
 
 ### Previews
 

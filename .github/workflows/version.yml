@@ -1,5 +1,6 @@
-# Keeps one pull request, "Version packages", that moves each plugin to the version main's changesets ask for. Merge it
-# to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is merged.
+# Makes a GitHub release and a tag for each plugin version on main that has none. Then keeps one pull request, "Version
+# packages", that moves each plugin to the version main's changesets ask for and shows its new changelog entries: merge
+# it to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is merged.
 name: Version
 
 on:
@@ -24,7 +25,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          # The history: a changelog line names the commit that added its changeset.
+          # The history: a changelog line names the commit that added its changeset, and a tag says what is released.
           fetch-depth: 0
           persist-credentials: false
       - uses: cachix/install-nix-action@f0447bf06aa65bf41cbcb8dc59be1676534b620c # v32.1.1
@@ -33,6 +34,11 @@ jobs:
           path: ~/.npm
           key: npm-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
       - run: nix develop -c npm ci --ignore-scripts
+      # Before versioning, which moves the versions in this checkout past main's.
+      - name: Release the versions that have no tag
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: nix develop -c node scripts/release.ts
       - run: nix develop -c npm run version
       - name: Open or update the pull request
         env:
@@ -40,6 +46,9 @@ jobs:
         run: |
           # No changesets: nothing to release.
           if [ -z "$(git status --porcelain)" ]; then exit 0; fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          # Before the commit: it compares with the versions main has.
+          nix develop -c node scripts/release-notes.ts > "$notes"
           branch=changeset-release/main
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -48,7 +57,9 @@ jobs:
           git commit --message 'Version packages'
           gh auth setup-git
           git push --force origin "$branch"
-          if [ -z "$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')" ]; then
-            gh pr create --head "$branch" --base main --title 'Version packages' \
-              --body 'Each plugin that has a changeset on main moves to its next version. Merge to release.'
+          number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')"
+          if [ -z "$number" ]; then
+            gh pr create --head "$branch" --base main --title 'Version packages' --body-file "$notes"
+          else
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" --field body=@"$notes"
           fi
