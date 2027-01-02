@@ -34,7 +34,7 @@ export default defineFacet((_host, self) => {
 });
 `,
 	);
-	await symlink(fileURLToPath(new URL("../../../node_modules", import.meta.url)), join(folder, "node_modules"));
+	await symlink(fileURLToPath(new URL("../../node_modules", import.meta.url)), join(folder, "node_modules"));
 	return folder;
 }
 

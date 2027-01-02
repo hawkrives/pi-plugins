@@ -72,10 +72,7 @@ it("leaves what a session was begun with at its top, and what somebody came to",
 });
 
 const pis = (path: string) =>
-	readFile(
-		new URL(`../../../node_modules/@earendil-works/pi-roam/plugins/transcript/${path}`, import.meta.url),
-		"utf8",
-	);
+	readFile(new URL(`../../node_modules/@earendil-works/pi-roam/plugins/transcript/${path}`, import.meta.url), "utf8");
 
 it("reads the Detail level as Pi's transcript declares it", async () => {
 	const declared = /preference<Detail>\("detail", (\{[\s\S]*?\})\);/

@@ -4,7 +4,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
-const MODULES = at("../../../node_modules/@earendil-works");
+const MODULES = at("../../node_modules/@earendil-works");
 /** The only view box Google's have now. */
 const BOX = "0 -960 960 960";
 

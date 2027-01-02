@@ -11,7 +11,7 @@ import { fileURLToPath } from "node:url";
 
 const OURS = fileURLToPath(new URL("../", import.meta.url));
 const PI = await realpath(
-	process.env.PI_ROAM_AT ?? fileURLToPath(new URL("../../../node_modules/@earendil-works/pi-roam", import.meta.url)),
+	process.env.PI_ROAM_AT ?? fileURLToPath(new URL("../../node_modules/@earendil-works/pi-roam", import.meta.url)),
 );
 
 /** Studio's own: told to other plugins (README), or set and read in one part of it, as `done.tsx` does. */

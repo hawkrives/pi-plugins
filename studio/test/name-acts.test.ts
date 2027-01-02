@@ -232,7 +232,7 @@ it("pins it where it is pressed", { skip: BROWSER_SKIP }, () =>
 run();
 
 each("sets the mark Pi's own Pin does", async () => {
-	const pins = new URL("../../../node_modules/@earendil-works/pi-roam/plugins/coding/pins.ts", import.meta.url);
+	const pins = new URL("../../node_modules/@earendil-works/pi-roam/plugins/coding/pins.ts", import.meta.url);
 	const [, name] = /codingPlugin\.mark\("([^"]+)"/.exec(await readFile(pins, "utf8")) ?? [];
 	const ours = await readFile(new URL("../acts.tsx", import.meta.url), "utf8");
 	assert.ok(ours.includes(`const PINNED = "pi.coding.${name}";`));
