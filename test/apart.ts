@@ -1,7 +1,7 @@
 // Holds a plugin's style sheets to the look's rules. Its `test/apart.test.ts` asks this of itself.
 import assert from "node:assert/strict";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { dirname, join, relative, resolve } from "node:path";
+import { dirname, join, relative } from "node:path";
 import { it } from "node:test";
 
 /** Not ours to judge: what is installed or built, tests, and the drawing library Visuals brings along. */
