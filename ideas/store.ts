@@ -224,6 +224,8 @@ export const IdeasStore = ideasPlugin.local("store", {
 			str(),
 		),
 		conflicts: queries(Conflict, { waiting: obj({}) }),
+		/** Whether a person has yet to choose between two versions of it. */
+		conflicted: method(obj({ idea: IdeaId }), bool()),
 		/** Writes what a person chose between two versions: at `revision` here, and `theirs` there. */
 		settle: method(obj({ side: Side, idea: IdeaId, revision: int(), draft: Content, theirs: Words })),
 	},
@@ -766,6 +768,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				{ map: ({ idea: id, theirs }): Conflict => ({ idea: id, theirs: theirs[0]! }), reads: ["idea", "theirs"] },
 				{ waiting: (_args: Record<never, never>) => query(Synced).where((row) => eq(row.conflict, true)) },
 			),
+			conflicted: ({ idea: id }, ctx) =>
+				self.tx(async (tx) => (await tx.get(synced, { idea: id }))?.conflict === true, ctx),
 			settle: ({ side, idea: id, revision, draft, theirs }, ctx) =>
 				self.tx(async (tx) => {
 					const row = await rowOf(tx, id);

@@ -14,22 +14,27 @@ type ServerCtx = Ctx<PiRoamPrincipal>;
 /** How long an answer holds, and how long until a clone that gave none is asked again. */
 const HOLDS = 10 * 60_000;
 const RETRY = 60_000;
+/** How often every clone is asked, when none with its repository's name is the one. */
+const ALL = 60 * 60_000;
 /** How many clones are asked at once. */
 const AT_ONCE = 8;
+
+const lastOf = (path: string) => path.slice(path.lastIndexOf("/") + 1);
 
 export class Clones {
 	readonly #machines: () => MachineKeep;
 	readonly #known = new Map<string, { readonly project: string; readonly until: number }>();
-	/** When every clone was last looked at. */
+	/** When the clones were last looked for, and when every one was last asked. */
 	#looked = 0;
+	#asked = 0;
 
 	constructor(machines: () => MachineKeep) {
 		this.#machines = machines;
 	}
 
 	/**
-	 * The clones whose project is known, those at `sources` among them. When `repos` has one that isn't, every clone that
-	 * tasks can use is asked first.
+	 * The clones whose project is known, those at `sources` among them. When `repos` has one that isn't, the clones that
+	 * tasks can use are looked through first, now and then.
 	 */
 	async of(
 		sources: readonly string[],
@@ -40,23 +45,29 @@ export class Clones {
 			sources.filter((source) => !isProject(source)),
 			ctx,
 		);
-		const have = new Set([...this.#known.values()].map(({ project }) => project));
-		if (repos.some((repo) => !have.has(repo)) && Date.now() - this.#looked > HOLDS) {
+		const lacks = () => {
+			const have = new Set([...this.#known.values()].map(({ project }) => project));
+			return repos.filter((repo) => !have.has(repo));
+		};
+		if (lacks().length > 0 && Date.now() - this.#looked > HOLDS) {
 			const { thing } = await ctx.get(OneThing, { kind: TasksKind.name });
 			if (thing.value !== "") {
 				const found = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: thing.value as never });
 				const paths = (await withTicks(found, "manage")!.repos({}, ctx)).map(({ path }) => path);
-				await this.#ask(paths, ctx);
 				this.#looked = Date.now();
+				// Each answer starts a program: a clone is most often in a folder of its repository's name.
+				const names = new Set(lacks().map(lastOf));
+				await this.#ask(
+					paths.filter((path) => names.has(lastOf(path).toLowerCase())),
+					ctx,
+				);
+				if (lacks().length > 0 && Date.now() - this.#asked > ALL) {
+					await this.#ask(paths, ctx);
+					this.#asked = Date.now();
+				}
 			}
 		}
 		return [...this.#known].flatMap(([path, { project }]) => (project === "" ? [] : [{ path, project }]));
-	}
-
-	/** Asks every clone again the next time. */
-	forget(): void {
-		this.#known.clear();
-		this.#looked = 0;
 	}
 
 	async #ask(paths: readonly string[], ctx: ServerCtx): Promise<void> {
