@@ -23,10 +23,11 @@ import {
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
-import { chord } from "@earendil-works/pi-roam/v1/worker";
+import { chord, WorkerBusy } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
+	type HeldThing,
 	type InterfaceHeld,
 	inEffectAt,
 	SessionHarness,
@@ -35,6 +36,7 @@ import {
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AutocompactDefaultsKind } from "./contract.ts";
+import { compactsIdle, IdleCompaction } from "./idle.ts";
 import { LastRequests, type PromptCache } from "./last-requests.ts";
 import { autocompactPlugin } from "./plugin.ts";
 import {
@@ -119,11 +121,33 @@ export default defineFacet((host, self) => {
 			async () => requests,
 			() => requests.close(),
 		);
-		const compactions = [...requests.hooks, ...summaryHooks({ harness, requests })];
+		const counting = part.writable(0);
+		part.contribute(WorkerBusy, counting);
+		/** The defaults in effect here: the nearest. */
+		let nearest: HeldThing<typeof AutocompactDefaultsKind> | undefined;
+		const idle = new IdleCompaction({
+			harness,
+			requests,
+			wanted: (agent) => nearest !== undefined && compactsIdle(nearest, agent),
+			busy: (delta) => counting.set(counting.value + delta),
+			now: Date.now,
+			after: (ms, run) => {
+				const timer = setTimeout(run, ms);
+				return () => clearTimeout(timer);
+			},
+		});
+		part.open(
+			async () => idle,
+			() => idle.close(),
+		);
+		const summaries = summaryHooks({ harness, requests, onlyFromCache: (id) => idle.compacting(id) });
+		// The requests' hooks first: the countdown that starts when a run ends is for its last request.
+		const compactions = [...requests.hooks, ...idle.hooks, ...summaries];
 
 		// Sync workspace/global defaults onto a conversation if it has no explicit compaction setting yet,
 		// and write the summaries of its compactions.
-		thingHarness(part, AutocompactDefaultsKind, () => {
+		thingHarness(part, AutocompactDefaultsKind, (things) => {
+			nearest = things.at(-1);
 			const seeded = new Set<string>();
 			const generationHandlers: Partial<GenerationHooks> = {
 				beforeRequest: async (_request, api, context) => {

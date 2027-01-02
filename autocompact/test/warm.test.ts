@@ -23,7 +23,7 @@ describe("a summary from the prompt cache", () => {
 			return [
 				defineExtension({
 					name: "test.summary",
-					hooks: [...requests.hooks, ...summaryHooks({ harness, requests })],
+					hooks: [...requests.hooks, ...summaryHooks({ harness, requests, onlyFromCache: () => false })],
 				}),
 			];
 		});

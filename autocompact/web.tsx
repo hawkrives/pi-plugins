@@ -54,6 +54,7 @@ import {
 } from "./policy.ts";
 
 const DEFAULTS_READ = ["defaults"] as const;
+const SETTINGS_READ = ["defaults", "idle"] as const;
 const AGENT_READ = ["settings", "model", "main"] as const;
 const SHEET_ID = "autocompact";
 
@@ -70,7 +71,7 @@ export default defineFacet((_host, self) => {
 		// With no view it isn't listed at the top of its place in the sidebar.
 		views: [],
 		configuration: true,
-		settings: { component: DefaultsSettings, read: DEFAULTS_READ },
+		settings: { component: DefaultsSettings, read: SETTINGS_READ },
 	});
 
 	composerPart(self, {
@@ -434,7 +435,7 @@ function AutocompactSheet({
 	);
 }
 
-type DefaultsProps = ThingSettingsProps<typeof AutocompactDefaultsKind, typeof DEFAULTS_READ>;
+type DefaultsProps = ThingSettingsProps<typeof AutocompactDefaultsKind, typeof SETTINGS_READ>;
 
 /** The settings of the global or a workspace's Autocompact defaults. */
 function DefaultsSettings({ held, readOnly }: DefaultsProps) {
@@ -442,6 +443,7 @@ function DefaultsSettings({ held, readOnly }: DefaultsProps) {
 	const action = useAction(held);
 	const canEdit = !readOnly && held.can.configure !== undefined;
 	const defaults = held.data.defaults;
+	const idleAction = useAction(held);
 
 	const [enabled, setEnabled] = useState<boolean>(defaults.enabled ?? true);
 	const [windowInput, setWindowInput] = useState<string>(
@@ -541,6 +543,20 @@ function DefaultsSettings({ held, readOnly }: DefaultsProps) {
 					</Button>
 				</Stack>
 			) : null}
+
+			<Fieldset.Root data-autocompact-idle="">
+				<Fieldset.Legend>{t("idleHeading")}</Fieldset.Legend>
+				<RowList>
+					<CheckRow
+						checked={held.data.idle.compact}
+						disabled={!canEdit || idleAction.pending}
+						label={t("idleLabel")}
+						onChange={(compact) => void idleAction.run((ctx) => held.can.configure!.setIdle({ compact }, ctx))}
+					/>
+				</RowList>
+				<RowNote>{t("idleNote")}</RowNote>
+				{idleAction.error !== undefined ? <ErrorLine text={idleAction.error} /> : null}
+			</Fieldset.Root>
 		</Stack>
 	);
 }

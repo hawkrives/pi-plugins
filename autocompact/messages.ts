@@ -45,6 +45,12 @@ export const messages = autocompactPlugin.messages({
 		defaultsEmpty:
 			"Using Pi's built-in compaction defaults (full model window, 20K recent kept, 32.8K background lead).",
 		enabledLabel: "Auto-compaction enabled",
+		idleHeading: "Idle conversations",
+		idleLabel: "Compact before the prompt cache expires",
+		idleNote:
+			"When nobody continues a large conversation, it is compacted about a minute before the provider forgets it, " +
+			'if that is expected to save at least $0.50 at the model\'s prices. With "Keep cache warm" on, that is about half ' +
+			"an hour after the last answer; without it, often within 5 minutes.",
 		windowFieldLabel: "Default window (tokens or auto)",
 	},
 });

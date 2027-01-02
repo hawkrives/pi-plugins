@@ -93,15 +93,22 @@ export class LastRequests {
 		];
 	}
 
+	/** The last request of `conversation` if its prompt is still in the cache, and until when a summary can be asked from it. */
+	warm(conversation: ConversationId): { readonly last: LastRequest; readonly until: number } | undefined {
+		const last = this.#last.get(conversation);
+		if (last === undefined || last.harness !== this.#host.harness()) return undefined;
+		const until = this.#expiry(last) - MARGIN_MS;
+		return this.#host.now() < until ? { last, until } : undefined;
+	}
+
 	/**
 	 * The last request of `conversation` if its prompt is still in the cache, which is then forgotten: a compaction
 	 * replaces the conversation it was made of, and ends Pi's refreshes of the cache.
 	 */
 	take(conversation: ConversationId): LastRequest | undefined {
-		const last = this.#last.get(conversation);
+		const warm = this.warm(conversation);
 		this.#forget(conversation);
-		if (last === undefined || last.harness !== this.#host.harness()) return undefined;
-		return this.#host.now() + MARGIN_MS < this.#expiry(last) ? last : undefined;
+		return warm?.last;
 	}
 
 	close(): void {

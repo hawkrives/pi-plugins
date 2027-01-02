@@ -4,7 +4,7 @@ import { within } from "@earendil-works/pi-roam/v1/testing";
 import type { Seed, World } from "../../scripts/upgrade/world.ts";
 import { AutocompactDefaultsKind } from "../contract.ts";
 
-/** Sets the window to `next`, after checking it was `before`. */
+/** Sets the window to `next`, after checking it was `before`, and turns the compaction of idle conversations on. */
 async function set(w: World, before: number | undefined, next: number): Promise<void> {
 	const thing = await w.thing(AutocompactDefaultsKind.name);
 	await w.as(async (ctx) => {
@@ -14,6 +14,8 @@ async function set(w: World, before: number | undefined, next: number): Promise<
 		await ref.setDefaults({ enabled: true, window: next }, ctx);
 		const now = await until(ref.defaults, (d) => d.window === next, within("the new window", ctx));
 		assert.equal(now.enabled, true);
+		await ref.setIdle({ compact: true }, ctx);
+		await until(ref.idle, ({ compact }) => compact, within("the idle setting", ctx));
 	});
 }
 

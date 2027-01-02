@@ -8,6 +8,7 @@ import {
 	lit,
 	map,
 	method,
+	nul,
 	obj,
 	opt,
 	Server,
@@ -37,7 +38,7 @@ export const AutocompactDefaultsSchema = obj({
 	modelOverrides: opt(map(AutocompactRuleSchema)),
 });
 
-export const AutocompactDefaultsKind = autocompactPlugin.thing("defaults", {
+const AutocompactDefaultsKindV1 = autocompactPlugin.thing("defaults", {
 	version: 1,
 	state: {
 		defaults: AutocompactDefaultsSchema,
@@ -56,6 +57,18 @@ export const AutocompactDefaultsKind = autocompactPlugin.thing("defaults", {
 	},
 	seed: { name: "Autocompact", input: {} },
 });
+
+/** Whether a large conversation that nobody continues is compacted before its prompt cache entry expires. */
+export const IdleSchema = obj({ compact: bool() });
+
+/** Version 2: `idle`. */
+export const AutocompactDefaultsKind = AutocompactDefaultsKindV1.evolve((e) =>
+	e
+		.addState("idle", IdleSchema)
+		.addMethod("setIdle", IdleSchema, nul())
+		.changeTick("read", { gives: ["defaults", "idle"] })
+		.changeTick("configure", { gives: ["read", "setDefaults", "setIdle"] }),
+);
 
 export type AutocompactDefaultsId = IdOf<typeof AutocompactDefaultsKind>;
 
