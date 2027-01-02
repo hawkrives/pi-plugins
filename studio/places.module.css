@@ -1,0 +1,372 @@
+/* The places people spend their time in: a conversation and its field, the start screen, Home. */
+
+/* A narrow pane keeps its words clear of its corners. (Its nearest container is the conversation.) */
+@media (width >= 48rem) {
+	@container (inline-size <= 42rem) {
+		:root :is([data-pane-body], [data-studio-pane]) [class*="_column_column"] {
+			--transcript-column-padding: 22px;
+		}
+	}
+}
+
+/* A conversation begins near the top of its pane: with a message's own room, just clear of what fades out there. */
+:root [data-transcript] [class*="_plain_list_content"] {
+	padding-block-start: 8px;
+}
+
+[data-coding-session] {
+	padding-block-start: 0;
+}
+
+/* That a conversation begins where nothing is over it is plain. */
+:root [data-transcript-edge="start"] {
+	display: none;
+}
+
+/* What a person says is set apart; what Pi answers is the page's own text. */
+:root [class*="message-module_bubble"] {
+	border-radius: var(--studio-pane-radius);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+:root [class*="heading-module_heading"] {
+	letter-spacing: -0.018em;
+}
+
+:root [data-transcript-markdown] {
+	letter-spacing: -0.004em;
+}
+
+:root [data-transcript-activity] {
+	letter-spacing: -0.003em;
+}
+
+:root [class*="table-module_headerCell"] {
+	color: var(--semantic-color-text-secondary);
+	font-weight: 500;
+}
+
+/* The field: a sheet of its own over the pane, which lifts as it is written in. */
+:root [class*="composer-module_inputGroup"] {
+	--composer-radius: var(--studio-field-radius);
+	border-color: transparent;
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+	transition: box-shadow 260ms ease;
+}
+
+:root [class*="composer-module_inputGroup"]:is(:hover, :focus-within):not([data-disabled]) {
+	border-color: transparent;
+	background: var(--studio-raised);
+}
+
+:root [class*="composer-module_inputGroup"]:focus-within {
+	outline: 0;
+	box-shadow:
+		0 0 0 1px light-dark(rgb(22 22 20 / 0.12), rgb(255 255 255 / 0.15)),
+		0 2px 4px light-dark(rgb(22 22 20 / 0.04), rgb(0 0 0 / 0.3)),
+		0 10px 30px light-dark(rgb(22 22 20 / 0.08), rgb(0 0 0 / 0.4));
+}
+
+/* What fades out over the field stops short of its edge. */
+:root [class*="_coding_dockLine"]::before {
+	inset-block-end: calc(-1 * var(--semantic-dimension-space-gap-small) + 3px);
+}
+
+/* Who may see the conversation: a square (`parts.module.css`) for one icon, as wide as what is in it with a lock, a name
+ * or a count beside that. */
+:root [data-coding-here]:has([data-coding-here-glyph="lock"], [data-coding-here-part]) {
+	inline-size: auto;
+}
+
+/* Send, once there is something to send, is the one ink button. */
+:root [data-composer-send] {
+	border-radius: 50%;
+	transition:
+		scale var(--studio-quick),
+		color var(--studio-quick);
+}
+
+:root [data-composer-send]::before {
+	border-radius: 50%;
+	transition: background-color var(--studio-quick);
+}
+
+:root
+	[data-composer-send][data-icon-button][data-hierarchy][data-semantic]:not(
+		:disabled,
+		[data-disabled],
+		[aria-disabled="true"]
+	) {
+	color: var(--semantic-color-text-on-primary-fill);
+}
+
+:root [data-composer-send]:not(:disabled, [data-disabled], [aria-disabled="true"])::before {
+	background: var(--semantic-color-background-fill-primary);
+}
+
+:root [data-composer-send]:active {
+	scale: 0.92;
+}
+
+/* What a screen shows arrives; the pane it arrives on stays. Home is simply there: it is what a person comes back to. */
+@media (prefers-reduced-motion: no-preference) {
+	:root [data-pane-element] > *,
+	:root [data-coding-start-composer]:not([data-studio-home] *),
+	:root [data-coding-hosted-view] > *,
+	:root [data-coding-hosted-settings] > * {
+		animation: studio-arrive var(--studio-quick) backwards;
+	}
+}
+
+@keyframes studio-arrive {
+	from {
+		opacity: 0;
+		translate: 0 6px;
+	}
+}
+
+/* A project's start keeps its foot's room in itself, as New's does, not around it: what is drawn at its foot stands on
+ * the pane's edge. */
+:root [class*="_coding_inset"]:has([data-coding-project] [data-coding-start-composer]) {
+	padding-block-end: 0;
+}
+
+:root [data-coding-project]:has([data-coding-start-composer]) {
+	padding-block-end: var(--semantic-dimension-space-padding-x-large);
+}
+
+/* The aurora: Pi's colours on Pi's pixels, at the foot of the one screen where nothing has begun yet. */
+:root :is([data-coding-start], [data-coding-project]:has([data-coding-start-composer])) {
+	position: relative;
+	isolation: isolate;
+	overflow: clip;
+}
+
+:root :is([data-coding-start], [data-coding-project]:has([data-coding-start-composer]))::after {
+	--pixel: 4px;
+	content: "";
+	position: absolute;
+	z-index: -1;
+	inset-inline: 0;
+	inset-block-end: 0;
+	block-size: calc(56 * var(--pixel));
+	/* It stands on the pane's foot, so it ends in the pane's corners. */
+	border-end-start-radius: var(--studio-pane-radius);
+	border-end-end-radius: var(--studio-pane-radius);
+	background: url("./aurora-light.png") 50% 0 / calc(512 * var(--pixel)) calc(1344 * var(--pixel)) repeat-x;
+	image-rendering: pixelated;
+	opacity: 0.75;
+	pointer-events: none;
+	animation:
+		studio-rise 900ms cubic-bezier(0.22, 1, 0.36, 1) both,
+		studio-drift 9.6s steps(24) infinite;
+}
+
+:root[data-color-scheme="dark"]
+	:is([data-coding-start], [data-coding-project]:has([data-coding-start-composer]))::after {
+	background-image: url("./aurora-dark.png");
+	opacity: 0.6;
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-color-scheme])
+		:is([data-coding-start], [data-coding-project]:has([data-coding-start-composer]))::after {
+		background-image: url("./aurora-dark.png");
+		opacity: 0.6;
+	}
+}
+
+/* A turned phone has no room for it under the field: it would lie behind what is written there. */
+@media (height < 30rem) {
+	:root :is([data-coding-start], [data-coding-project]:has([data-coding-start-composer]))::after {
+		content: none;
+	}
+}
+
+@keyframes studio-rise {
+	from {
+		opacity: 0;
+		transform: translateY(30%);
+	}
+}
+
+@keyframes studio-drift {
+	to {
+		background-position: 50% calc(-1344 * var(--pixel));
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root :is([data-coding-start], [data-coding-project]:has([data-coding-start-composer]))::after {
+		animation: none;
+	}
+}
+
+/* The start: the question as a headline. */
+:root [data-coding-start-composer] h2 {
+	margin-block-start: 6px;
+	font-size: 1.625rem;
+	font-weight: 600;
+	line-height: 1.2;
+	letter-spacing: -0.026em;
+}
+
+/* Home. */
+:root [data-app-tile] {
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+	transition:
+		translate 320ms cubic-bezier(0.22, 1, 0.36, 1),
+		box-shadow 240ms ease;
+}
+
+:root [data-app-tile]:hover {
+	translate: 0 -2px;
+	box-shadow: var(--studio-float);
+}
+
+:root [data-home-view] [class*="_value_rows_rows"],
+:root [data-act] > [class*="_value_rows_rows"] {
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+	overflow: clip;
+}
+
+:root [class*="_act_mini_mini"][data-mini] {
+	border: 0;
+	box-shadow: none;
+	outline: 0;
+	border-radius: var(--studio-corner);
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--studio-ink);
+}
+
+:root [class*="_value_rows_mark"] {
+	border-radius: var(--studio-corner);
+}
+
+/* As much room under what the composer is set to as over it; more where a phone's own edge asks for it. */
+:root [data-main-foot] {
+	--dock-room: 8px;
+	/* As high as a button here: suggested replies, and the icons beside them. The name is Replies' (its README). */
+	--replies-row: 28px;
+}
+
+@media (width < 48rem) {
+	:root [data-main-foot] {
+		--replies-row: 36px;
+	}
+}
+
+/* The row under the composer: what it is set to starts it, then any plugin's button, then where it works. On one line by
+ * their middles, as a button may have no words to stand on a line by. */
+:root [data-composer-footer] {
+	align-items: center;
+}
+
+:root [data-composer-footer] > [class*="_composer_entry"] > * {
+	order: 1;
+}
+
+:root [data-composer-footer] > [class*="_composer_footer_details"] {
+	order: 2;
+}
+
+/* It is one line, however long a name in it is: beside a plugin's button the model's asks for less and grows to its full
+ * length while there is room. Pi puts the row's end on a second line instead. How a button gives way is its own. */
+:root
+	[data-composer-footer]:has(> [class*="_composer_entry"] > *)
+	> :is([class*="_footer_pickers"], [data-composer-footer]):has(> [data-providers-picker]) {
+	flex: 1000 1 8rem;
+	max-inline-size: max-content;
+}
+
+/* How full the context is and what it cost: the bar and the sum on a desktop too, as a phone has them. The figures, and how
+ * much came from the cache, are in what a press on the bar opens. */
+:root [data-composer-figures] :is([data-figure="cache"], [data-figure="context"] > [data-figure-value]) {
+	display: none;
+}
+
+/* Each answers a finger from the field's edge to the bar at the foot. */
+@media (width < 48rem) {
+	:root [data-composer-footer] :is([data-providers-picker], [data-sessions-location], [data-figure]) {
+		position: relative;
+	}
+
+	:root [data-composer-footer] :is([data-providers-picker], [data-sessions-location], [data-figure])::after {
+		content: "";
+		position: absolute;
+		/* As far as the field's edge: what stands at its foot reaches there too. */
+		inset: calc((100% - 44px) / 2) 0;
+	}
+}
+
+/* While a phone's keyboard is up there is the field and nothing under it, a plugin's button neither. */
+@media (pointer: coarse) and (not (any-pointer: fine)) {
+	:root [data-keyboard-up]:has([data-composer-field]:focus-within) [data-composer-footer] {
+		display: none;
+	}
+}
+
+/* The field stands on the keyboard by its own room alone (`--dock-room` is counted with it). */
+:root:is([data-studio-keyboard="over"], [data-studio-keyboard="beside"]) [data-main-foot] {
+	--dock-room: var(--semantic-dimension-space-padding-small);
+}
+
+/* Nor over it who may see the conversation (`keyboard.ts`). Its room stays, so nothing that is read moves. */
+:root:is([data-studio-keyboard="over"], [data-studio-keyboard="beside"])
+	[data-main-foot]
+	:is([data-coding-here], [data-coding-elevated]) {
+	visibility: hidden;
+}
+
+/* The Inbox is a place of its own (`globals.ts`): the page it is drawn in keeps its sessions to itself. */
+:root[data-studio-alone] :is([data-coding-sidebar], [data-coding-splitter], [data-coding-rail-open]) {
+	display: none;
+}
+
+/* With no sidebar at its start, its page has the gap there too. */
+@media (width >= 48rem) {
+	:root[data-studio-alone] [data-coding-app] {
+		padding-inline-start: var(--studio-gap);
+	}
+}
+
+/*
+ * A view beside the conversation, on a phone. Pi gives it the whole screen and leaves its room to it, which most
+ * don't take: their words stood on the screen's edge. Each has the page's margin, any plugin's too; what is there to
+ * fill the screen (a terminal, a board, a page in a frame) still does.
+ */
+@media (width < 48rem) {
+	:root [class*="_coding_stripView"] > [data-coding-view],
+	:root [class*="_coding_stripView"] [class*="_coding_areaView"] {
+		padding-inline: 16px;
+	}
+
+	:root
+		[class*="_coding_stripView"]
+		[data-coding-view]:has([data-terminals-pane], [data-canvas], [data-html-widgets-view], [data-main-foot]) {
+		padding-inline: 0;
+	}
+
+	/* A board alone fills its page too: a sheet to draw on has no margin round it. */
+	:root [class*="_coding_inset"]:has([data-coding-hosted-view] [data-canvas]) {
+		padding: 0;
+	}
+
+	:root :is([data-coding-hosted], [data-coding-hosted-view]):has([data-canvas]) {
+		padding-block-start: 0;
+	}
+
+	/* A box of rows begins where all else in the view does. */
+	:root [class*="_coding_stripView"] [data-coding-view] ul[class*="_rows_list"] {
+		inline-size: 100%;
+		max-inline-size: none;
+		margin-inline: 0;
+	}
+}

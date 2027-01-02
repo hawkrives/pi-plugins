@@ -1,0 +1,59 @@
+/* What stands under an answer (`answer-foot.ts`), while the chat is calm (`quiet.tsx` says so on the root). */
+
+/* What stands under an answer comes under the pointer, or with the keyboard. */
+@media (hover: hover) {
+	:root[data-studio-quiet] [data-row-key] [data-transcript-answer-foot] {
+		opacity: 0;
+		transition: opacity var(--studio-quick);
+	}
+
+	:root[data-studio-quiet] [data-row-key]:is(:hover, :focus-within) [data-transcript-answer-foot] {
+		opacity: 1;
+	}
+
+	/* Its room is there while the answer is still written: all of the chat went up by it as the answer was done. */
+	:root[data-studio-quiet]
+		[data-row-key]:last-child
+		[data-transcript-answer]:not(:has([data-transcript-answer-foot])) {
+		padding-block-end: 24px;
+	}
+}
+
+/* With a finger it takes no room until its answer is pressed; a link or a button in it, pressed, has the focus but not the
+   keyboard's. Whoever listens to the page has it all along. */
+@media not (hover: hover) {
+	/* An iPhone tells the page of a press on plain words only where they look pressable: the cursor is what it goes by. */
+	:root[data-studio-quiet] [data-transcript-answer="final"] {
+		cursor: pointer;
+		-webkit-tap-highlight-color: transparent;
+	}
+
+	/* A link in it still flashes; Pi's buttons don't, by their own style. */
+	:where(:root[data-studio-quiet] [data-transcript-answer="final"] a) {
+		-webkit-tap-highlight-color: initial;
+	}
+
+	:root[data-studio-quiet]
+		[data-row-key]:not([data-studio-asked], :has(:focus-visible))
+		[data-transcript-answer-foot][data-transcript-answer-foot] {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		margin: 0;
+		padding: 0;
+		overflow: hidden;
+		clip-path: inset(50%);
+	}
+}
+
+/* It is quieter on a phone than Pi's own size of it, and as easy to hit. */
+@media (pointer: coarse) {
+	:root [data-transcript-answer-foot] svg[class] {
+		inline-size: 18px;
+		block-size: 18px;
+	}
+
+	:root [data-transcript-answer-foot] [data-icon-button]:not(:hover, :focus-visible, :active) {
+		opacity: 0.55;
+	}
+}

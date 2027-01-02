@@ -1,0 +1,20 @@
+/* The way to a subagent, in the line over its message (`sender.tsx`). */
+.open {
+	padding: 0;
+	border: 0;
+	background: none;
+	color: inherit;
+	font: inherit;
+	cursor: pointer;
+}
+
+.open:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+@media (hover: hover) {
+	.open:hover {
+		text-decoration: underline;
+	}
+}

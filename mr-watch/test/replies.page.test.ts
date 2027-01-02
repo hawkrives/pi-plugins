@@ -112,8 +112,10 @@ test(
 			forge.write([
 				{ repo: "o/api", number: 1, branch: "task/fix", head, state: "MERGED", endedAt: new Date().toISOString() },
 			]);
-			await new Promise((settled) => setTimeout(settled, 3000));
-			await say("Merged?");
+			// MR watch tells the session of the merge, which starts a run: the buttons go until it is answered.
+			await browser.wait(
+				`document.querySelector("[data-transcript]").textContent.includes("MR watch") && document.querySelectorAll("[data-transcript-answer]").length === 4`,
+			);
 			await has("finish-task");
 			await shot("finish");
 			await browser.click(pill("finish-task"));

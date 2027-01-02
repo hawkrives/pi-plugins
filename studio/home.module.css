@@ -1,0 +1,252 @@
+/* Home lies on the ground itself: it is where the panes come from. */
+:root:root [data-frame] > main:has(.home) {
+	margin: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+}
+
+/* As tall as what is in it, so its foot's room is there at the end of a long list too. */
+.home {
+	flex: 1 0 auto;
+	/* A share of the window over it. */
+	padding-block: clamp(24px, 11vh, 120px) 32px;
+}
+
+.home [data-coding-start-composer] h2 {
+	margin-block-start: 8px;
+}
+
+/* With something to go on with, the field is one line of the page and no screen of its own: Pi's mark is in the bar, the
+ * question is in the field, and where it works stands small over it, in line with its words. */
+.home[data-studio-listed] {
+	/* A share of the window. */
+	padding-block-start: clamp(24px, 7vh, 72px);
+}
+
+.home[data-studio-listed] [data-coding-start-composer] svg:has(+ h2) {
+	display: none;
+}
+
+.home[data-studio-listed] [data-coding-start-composer] h2 {
+	position: absolute;
+	clip-path: inset(50%);
+	margin: 0;
+}
+
+.home[data-studio-listed] [data-coding-start-composer] div:has(> h2) {
+	gap: 0;
+}
+
+.home[data-studio-listed] [data-coding-start-places] {
+	box-sizing: border-box;
+	justify-content: flex-start;
+	margin: 0;
+	font-size: var(--studio-text);
+}
+
+/* The conversation's own column, so the list stands where its composer does. */
+.list {
+	box-sizing: border-box;
+	max-inline-size: 832px;
+	margin-inline: auto;
+	padding-inline: 16px;
+	/* Signs and headings begin where the field's words do, and the times end under its Send. */
+	--home-inset: 16px;
+}
+
+.list[data-studio-rises] {
+	animation: rise var(--studio-quick) backwards;
+}
+
+.group {
+	margin-block-start: 24px;
+}
+
+.group:first-child {
+	margin-block-start: 16px;
+}
+
+.heading {
+	margin: 0 0 4px;
+	padding-inline: var(--home-inset);
+	color: var(--semantic-color-text-secondary);
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+	letter-spacing: -0.003em;
+}
+
+.rows {
+	margin: 0;
+	padding: 0;
+	list-style: none;
+}
+
+.row {
+	display: grid;
+	grid-template-columns: auto minmax(0, 1fr) auto;
+	align-items: center;
+	gap: 12px;
+	/* As high with a second line as without: one that comes later moves nothing under it. */
+	min-block-size: 52px;
+	padding: 6px var(--home-inset);
+	border-radius: var(--studio-pane-radius);
+	color: var(--studio-ink);
+	text-decoration: none;
+	outline: 0;
+	transition:
+		background-color var(--studio-quick),
+		box-shadow 240ms ease;
+}
+
+.row:hover,
+.row:active,
+.row:focus-visible {
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+}
+
+.row:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* As large as a creature's tile, so that all names begin in one line. */
+.sign {
+	display: grid;
+	place-items: center;
+	inline-size: 33px;
+	block-size: 33px;
+	border-radius: 10px;
+	background: light-dark(rgb(22 22 20 / 0.05), rgb(255 255 255 / 0.07));
+	color: var(--semantic-color-icon-secondary);
+}
+
+.sign svg {
+	inline-size: 18px;
+	block-size: 18px;
+}
+
+.sign[data-studio-wants] {
+	background: color-mix(in oklab, var(--studio-amber) 18%, transparent);
+	color: light-dark(#965608, var(--studio-amber));
+}
+
+.words {
+	display: grid;
+	gap: 1px;
+	min-inline-size: 0;
+}
+
+.name {
+	overflow: hidden;
+	font: 500 var(--studio-work) / 21px var(--semantic-font-family-ui);
+	letter-spacing: -0.011em;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+	min-inline-size: 0;
+	min-block-size: 18px;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	letter-spacing: -0.003em;
+}
+
+.said {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.said[data-studio-came] {
+	animation: come var(--studio-quick) backwards;
+}
+
+.meta {
+	display: flex;
+	gap: 12px;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	white-space: nowrap;
+}
+
+.place {
+	max-inline-size: 14rem;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
+.time {
+	min-inline-size: 28px;
+	text-align: end;
+	font-variant-numeric: tabular-nums;
+}
+
+.more[class] {
+	margin-block-start: 6px;
+	/* Its words begin where the rows do. */
+	margin-inline-start: calc(var(--home-inset) - 8px);
+}
+
+@keyframes rise {
+	from {
+		opacity: 0;
+		translate: 0 10px;
+	}
+}
+
+@keyframes come {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (width < 48rem) {
+	.home {
+		padding-block-start: 32px;
+	}
+
+	.home[data-studio-listed] {
+		padding-block-start: 12px;
+	}
+
+	.home[data-studio-listed] [data-coding-start-places] {
+		padding-inline: 2px;
+	}
+
+	/* A phone has no room to give away: the list begins and ends at the field's own edge. */
+	.list {
+		padding-inline: 4px;
+		--home-inset: 8px;
+	}
+
+	.group:first-child {
+		margin-block-start: 4px;
+	}
+
+	.row {
+		min-block-size: 60px;
+	}
+
+	.place {
+		display: none;
+	}
+}
+
+/* A turned phone has little room under the field, and the first rows have it. */
+@media (height < 30rem) {
+	.group:first-child {
+		margin-block-start: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.list[data-studio-rises],
+	.said[data-studio-came] {
+		animation: none;
+	}
+}

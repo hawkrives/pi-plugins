@@ -1,0 +1,15 @@
+/* The small sheets' head stands in the columns of the rows under it. A session's creature has a tile of its own. How a
+ * sheet comes and goes is `sheets.ts`. */
+:root [class*="_row_sheet_head"]:not([class*="_row_sheet_headText"]) {
+	gap: 12px;
+	padding-inline-start: 8px;
+}
+
+:root [class*="_row_sheet_icon"]:has([data-studio-creature]) {
+	background: none;
+}
+
+/* The list of sessions and what else Pi draws from an edge: as quick as the sheets. */
+:root [class*="drawer-module_popup"] {
+	transition-duration: 240ms;
+}

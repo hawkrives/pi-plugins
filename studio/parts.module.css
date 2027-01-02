@@ -1,0 +1,799 @@
+/*
+ * Elanor's parts and Pi's own rows, matched by the component's name in their class. Looks alone: nothing a person can
+ * press or read is hidden or moved.
+ */
+
+/* What deletes is red with white on it in either scheme: the words on a solid fill are Studio's ink in the dark, as the one
+ * main button there is white. */
+:root [class*="button-module_root"][data-hierarchy="primary"][data-semantic="negative"] {
+	--semantic-color-text-on-primary-fill: #fff;
+	--semantic-color-icon-on-primary-fill: #fff;
+}
+
+/* Buttons: the shape of a row, a tab and a field, at the size of the words around them. The first act is ink, a second
+ * a quiet fill. */
+:root [class*="button-module_root"] {
+	border-radius: var(--studio-corner);
+	letter-spacing: -0.006em;
+}
+
+:root
+	[class*="button-module_root"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) {
+	min-block-size: 32px;
+	padding-inline: 12px;
+	box-shadow: none;
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+	transition:
+		background-color var(--studio-quick),
+		scale var(--studio-quick);
+}
+
+:root
+	[class*="button-module_root"]:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not(
+		[data-icon-button]
+	):active {
+	scale: 0.97;
+}
+
+:root [class*="button-module_root"][data-hierarchy="secondary"][data-semantic="neutral"]:not([data-icon-button]) {
+	--button-fill: var(--semantic-color-background-fill-secondary);
+	--button-fill-hover: var(--semantic-color-background-fill-secondary-hover);
+	--button-fill-active: var(--semantic-color-background-fill-secondary-active);
+	color: var(--semantic-color-text-primary);
+}
+
+:root [class*="keyboard-shortcut-module_key"] {
+	border: 0;
+	border-radius: 5px;
+	background: var(--semantic-color-background-fill-secondary);
+	box-shadow: none;
+	color: var(--semantic-color-text-secondary);
+}
+
+:root :is([class*="checkbox-module_root"], [class*="checkbox-module_indicator"]) {
+	border-radius: 6px;
+}
+
+/* Code in a line of its own words; a command shown as plain text has no ground to stand on. */
+:root [class*="inline-code-module_root"]:not([data-variant="plain"]) {
+	border-radius: 6px;
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+/* What floats. */
+:root [class*="tooltip-module_popup"] {
+	font: 400 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	border: 0;
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
+	box-shadow: var(--studio-lift);
+}
+
+:root
+	:is(
+		[class*="menu-module_popup"],
+		[class*="dropdown-module_popup"],
+		[class*="suggestions-module_popup"],
+		[class*="popover-module_popup"],
+		[class*="modal-module_popup"],
+		[class*="search-dialog-module_popup"]
+	) {
+	border-color: transparent;
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-raised);
+}
+
+:root :is([class*="modal-module_popup"], [class*="search-dialog-module_popup"]) {
+	border-radius: 20px;
+}
+
+:root [class*="menu-module_popup"] {
+	padding: 4px;
+	min-inline-size: 11rem;
+}
+
+:root [class*="menu-module_item"] {
+	min-block-size: 32px;
+	padding-inline: 8px;
+}
+
+/* Fields. */
+:root
+	:is(
+		[class*="input-module_control"],
+		[class*="text-area-module_textarea"],
+		[class*="search-module_root"],
+		[class*="dropdown-trigger-module_trigger"]:not([data-variant="ghost"])
+	) {
+	border-color: transparent;
+	border-radius: var(--studio-corner);
+	background: var(--semantic-color-background-fill-secondary);
+}
+
+/* Its words begin where a row's do, and what is said over either. */
+:root
+	:is([class*="input-module_control"], [class*="text-area-module_textarea"]):not(
+		[class*="search-module_root"] *,
+		[class*="_rows_row"] *
+	) {
+	padding-inline: 12px;
+}
+
+:root [class*="card-module_root"]:any-link {
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-pane);
+	box-shadow: var(--studio-lift);
+}
+
+:root :is([class*="notice-module_root"], [class*="code-snippet-module_root"], [class*="file-card-module_root"]) {
+	border-radius: var(--studio-pane-radius);
+}
+
+:root [class*="code-snippet-module_root"] {
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--studio-edge);
+}
+
+/* A thing shown in a conversation: a row with air in it, its icons no larger than its words, the same room at either
+ * end. The card's own sums place its button by these two sizes. */
+:root [class*="file-card-module_root"] {
+	--semantic-dimension-size-icon: 1rem;
+	--semantic-dimension-size-medium: 2.5rem;
+	--semantic-color-border-secondary: var(--studio-hair);
+	--semantic-color-icon-primary: var(--semantic-color-icon-secondary);
+}
+
+:root [class*="file-card-module_actions"] > [data-icon-button]::before {
+	inline-size: 1.75rem;
+	block-size: 1.75rem;
+}
+
+/* A compact button is smaller than the card's sums take it for. */
+:root [class*="file-card-module_actions"]:has(> [data-density="compact"]:last-child) {
+	margin-inline-end: calc((var(--semantic-dimension-size-icon) - var(--semantic-dimension-size-small)) / 2);
+}
+
+:root [class*="file-card-module_actions"] > [data-icon-button]:hover {
+	color: var(--studio-ink);
+}
+
+/* A line that opens lights up a little past its words, never as far as the pane's edge. */
+:root [class*="ticker-module_line"]::before {
+	inset-inline: -10px;
+	border-radius: var(--studio-corner);
+}
+
+/* A quote is a line beside it. */
+:root [class*="blockquote-module_root"] {
+	padding-inline-start: 16px;
+	border-inline-start: 2px solid var(--studio-hair);
+	color: var(--semantic-color-text-secondary);
+}
+
+:root [class*="blockquote-module_root"]::before {
+	content: none;
+}
+
+/* Lists of rows: one card, a hairline between two. */
+:root ul[class*="_rows_list"] {
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: var(--semantic-color-background-surface);
+	overflow: clip;
+}
+
+/* What stands in the title bar is one size. */
+:root [data-plugins-link] {
+	gap: 6px;
+	font: 500 var(--studio-text) / 18px var(--semantic-font-family-ui);
+}
+
+:root [data-plugins-link] [data-plugins-count] {
+	font-size: var(--studio-small);
+}
+
+:root [data-plugins-link] svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+/* The person's name is no link among links. */
+:root [data-account]:not([data-standalone-phone-bar] *) {
+	--semantic-color-text-link: var(--semantic-color-text-secondary);
+	color: var(--semantic-color-text-secondary);
+	font: 500 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	min-block-size: 28px;
+	/* As far from the face before it as the icons are from each other. */
+	padding-inline: 8px 12px;
+}
+
+:root [data-account]:hover {
+	color: var(--studio-ink);
+}
+
+/* Two lists one after the other are one. */
+:root ul[class*="_rows_list"]:has(+ ul[class*="_rows_list"]) {
+	border-end-start-radius: 0;
+	border-end-end-radius: 0;
+}
+
+:root ul[class*="_rows_list"] + ul[class*="_rows_list"] {
+	border-block-start: 1px solid var(--semantic-color-border-secondary);
+	border-start-start-radius: 0;
+	border-start-end-radius: 0;
+}
+
+:root ul[class*="_rows_list"] [class*="_rows_row"] {
+	--row-start: 12px;
+	padding-inline-start: calc(var(--row-start) + var(--row-depth, 0) * var(--semantic-dimension-space-padding-large));
+}
+
+/* What stands beside a row, its "…" or its switch, keeps the room Pi gives it. */
+:root ul[class*="_rows_list"] [class*="_rows_row"]:not([data-more], [data-aside]) {
+	padding-inline-end: 12px;
+}
+
+/* A row that does something says so by its sign and its words: blue is where a link leads. */
+:root ul[class*="_rows_list"] [class*="_rows_row"][data-tone="action"] {
+	color: var(--studio-ink);
+}
+
+/* Its sign is grey, as every row's, and a menu's too. One with a colour of its own, what deletes or is on, keeps it. */
+:root ul[class*="_rows_list"] [class*="_rows_row"]:is([data-tone="action"], [data-tone="plain"]) [class*="_rows_icon"],
+:root [class*="menu-module_item"] [class*="menu-module_icon"] {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* What a setting is set to stands whole; the line that explains it goes round it. */
+:root [class*="_rows_row"][data-iconless]:has(> [class*="_rows_labelLines"] + [class*="_rows_end"]) {
+	grid-template-columns: minmax(0, 1fr) fit-content(60%);
+}
+
+/* Beside rows with an icon, a row without one starts its words where theirs do. */
+:root ul[class*="_rows_list"]:has([class*="_rows_row"]:not([data-iconless])) [class*="_rows_row"][data-iconless],
+:root
+	ul[class*="_rows_list"]:has([class*="_rows_row"]:not([data-iconless]))
+	+ ul[class*="_rows_list"]
+	[class*="_rows_row"][data-iconless] {
+	--row-start: calc(12px + var(--semantic-dimension-size-icon) + var(--semantic-dimension-space-gap-medium));
+}
+
+/* A long name in a menu ends in the row. */
+:root [class*="_menu_parts_row"] > [class*="_menu_parts_title"] {
+	flex-shrink: 1;
+	min-inline-size: 0;
+}
+
+/* A button in a row is a small raised key on it, its edge drawn whole. */
+:root [class*="_rows_row"] [class*="_rows_end"]:has(> [class*="button-module_root"]) {
+	overflow: visible;
+}
+
+:root [class*="_rows_row"] [class*="button-module_root"][data-hierarchy="secondary"]:not([data-icon-button]) {
+	--button-fill: var(--studio-raised);
+	--button-fill-hover: light-dark(#eaeae7, #2c2c31);
+	min-block-size: 28px;
+	padding-inline: 12px;
+	border-radius: var(--studio-corner);
+	box-shadow: var(--studio-lift);
+	font-size: var(--studio-text);
+}
+
+/*
+ * On a phone a button looks 36 high, as the cards and words around it are small, and answers a finger over 44: its
+ * `::after` reaches 4 past its upper and lower edge. No further, so that two over each other, never closer than Pi's
+ * 4, each keep all that is seen of them, and not sideways, where another button stands or the page would scroll. The
+ * text button beside one ("Decline") is of its height and type, so both stand on one line.
+ */
+@media (width < 48rem) {
+	:root
+		[class*="button-module_root"]:is(
+			[data-hierarchy="primary"],
+			[data-hierarchy="secondary"],
+			:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) ~ *,
+			:has(~ :is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]))
+		):not([data-icon-button], [class*="_rows_row"] *, [data-terminal-keys] *) {
+		min-block-size: 36px;
+		font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: -4px 0;
+		}
+	}
+
+	/* These stay large: they run from edge to edge, alone at the end of a sheet or a page, the one thing left to do
+	 * there. A thumb goes for them without looking, and at 36 so wide a bar would pass for a row or a field. */
+	:root
+		[class*="button-module_root"]:is(
+			[class*="stack-module_alignStretch"]:not([class*="stack-module_row"]) > *,
+			[class*="_make_step_foot"] > *,
+			[class*="_plugins_page_apply"] > *,
+			[class*="_defaults_act_continue"],
+			[class*="_first_run_trigger"],
+			[class*="_sign_in_form_wide"] > *,
+			[data-studio-ends]
+		):is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) {
+		min-block-size: 44px;
+		border-radius: var(--studio-pane-radius);
+		font-size: var(--studio-work);
+
+		&::after {
+			content: none;
+		}
+	}
+}
+
+/* An act in words alone ("Undo", "Close") is ink: blue is where a link leads. By no weight at all, so whoever gives one of
+ * these a colour of its own keeps it. */
+:where(
+		button[class*="button-module_root"][data-hierarchy="tertiary"]:is(
+				[data-semantic="information"],
+				[data-semantic="neutral"]
+			):not([data-icon-button])
+	) {
+	color: var(--semantic-color-text-primary);
+}
+
+/* The other answer beside a solid button ("Cancel", "Decline") is of its height and type. */
+:root
+	[class*="button-module_root"][data-hierarchy="tertiary"]:not([data-icon-button]):is(
+		:has(~ :is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button])),
+		:is([data-hierarchy="primary"], [data-hierarchy="secondary"]):not([data-icon-button]) ~ *
+	) {
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+}
+
+/* What acts on a whole list stands under its end, no wider than its words: across it, it would pass for one more row,
+ * and a heavy one. A phone's thumb gets the width. */
+:root [class*="_plugins_page_apply"] {
+	align-items: flex-end;
+	padding-block: 8px 0;
+	padding-inline: 0;
+}
+
+@media (width >= 48rem) {
+	:root [class*="_plugins_page_apply"] > button {
+		inline-size: auto;
+	}
+}
+
+:root [class*="_rows_heading"] {
+	padding-inline: 12px;
+	font-weight: 500;
+}
+
+/*
+ * An icon is 16 on a desk and grey, so that words lead: it takes the ink when it is pointed at, held open or in use.
+ */
+@media (width >= 48rem) {
+	:root :is([class*="button-module_root"], [data-icon-button], [class*="button-module_icon"]) > svg {
+		inline-size: 16px;
+		block-size: 16px;
+	}
+}
+
+:root [data-icon-button][data-hierarchy="tertiary"]:is([data-semantic="neutral"], [data-semantic="information"]) {
+	color: var(--semantic-color-icon-secondary);
+}
+
+:root
+	[data-icon-button][data-hierarchy="tertiary"]:is([data-semantic="neutral"], [data-semantic="information"]):is(
+		:hover,
+		:focus-visible,
+		[data-popup-open],
+		[aria-pressed="true"]
+	) {
+	color: var(--studio-ink);
+}
+
+/* Nothing here yet: said in the voice of the rest, not in a title's. */
+:root [class*="empty-state-module_root"] {
+	gap: 12px;
+	padding-block-start: 24px;
+}
+
+:root [class*="empty-state-module_illustration"] svg {
+	inline-size: 24px;
+	block-size: 24px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+:root [class*="empty-state-module_body"] {
+	gap: 12px;
+}
+
+/* With a picture over them its words are in the middle too, where they are all there is on a page. */
+:root [class*="empty-state-module_root"]:has(> [class*="empty-state-module_illustration"]) {
+	text-align: center;
+
+	& > [class*="empty-state-module_body"] {
+		justify-items: center;
+	}
+}
+
+:root [class*="empty-state-module_description"] {
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+}
+
+/* One of a few lists: the one shown in ink over an ink line, the others quiet. */
+:root [class*="tabs-module_tab__"] {
+	color: var(--semantic-color-text-secondary);
+}
+
+:root [class*="tabs-module_tab__"]:is([data-active], :hover) {
+	color: var(--studio-ink);
+}
+
+:root [class*="tabs-module_indicator__"] {
+	background: var(--studio-ink);
+}
+
+/* What a plugin goes between with tabs of its own (README): the tabs of a session's views (`strip.module.css`), and over
+ * panes those of Coding's (`tabs.module.css`). */
+:root [data-studio-tabs] {
+	& [class*="tabs-module_list__"] {
+		gap: 4px;
+		border: 0;
+	}
+
+	& [class*="tabs-module_indicator__"],
+	& [class*="tabs-module_tab__"]::after {
+		display: none;
+	}
+
+	& [class*="tabs-module_tab__"] {
+		min-block-size: 38px;
+		margin: 0;
+		padding: 0 12px;
+		border-radius: var(--studio-corner);
+		font: 500 14px / 20px var(--semantic-font-family-ui);
+		letter-spacing: -0.006em;
+	}
+
+	& [class*="tabs-module_tab__"][data-active] {
+		background: var(--semantic-color-background-fill-secondary);
+	}
+
+	@media (width >= 48rem) {
+		& [class*="tabs-module_list__"] {
+			gap: 2px;
+		}
+
+		& [class*="tabs-module_tab__"] {
+			min-block-size: 28px;
+			font-size: var(--studio-text);
+		}
+	}
+}
+
+@media (width >= 48rem) {
+	:root [data-studio-panes] [data-studio-tabs] [class*="tabs-module_tab__"][data-active] {
+		background: var(--studio-raised);
+		box-shadow: var(--studio-lift);
+	}
+}
+
+/*
+ * A page of its own is called as every app calls its own: its name in a title's type at the list's edge, without the
+ * picture that brought the person here. What is one of several, a place or a thing, keeps the picture that says which
+ * kind it is, on the edge of the lists under it.
+ */
+:root [data-things-head]:not([data-settings-drawer-head]) {
+	padding-inline: 0;
+}
+
+:root [class*="_plugins_page_up"] ~ [class*="_plugins_page_head"] {
+	margin-block: 4px 12px;
+
+	& > [class*="_plugins_page_headText"] {
+		display: grid;
+		gap: 4px;
+	}
+}
+
+:root :is([data-coding-inbox] [data-things-head], [class*="_plugins_page_page"] > [class*="_plugins_page_head"]) {
+	box-sizing: border-box;
+	align-items: center;
+	min-block-size: 44px;
+	padding: 0;
+
+	& > :is([class*="_thing_settings_kindIcon"], [class*="_plugins_page_icon"]),
+	& [class*="_thing_settings_line"] {
+		display: none;
+	}
+
+	& :is(h1, h2) {
+		font: var(--semantic-typography-heading-app-2);
+		letter-spacing: -0.018em;
+	}
+
+	/* How it stands, at the end of the same line; one plugin's page says there what it is, under the name. */
+	&:not([class*="_plugins_page_up"] ~ *) > [class*="_plugins_page_headText"] {
+		flex-flow: row wrap;
+		align-items: baseline;
+		justify-content: space-between;
+	}
+}
+
+:root [class*="_plugins_page_app"]:has(> [class*="_plugins_page_page"]) {
+	padding: 16px;
+}
+
+@media (width >= 48rem) {
+	:root :is([data-coding-inbox] [data-things-head], [class*="_plugins_page_page"] > [class*="_plugins_page_head"]) {
+		margin-block: 16px 8px;
+	}
+}
+
+/* Its own text begins with the name that stands at the top. */
+:root [data-chrome-plugin-text="readme"] > [data-text-context] > h1:first-child {
+	display: none;
+}
+
+/* What a person may press as it stands, a suggestion or a filter: a control's height and corners. */
+:root [class*="chip-module_root"][data-variant="soft"]:is(button, a) {
+	min-block-size: 28px;
+	border-radius: var(--studio-corner);
+}
+
+/* What went wrong, wherever Pi or a plugin says it (`ErrorLine`): a thin red sign by the first line, and the words in ink,
+ * whole. */
+:root [data-error-line] {
+	display: flex;
+	gap: 6px;
+	color: var(--semantic-color-text-primary);
+	text-align: start;
+}
+
+/* A ring with a stroke and a dot in it: a plugin's CSS holds no picture. 14 in the 16 an icon has. */
+:root [data-error-line]::before {
+	--sign: var(--semantic-color-icon-negative);
+	content: "";
+	flex: none;
+	box-sizing: border-box;
+	inline-size: 14px;
+	block-size: 14px;
+	/* The first line's height less the ring's 14, half above it. */
+	margin-block-start: calc((1lh - 14px) / 2);
+	margin-inline: 1px;
+	border: 1.25px solid var(--sign);
+	border-radius: var(--semantic-dimension-radius-full);
+	background:
+		linear-gradient(var(--sign), var(--sign)) center 2.5px / 1.25px 4px no-repeat,
+		linear-gradient(var(--sign), var(--sign)) center 7.75px / 1.25px 1.25px no-repeat;
+}
+
+/* A switch answers the pointer as everything else does. */
+:root [class*="switch-module_root"]:not([data-disabled]):hover::before {
+	filter: brightness(0.93);
+}
+
+:root[data-color-scheme="dark"] [class*="switch-module_root"]:not([data-disabled]):hover::before {
+	filter: brightness(1.15);
+}
+
+/* What the composer is set to: each a control's height, whatever is in it. */
+:root [data-coding-here] {
+	inline-size: 28px;
+	block-size: 28px;
+	border-radius: var(--studio-corner);
+}
+
+:root [class*="dropdown-trigger-module_trigger"][data-variant="ghost"][data-density="compact"] {
+	min-block-size: 28px;
+}
+
+/* The keyboard's focus is a ring just inside the edge of what it is on, so nothing around it cuts it off. */
+:root
+	:is(
+		button,
+		[role="button"],
+		[role="tab"],
+		[role="combobox"],
+		[class*="button-module_root"],
+		[class*="chip-module_root"]
+	):focus-visible {
+	outline-offset: -2px;
+}
+
+/* A sheet takes the focus as it opens, for the keys to be its own: what is focused in it says so, not all of it. */
+:root
+	:is(
+		[role="dialog"],
+		[role="alertdialog"],
+		[class*="modal-module_popup"],
+		[class*="drawer-module_popup"]
+	):focus-visible {
+	outline: 0;
+}
+
+/* A finger's size for what is pressed beside the words a person writes; a small icon in
+ * a conversation keeps its size and takes the finger from above and below it, never from the icon beside it. */
+@media (width < 48rem) {
+	:root [data-coding-here] {
+		inline-size: 36px;
+		block-size: 36px;
+	}
+
+	:root button[class*="chip-module_root"]:not([data-coding-here]) {
+		min-block-size: 36px;
+	}
+
+	/* A row of any list that opens over the page: a menu, a model, who or what an "@" can mean. */
+	:root
+		:is(
+			[class*="menu-module_item"],
+			[class*="suggestions-module_item"],
+			[class*="dropdown-list-module_item"]:is([role="option"], [role="menuitem"])
+		) {
+		min-block-size: 44px;
+	}
+
+	/* What stands in a line of words or in the bar, as high to the finger as anything else. */
+	:root :is([class*="_coding_whereTrigger"], [data-sessions-location], [class*="_top_bar_compact"]) {
+		position: relative;
+	}
+
+	:root :is([class*="_coding_whereTrigger"], [data-sessions-location])::after {
+		content: "";
+		position: absolute;
+		inset: -12px -4px;
+	}
+
+	/* A thing's own name, which a press renames. */
+	:root [data-things-head] [data-things-rename-open] {
+		position: relative;
+	}
+
+	:root [data-things-head] [data-things-rename-open]::after {
+		content: "";
+		position: absolute;
+		inset: -12px 0 -10px;
+	}
+
+	:root [class*="_top_bar_compact"]::after {
+		content: "";
+		position: absolute;
+		inset: -6px -2px;
+	}
+
+	:root
+		:is([data-transcript], [data-composer], [data-code-snippet], [data-sheet-frame])
+		button[data-icon-button][data-density="compact"]::after {
+		content: "";
+		position: absolute;
+		inset: -10px 0;
+	}
+}
+
+/* What an answer offers is quiet, and still seen. */
+:root [data-transcript-answer-foot] [data-icon-button]:not(:hover, :focus-visible, :active) {
+	opacity: 0.75;
+}
+
+/* What stands around rows starts where their words do: the notes under them, the titles over them, a plugin's own
+ * pages. */
+:root
+	:is(
+		[class*="_rows_note"]:not([class*="_rows_noteText"], [class*="_rows_noteIcon"]),
+		[class*="_row_sheet_note"],
+		[class*="_me_sections_failure"],
+		[class*="_plugins_page_markdown"],
+		[class*="_plugins_page_root"],
+		[class*="_plugins_page_lines"],
+		[data-chrome-plugins-last-apply-sheet] p
+	) {
+	padding-inline: 12px;
+}
+
+:root [data-things-share-actions] h3,
+:root [data-device-link] a[class*="link-module_root"],
+:root [class*="_thing_settings_face"] :is([class*="empty-state-module_root"], [data-radius-remote-offer]) {
+	padding-inline-start: 12px;
+}
+
+:root :is([class*="_thing_settings_up"], [class*="_plugins_page_up"]) {
+	margin-inline-start: 6px;
+}
+
+:root [class*="_me_modal_route_paneHead"] {
+	padding-inline-start: calc(var(--semantic-dimension-space-padding-xxx-large) + 6px);
+}
+
+/* A list on a phone ends where the page's others do: there is no scrollbar there to keep clear of. */
+@media (width < 48rem), (pointer: coarse) {
+	:root :is([data-things-share-list], [data-me-shown]) {
+		padding-inline-end: 0;
+	}
+}
+
+/* A heading has its own room over it, and none more: the next group is as near as in every other list. */
+:root [data-keys-group] + [data-keys-group] {
+	margin-block-start: 0;
+}
+
+:root [data-things-share-actions] > h3 {
+	margin-block-end: -24px;
+}
+
+/* Beside a link to give away all stands in the middle, the ways to a name for this Pi too. */
+:root [data-things-invite] [data-public-address-offer] {
+	align-items: center;
+}
+
+/* A question's words are on one edge, what follows from its answer too. */
+:root [data-things-confirm] [class*="_rows_note"] {
+	padding-inline: 0;
+}
+
+/* A solid button's edge is its fill's, which stands on the rows' own. */
+:root [class*="_add_plugin_buttons"] {
+	padding-inline: 0;
+}
+
+/*
+ * A field in a row. Filled, it is the row's value, in ink as it can be changed where a value that can't is grey; empty,
+ * it is a quiet slot. It is a field to look at while it is pointed at or written in, as far from the row's end as from
+ * its sides.
+ */
+:root [class*="_rows_row"] input:is([class*="_rows_input"], [class*="input-module_control"]) {
+	block-size: 30px;
+	padding: 0 8px;
+	border: 0;
+	border-radius: var(--studio-corner);
+	outline: 0;
+	background: transparent;
+	box-shadow: none;
+	color: var(--studio-ink);
+	font-size: var(--studio-text);
+	text-align: end;
+	text-overflow: ellipsis;
+	transition: background-color var(--studio-quick);
+}
+
+:root [class*="_rows_row"] input:is([class*="_rows_input"], [class*="input-module_control"]):last-child {
+	margin-inline-end: -8px;
+}
+
+/* A name needs no more. */
+:root [class*="_rows_row"] [class*="_rows_end"] > input[class*="input-module_control"] {
+	max-inline-size: 18rem;
+	margin-inline-start: auto;
+}
+
+/* Which reaches past the words' own end. */
+:root [class*="_rows_row"] :is([class*="_rows_end"], [class*="_rows_inputEnd"]):has(> input) {
+	overflow: visible;
+}
+
+:root
+	[class*="_rows_row"]
+	input:is([class*="_rows_input"], [class*="input-module_control"]):is(:hover, :focus, :placeholder-shown) {
+	background: light-dark(rgb(22 22 20 / 0.045), rgb(255 255 255 / 0.055));
+}
+
+:root [class*="_rows_row"] input:is([class*="_rows_input"], [class*="input-module_control"]):focus {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* A finger's size; and at less than 16 an iPhone would zoom in on it. */
+@media (width < 48rem) {
+	:root [class*="_rows_row"] input:is([class*="_rows_input"], [class*="input-module_control"]) {
+		block-size: 38px;
+		font-size: 1rem;
+	}
+}
+
+/* Pi's one icon in lines, and those of a drawn answer, as thin as all others (`thin.mjs`). */
+:root [data-coding-here-glyph="share"] > svg {
+	stroke-width: 60px; /* Of its own 897: 1.15 as it stands there. */
+}
+
+:root svg.lucide {
+	stroke-width: 1.5px;
+}

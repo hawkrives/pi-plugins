@@ -1,0 +1,274 @@
+.apps {
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	isolation: isolate;
+}
+
+.lifted {
+	position: absolute;
+	z-index: -1;
+	inset-block: 0;
+	left: 0;
+	border-radius: var(--studio-corner);
+	background: light-dark(rgb(22 22 20 / 0.075), rgb(255 255 255 / 0.11));
+	opacity: 0;
+	/* Every tab is as wide, so the card glides by transform alone, which the browser draws also while the page that
+	 * opens keeps it busy. */
+	transition:
+		transform var(--studio-glide),
+		opacity var(--studio-quick);
+}
+
+.lifted[data-on] {
+	opacity: 1;
+}
+
+.app {
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 4px;
+	inline-size: 68px;
+	block-size: 48px;
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-icon-secondary);
+	text-decoration: none;
+	transition: color var(--studio-quick);
+}
+
+.app:is(:hover, [aria-current]) {
+	color: var(--studio-ink);
+}
+
+.app:focus-visible,
+.needs:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.app > svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+/* What is no app's stands after them, as an app does: its icon alone. */
+.global {
+	position: relative;
+	display: grid;
+	place-content: center;
+	justify-items: center;
+	gap: 4px;
+	inline-size: 68px;
+	block-size: 48px;
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-icon-secondary);
+	text-decoration: none;
+	transition: color var(--studio-quick);
+}
+
+.global > svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.global:is(:hover, [aria-current]) {
+	color: var(--studio-ink);
+}
+
+.global:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* A long name is cut: every app is as wide, which the card under the one shown relies on. */
+.label {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	overflow: hidden;
+	padding-inline: 2px;
+	font: 500 var(--studio-small) / 14px var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.dot {
+	position: absolute;
+	inset-block-start: 5px;
+	inset-inline-end: calc(50% - 9px);
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: 50%;
+	background: var(--studio-coral);
+	box-shadow: 0 0 0 2px var(--studio-ground);
+}
+
+/* The Inbox at a phone's head, beside the person, with how many wait in it. */
+.inbox {
+	position: relative;
+	display: grid;
+	place-items: center;
+	inline-size: 44px;
+	block-size: 44px;
+	color: var(--semantic-color-icon-secondary);
+	-webkit-tap-highlight-color: transparent;
+}
+
+.inbox > svg {
+	inline-size: 22px;
+	block-size: 22px;
+}
+
+.inbox[aria-current] {
+	color: var(--studio-ink);
+}
+
+.inbox:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+	border-radius: var(--studio-corner);
+}
+
+.count {
+	position: absolute;
+	inset-block-start: 4px;
+	inset-inline-start: calc(50% + 3px);
+	box-sizing: border-box;
+	min-inline-size: 18px;
+	block-size: 18px;
+	padding-inline: 4px;
+	border-radius: 9px;
+	background: var(--studio-coral);
+	box-shadow: 0 0 0 2px var(--studio-ground);
+	color: #161615;
+	font: 600 var(--studio-small) / 18px var(--semantic-font-family-ui);
+	font-variant-numeric: tabular-nums;
+	text-align: center;
+}
+
+.person[class] {
+	inline-size: 44px;
+	block-size: 44px;
+}
+
+.person[class]:focus-visible {
+	border-radius: 50%;
+}
+
+/* A mark on the ground in light as in dark, where Pi's own is the ground's colour. */
+.person [data-person-initial] {
+	inline-size: 28px;
+	block-size: 28px;
+	background: light-dark(rgb(22 22 20 / 0.1), rgb(255 255 255 / 0.14));
+	color: var(--studio-ink);
+	font-weight: 600;
+}
+
+/* With the bar's own 4, its words begin where the page's do. */
+.page {
+	padding-inline-start: 8px;
+}
+
+.needs {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 6px;
+	block-size: 28px;
+	padding: 0 8px 0 2px;
+	border: 0;
+	border-radius: var(--studio-corner);
+	background: none;
+	color: var(--studio-ink);
+	font: 500 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	letter-spacing: -0.006em;
+	white-space: nowrap;
+	cursor: pointer;
+	animation: come 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards;
+}
+
+.needs:hover {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.needs:active {
+	scale: 0.97;
+}
+
+/* Pi keeps half of the bar for a title, which in a window of a laptop's width left the person two letters of their name. The
+ * session's needs only what stands over the sidebar and a few words more. */
+@media (width >= 48rem) {
+	:root:root:root [data-title-bar] [class*="_title_bar_bounded"] {
+		max-inline-size: max(50%, 100% - 22rem);
+	}
+
+	:root [data-title-bar] [data-account] {
+		flex: none;
+	}
+}
+
+/* In a narrow window who needs the person is the creature alone, as on a phone. */
+@media (48rem <= width < 62rem) {
+	.needs {
+		padding: 0 2px;
+	}
+
+	.needs > span:last-child {
+		display: none;
+	}
+
+	/* So is that a plugin changed: its sign, as on a phone. */
+	:root [data-title-bar] [data-plugins-link] {
+		gap: 0;
+		padding-inline: 6px;
+		font-size: 0;
+	}
+}
+
+/* A phone's way to the list: as large as the icons in the bar at its foot. A host's shared bar has the host's own look. */
+[data-title-bar]:not([data-shared-phone-bar]) [data-coding-rail-open] > svg {
+	inline-size: 24px;
+	block-size: 24px;
+}
+
+[data-title-bar] [data-coding-rail-open][data-icon-button][data-hierarchy][data-semantic]:is(:active, :focus-visible) {
+	color: var(--studio-blue);
+}
+
+/* What the chrome has to say stands beside what needs the person. Pi takes an empty one out of the row, and Safari
+ * leaves it out once there is something in it. */
+[data-title-bar] [class*="_top_bar_statuses"]:has([data-plugins-link], [data-connection]) {
+	position: static;
+}
+
+@keyframes come {
+	from {
+		opacity: 0;
+		translate: 8px 0;
+	}
+}
+
+@media (width < 48rem) {
+	.needs {
+		justify-content: center;
+		inline-size: 44px;
+		block-size: 44px;
+		padding: 0;
+	}
+
+	/* A note of what was done has the bar to itself (`done.module.css`). */
+	:root:has([data-tung-done]) .needs {
+		visibility: hidden;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.lifted {
+		transition: none;
+	}
+
+	.needs {
+		animation: none;
+	}
+}

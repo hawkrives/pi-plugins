@@ -19,6 +19,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.
 - [`titles/`](titles/README.md): a small model names a new session from its first message, or one you ask it to.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
+- [`studio/`](studio/README.md): simpler navigation, a calmer look, a Home that shows what needs you, and a creature for every session. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 
 ## Install
 

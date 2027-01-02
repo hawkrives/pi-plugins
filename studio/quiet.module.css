@@ -1,0 +1,224 @@
+/* Quiet lines in a conversation (`quiet.tsx`), the runs of them, and the rows that take no room (`quiet-rows.ts`). What Pi
+ * draws is found by its data attributes and by where it stands, and what a plugin draws by the marks in the README. */
+
+/* Pi draws a message in a bubble under its sender's name: here it is a line of its own, and what it says under it. */
+:root:root [data-transcript-user]:has(> * > [data-studio-said]) {
+	display: block;
+}
+
+:root:root [data-transcript-user] > [class*="_rows_bubble"]:has(> [data-studio-said]) {
+	display: block;
+	max-inline-size: none;
+	padding: 0;
+	border-radius: 0;
+	background: none;
+	scale: none;
+}
+
+:root:root [class*="_rows_bubble"]:has(> [data-studio-said="folded"]) > :not([data-studio-said]) {
+	display: none;
+}
+
+/* Its time is in the line, and the whole of it is there: nothing is left to show more of. */
+:root:root
+	[class*="_rows_bubble"]:has(> [data-studio-said="open"])
+	> :is([class*="message-module_info"], [class*="message-module_toggle"]):is(
+		:has(> time),
+		:has(> button[aria-controls])
+	):not([data-studio-said]) {
+	display: none;
+}
+
+:root:root [class*="_rows_bubble"]:has(> [data-studio-said="open"]) > [id]:not([data-studio-said]) {
+	max-block-size: none;
+	margin-block: 4px;
+	padding: 8px 12px;
+	border-radius: var(--semantic-dimension-radius-medium);
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-primary);
+	overflow-wrap: anywhere;
+	mask-image: none;
+}
+
+/* The room Pi keeps for the time in the last line of the words. */
+:root:root [class*="_rows_bubble"]:has(> [data-studio-said="open"]) > [id] ::after {
+	content: none;
+}
+
+.line {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-inline-size: 0;
+}
+
+.press {
+	position: relative;
+	display: flex;
+	align-items: center;
+	min-inline-size: 0;
+	max-inline-size: 100%;
+	min-block-size: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-secondary);
+	text-align: start;
+	white-space: pre;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+/* It answers a finger past its edges. */
+.press::after,
+.way::after {
+	content: "";
+	position: absolute;
+	inset: -8px;
+}
+
+.press > svg {
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+	color: inherit;
+}
+
+.press > svg:first-child {
+	margin-inline-end: 8px;
+}
+
+.press > svg:last-child {
+	margin-inline-start: 4px;
+	transition: rotate var(--studio-quick);
+}
+
+.press[aria-expanded="true"] > svg:last-child {
+	rotate: 180deg;
+}
+
+.words[class] {
+	min-inline-size: 0;
+	overflow: hidden;
+	color: inherit;
+	font: inherit;
+	text-overflow: ellipsis;
+}
+
+.time {
+	flex: none;
+	font-variant-numeric: tabular-nums;
+}
+
+.clock[class] {
+	color: inherit;
+	font: inherit;
+}
+
+/* The way to who sent it, at the end of its line. */
+.way {
+	position: relative;
+	flex: none;
+	margin-inline-start: auto;
+	padding: 0;
+	border: 0;
+	border-radius: var(--semantic-dimension-radius-small);
+	background: none;
+	color: var(--semantic-color-text-primary);
+	font: var(--semantic-typography-ui-secondary);
+	font-weight: 500;
+	text-decoration: none;
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+}
+
+@media (hover: hover) {
+	.press:hover {
+		color: var(--semantic-color-text-primary);
+	}
+
+	.way:hover {
+		text-decoration: underline;
+	}
+}
+
+:is(.press, .way):focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+/* Unfolded they stand closer than what is said around them, a little further in. */
+:root [data-studio-in-run] > :not([data-studio-run]) {
+	margin-inline-start: 24px;
+}
+
+/* A run of them is the one line over its first row. The rows stay where they are, without height, as Pi finds the
+ * reader's place by them. */
+:root [data-studio-tucked]:not(:has(> [data-studio-run])) {
+	padding-block: 0;
+}
+
+:root:root:root:root [data-studio-tucked] > :not([data-studio-run]) {
+	display: none;
+}
+
+:root [data-studio-in-run] > [data-studio-run] {
+	margin-block-end: 16px;
+}
+
+@media (width >= 48rem) {
+	:root [data-studio-in-run] > [data-studio-run] {
+		margin-block-end: 4px;
+	}
+
+	:root [data-studio-in-run] {
+		padding-block: 2px;
+	}
+
+	:root [data-studio-in-run]:has(> [data-studio-run]) {
+		padding-block-start: 8px;
+	}
+
+	:root [data-studio-in-run]:not(:has(+ [data-studio-in-run])) {
+		padding-block-end: 8px;
+	}
+}
+
+/* What isn't the person's takes no room. No height rather than no row: the list finds the reader's place by where its rows
+ * stand. */
+:root:root:root [data-row-key][data-studio-no-room] {
+	block-size: 0;
+	padding-block: 0;
+	overflow: clip;
+	content-visibility: hidden;
+}
+
+/* On a phone a chat goes up and down alone: whatever in it is wider than the screen scrolls in itself, and can't make the
+ * list wider. Clipped at the rows' box, which is the screen's width there, so what sticks still does; the box holds what is
+ * placed by itself in a row too, which would widen the list past it. */
+@media (width < 48rem) {
+	:root [data-transcript-scroller] {
+		overflow-x: hidden;
+	}
+
+	:root [data-transcript-scroller] > * {
+		position: relative;
+		overflow-x: clip;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.press > svg:last-child {
+		transition: none;
+	}
+}
+
+/* An agent's own face stands before its name, on one line with it. */
+.face {
+	display: inline-block;
+	margin-inline-end: 6px;
+	vertical-align: middle;
+}

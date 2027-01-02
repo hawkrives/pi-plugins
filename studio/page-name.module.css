@@ -1,0 +1,44 @@
+/* A phone's bar has the page's name (`bar.tsx`): the page begins with what is on it, on the edge a chat has. */
+@media (width < 48rem) {
+	:root[data-studio-page] main [data-things-head] {
+		display: none;
+	}
+
+	/* What changed is the list right under it. */
+	:root[data-studio-page="plugins"] main {
+		& [class*="_plugins_page_head"] {
+			display: none;
+		}
+
+		& [class*="_plugins_page_app"][class] {
+			padding: 0 12px 16px;
+		}
+
+		& [class*="_plugins_page_head"] ~ :first-of-type:is([class*="_rows_heading"]) {
+			padding-block-start: 16px;
+		}
+	}
+
+	/* The sidebar's button is Coding's, and hidden here: it keeps no room before the name. */
+	:root[data-studio-page="inbox"] [data-title-bar-slot="items"] {
+		display: none;
+	}
+
+	:root[data-studio-page="inbox"] main {
+		& [class*="_coding_inset"] {
+			padding-inline: 12px;
+		}
+
+		& [data-coding-inbox] {
+			padding-block-start: 4px;
+		}
+	}
+
+	:root:root:root[data-studio-page="settings"] [data-frame] > main {
+		padding: 0 12px 16px;
+
+		& [data-things-head] + [class*="_rows_heading"] {
+			padding-block-start: 16px;
+		}
+	}
+}

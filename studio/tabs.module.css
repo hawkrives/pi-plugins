@@ -1,0 +1,177 @@
+/* On the ground over its pane: the tab in use lifted off it, as the sidebar's row in use is. */
+.band {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 2px;
+	block-size: 36px;
+	min-inline-size: 0;
+	padding-inline: 2px 4px;
+	padding-block-end: 4px;
+	box-sizing: border-box;
+}
+
+.tabs[class] {
+	display: flex;
+	flex: 0 1 auto;
+	min-inline-size: 0;
+}
+
+/* Room for what the tab in use casts, given back around it. */
+.row {
+	min-inline-size: 0;
+	margin: -4px;
+	padding: 4px;
+	overflow-x: auto;
+	scrollbar-width: none;
+}
+
+.row::-webkit-scrollbar {
+	display: none;
+}
+
+.list[class] {
+	flex: none;
+	flex-wrap: nowrap;
+	gap: 2px;
+	border: 0;
+}
+
+.tab {
+	--app-region: no-drag;
+	position: relative;
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	block-size: 28px;
+	max-inline-size: 240px;
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-text-secondary);
+	touch-action: none;
+	transition:
+		background-color var(--studio-quick),
+		box-shadow 240ms ease,
+		color var(--studio-quick);
+}
+
+.tab:hover:not([data-active]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	color: var(--studio-ink);
+}
+
+.tab[data-active] {
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+	color: var(--studio-ink);
+}
+
+.press[class] {
+	display: flex;
+	align-items: center;
+	align-self: stretch;
+	gap: 6px;
+	min-inline-size: 0;
+	margin: 0;
+	padding-block: 0;
+	padding-inline: 8px 12px;
+	color: inherit;
+	font: 500 var(--studio-text) / 18px var(--semantic-font-family-ui);
+	letter-spacing: -0.006em;
+}
+
+.press[class]:not(:last-child) {
+	padding-inline-end: 4px;
+}
+
+.press[class]::after {
+	content: none;
+}
+
+.press[class]:focus-visible {
+	outline: none;
+}
+
+.tab:has(> .press:focus-visible) {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+.title {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.tab[data-pane-pending] .title {
+	font-style: italic;
+}
+
+.icon {
+	display: inline-flex;
+	flex: none;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.icon svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+.unseen {
+	flex: none;
+	inline-size: 6px;
+	block-size: 6px;
+	margin-inline-end: 6px;
+	border-radius: 50%;
+	background: var(--studio-blue);
+}
+
+.close[class] {
+	flex: none;
+	inline-size: 22px;
+	block-size: 22px;
+	margin-inline-end: 4px;
+	color: inherit;
+}
+
+/* A tab not in use is as wide as its words; pointed at, its × comes over their end. */
+@media (hover: hover) {
+	.tab:not([data-active]) > .close {
+		position: absolute;
+		inset-inline-end: 0;
+		background: linear-gradient(to right, transparent, var(--studio-ground) 30%);
+		opacity: 0;
+	}
+
+	.tab:not([data-active]) > .press:not(:last-child) {
+		padding-inline-end: 12px;
+	}
+
+	.tab:not([data-active]):is(:hover, :focus-within) > .close {
+		opacity: 1;
+	}
+}
+
+.end {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+}
+
+.menu {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	margin-inline-start: auto;
+}
+
+/* Where a dragged tab would go. */
+.insert {
+	flex: none;
+	align-self: center;
+	inline-size: 2px;
+	block-size: 20px;
+	border-radius: 2px;
+	background: var(--studio-blue);
+}

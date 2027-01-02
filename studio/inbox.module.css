@@ -1,0 +1,229 @@
+/* Pi's Inbox in the lists' own measure: no box, who asks on a row's first line and what it is about under it, the time in
+ * one column at its end whether or not a row has a menu. What it does and says stays Pi's. */
+
+/* Its rows light up past their words, which stand under the page's title; the page, which scrolls, has the room. */
+:root :is([data-coding-inbox], [class*="_coding_splitScreen"]:has(> [data-coding-inbox])) {
+	--hosted-gutter: 12px;
+}
+
+:root [class*="_coding_splitScreen"]:has(> [data-coding-inbox]) {
+	margin-inline-start: -12px;
+}
+
+:root [data-coding-inbox] {
+	padding-inline-start: 12px;
+}
+
+:root [data-coding-inbox-list] > ul[class*="_rows_list"] {
+	inline-size: auto;
+	margin-inline: -12px;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	overflow: visible;
+}
+
+:root:root:root [data-coding-inbox-item] {
+	--inbox-icon: 20px;
+	/* A row of two lines is 52 high. */
+	padding: 9px 12px;
+	border: 0;
+	border-radius: var(--studio-corner);
+
+	& > [class*="stack-module_root"]:has(> [class*="_inbox_rowHeader"]) {
+		display: grid;
+		grid-template-columns: var(--inbox-icon) minmax(0, 1fr) auto;
+		gap: 1px 12px;
+	}
+
+	/* Taken back, it is a line as high as the others' first. */
+	& > [class*="stack-module_root"]:not(:has(> [class*="_inbox_rowHeader"])) {
+		min-block-size: 44px;
+	}
+
+	& [class*="_inbox_rowHeader"] {
+		display: contents;
+	}
+
+	/* Who asks, and where, on one line: where only shows whole. With no room beside the name it goes under it, out of sight. */
+	& [class*="_inbox_source"]:not([class*="_inbox_sourceText"]) {
+		grid-area: 1 / 1 / 2 / 3;
+		align-self: center;
+		position: relative;
+		display: flex;
+		flex-wrap: wrap;
+		align-content: flex-start;
+		column-gap: 8px;
+		block-size: 22px;
+		padding: 0 0 0 calc(var(--inbox-icon) + 12px);
+		overflow: hidden;
+	}
+
+	& [class*="_inbox_typeIcon"][class*="_inbox_typeIcon"] {
+		position: absolute;
+		inset: 0 auto 0 0;
+		display: grid;
+		place-items: center;
+		inline-size: var(--inbox-icon);
+		margin: 0;
+		padding: 0;
+		background: none;
+	}
+
+	& [class*="_inbox_typeIcon"] > svg {
+		inline-size: var(--inbox-icon);
+		block-size: var(--inbox-icon);
+	}
+
+	& [class*="_inbox_sourceText"] {
+		flex: 0 1 auto;
+		max-inline-size: 100%;
+		color: var(--studio-ink);
+		font: 500 var(--studio-work) / 22px var(--semantic-font-family-ui);
+		letter-spacing: -0.011em;
+	}
+
+	& [class*="_inbox_path"] {
+		flex: none;
+		max-inline-size: 100%;
+		margin-inline-start: -2px;
+		line-height: 22px;
+	}
+
+	& [class*="_inbox_path"]::before {
+		content: "· ";
+	}
+
+	/* What is asked, and how it ended. */
+	& [class*="_inbox_open"] {
+		display: block;
+		grid-area: 2 / 2 / 3 / 4;
+		min-block-size: 0;
+		color: var(--semantic-color-text-secondary);
+		font: 400 var(--studio-text) / 20px var(--semantic-font-family-ui);
+		letter-spacing: -0.003em;
+	}
+
+	& [class*="_inbox_open"] > * {
+		display: block;
+		font: inherit;
+		letter-spacing: inherit;
+	}
+
+	& [class*="_inbox_open"]:not(:has(> [class*="chip-module_root"])) > [class*="_inbox_summary"] {
+		font: 400 var(--studio-work) / 22px var(--semantic-font-family-ui);
+	}
+
+	/* It is over: a line to look up, with no mark that asks for the eye. */
+	& [class*="_inbox_open"]:has(> [class*="chip-module_root"]) > *,
+	& [class*="_inbox_open"] > [class*="chip-module_root"] > * {
+		display: inline;
+		min-block-size: 0;
+		padding: 0;
+		border: 0;
+		background: none;
+		box-shadow: none;
+		color: inherit;
+	}
+
+	& [class*="_inbox_open"] > [class*="chip-module_root"]::before {
+		content: "\00a0· ";
+	}
+
+	& [class*="_inbox_actions"] {
+		grid-area: 1 / 3;
+		align-self: center;
+		justify-items: end;
+		margin-block: -12px;
+		column-gap: 2px;
+		font-variant-numeric: tabular-nums;
+	}
+
+	& [class*="_inbox_more"] {
+		margin-inline-end: -12px;
+	}
+}
+
+/* A finger's row has its menu always, beside the time: one without keeps its place. */
+@media (width < 48rem), (hover: none), (pointer: coarse) {
+	:root:root:root [data-coding-inbox-item] {
+		& [class*="_inbox_more"] {
+			inline-size: 44px;
+			block-size: 44px;
+		}
+
+		& [class*="_inbox_actions"]:not(:has([class*="_inbox_more"])) {
+			/* The room of the dots others have there. */
+			padding-inline-end: 34px;
+		}
+	}
+}
+
+@media (width >= 48rem) {
+	:root:root:root [data-coding-inbox-item] {
+		--inbox-icon: 16px;
+	}
+}
+
+/* The two lists' names stand where the title does, and close under it. */
+:root [data-coding-inbox] [class*="_rows_heading"] {
+	padding: 12px 0 6px;
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+}
+
+:root:root:root [data-coding-inbox] [class*="_inbox_tabs"] {
+	--tab-inset: 0px;
+	--tab-start: 12px;
+}
+
+/* How many wait, as a word beside the name: the mark in the bar is the one that calls. */
+:root [data-coding-inbox-count] {
+	margin-inline-start: 0;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--studio-ink);
+	font: 500 var(--studio-small) / 20px var(--semantic-font-family-ui);
+	font-variant-numeric: tabular-nums;
+}
+
+/* With nothing in it, its one line stands where the first row would. */
+:root:root:root [data-coding-inbox-empty] {
+	inline-size: auto;
+	max-inline-size: none;
+	margin: 0;
+	padding: 12px 0;
+	align-items: flex-start;
+	justify-items: start;
+	text-align: start;
+
+	& > * {
+		align-items: flex-start;
+		justify-items: start;
+	}
+
+	& :is(h3) {
+		font: 500 var(--studio-work) / 22px var(--semantic-font-family-ui);
+	}
+}
+
+/* The first name comes with the first one answered: what waits stays where it is. */
+:root [data-coding-inbox] [class*="_rows_heading"]:not(:has([role="tablist"])) {
+	padding-block-end: 16px;
+}
+
+:root [data-coding-inbox-empty] svg {
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* An opened one: its way to the session is one of the words it stands among. Next and Previous come with a second. */
+:root [data-coding-inbox-detail] [class*="_inbox_path"] [class*="button-module_root"] {
+	min-block-size: 0;
+	padding: 0;
+	font: inherit;
+}
+
+:root
+	[class*="_inbox_navigation"]:has(> [data-coding-inbox-previous][aria-disabled="true"]):has(
+		> [data-coding-inbox-next][aria-disabled="true"]
+	) {
+	display: none;
+}

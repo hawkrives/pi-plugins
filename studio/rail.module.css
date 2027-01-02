@@ -1,0 +1,389 @@
+.rail {
+	--rail-step: 1.125rem;
+	--rail-group-gap: 12px;
+	position: relative;
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+	padding-inline: var(--rail-inset, 0px);
+	padding-block-end: 16px;
+	isolation: isolate;
+}
+
+/* The rows' first column is a creature's width; an icon in it keeps to its words' size. */
+.rail {
+	--semantic-dimension-size-icon: 1.25rem;
+}
+
+.rail :is([class*="_rail_lead"], [class*="_rail_chevron"]) > svg {
+	inline-size: 16px;
+	block-size: 16px;
+	margin: auto;
+}
+
+.rail ul {
+	gap: 0;
+}
+
+/* The lifted card, under the rows. */
+.card {
+	position: absolute;
+	z-index: -1;
+	inset-block-start: 0;
+	inset-inline: var(--rail-inset, 0px);
+	border-radius: var(--studio-corner);
+	background: var(--studio-raised);
+	box-shadow: var(--studio-lift);
+	opacity: 0;
+	pointer-events: none;
+	transition:
+		transform var(--studio-glide),
+		block-size var(--studio-glide),
+		opacity var(--studio-quick);
+}
+
+.card[data-on] {
+	opacity: 1;
+}
+
+.card[data-still],
+.rail:not(:hover, :focus-within) .card[data-still] {
+	transition: none;
+}
+
+/* A hair apart, so that what lights up under the pointer never runs into the row in use. */
+.rail [class*="_rail_line"],
+.top > * {
+	min-block-size: var(--studio-row-high);
+	margin-block: 2px;
+	border-radius: var(--studio-corner);
+}
+
+/* A row's end is one column: its time or who is awake in it, and in its place under the pointer its menu. */
+.rail [class*="_rail_end"] {
+	gap: 0;
+}
+
+.rail [class*="_rail_meta"]:not(:empty) {
+	margin-inline-start: 6px;
+}
+
+.rail [class*="_rail_access"] {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+/* What is said of a session stands right after its name, which is as wide as its words and cut before it. */
+.rail [class*="_rail_line"]:has(.sign):not(:has([class*="_rail_rename"])) {
+	grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, max-content) minmax(max-content, 1fr);
+}
+
+.rail :is([class*="_rail_end"], [class*="_rail_cell"], [class*="_rail_meta"]):has(.sign) {
+	display: flex;
+	flex: 1;
+	gap: 6px;
+	align-items: center;
+	margin-inline-start: 0;
+}
+
+.rail .sign {
+	display: grid;
+	flex: none;
+	margin-inline-end: auto;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.rail .sign svg {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+@media (width < 48rem) {
+	.rail [class*="_rail_touch"] {
+		min-block-size: var(--studio-row-high);
+		margin-inline-start: 4px;
+	}
+}
+
+@media (hover: hover) and (width >= 48rem) {
+	.rail [class*="_rail_cell"] {
+		position: relative;
+		/* The menu's room, kept at rest too: a long name ends where it did once the menu is there. */
+		min-inline-size: 26px;
+	}
+
+	.rail [class*="_rail_cell"] > [class*="_rail_reveal"] {
+		position: absolute;
+		inset-block: 0;
+		inset-inline-end: 0;
+	}
+
+	/* As wide as the menu that takes its place, so the name beside it stays as it is. */
+	.rail [data-coding-session-time] {
+		display: inline-block;
+		min-inline-size: 22px;
+		text-align: end;
+	}
+
+	/* A lock says something of the place, so it stands after its name, not at the end that gives way to the menu: the
+	 * name is as wide as its words, and cut before the lock, and the end has the rest of the row. */
+	.rail [class*="_rail_line"]:has([class*="_rail_access"]):not(:has([class*="_rail_rename"])) {
+		grid-template-columns: var(--semantic-dimension-size-icon) minmax(0, max-content) minmax(max-content, 1fr);
+	}
+
+	.rail [class*="_rail_access"] {
+		margin-inline-end: auto;
+	}
+
+	.inside {
+		margin-inline-end: 2px;
+	}
+
+	/* A session's end under the pointer: Archive, for its time and for its menu's button. */
+	.rail [class*="_rail_cell"]:has([data-studio-archive]) > [class*="_rail_reveal"] {
+		display: none;
+	}
+
+	.rail [class*="_rail_line"] [class*="_rail_cell"] > [class*="_rail_meta"]:has([data-studio-archive]) {
+		opacity: 1;
+	}
+
+	.rail
+		[class*="_rail_line"]:is(:hover, :has(:focus-visible), [data-popup-open])
+		[data-coding-session-time]:has(+ .away) {
+		visibility: hidden;
+	}
+
+	.rail [class*="_rail_line"] .away[class] {
+		position: absolute;
+		z-index: 1;
+		inset-block: 0;
+		inset-inline-end: -2px;
+		margin-block: auto;
+		opacity: 0;
+	}
+
+	.rail [class*="_rail_line"]:is(:hover, :has(:focus-visible), [data-popup-open]) .away[class] {
+		opacity: 1;
+	}
+}
+
+/* What Pi writes between the rows stands as the rows do: a group's name, and why a place is empty, its words where a
+ * row's would be. */
+.rail :is([class*="_rail_groupLabel"], [class*="_rail_quiet"]) {
+	min-block-size: var(--studio-row-high);
+	font: 500 var(--studio-row) / 20px var(--semantic-font-family-ui);
+	letter-spacing: inherit;
+}
+
+.rail [class*="_rail_quiet"] {
+	padding-inline-start: calc(
+		var(--rail-row-start) +
+		var(--rail-depth, 0) *
+		var(--rail-step, 0px) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-large)
+	);
+	font-weight: 400;
+}
+
+/* A place with nothing of one sort has its empty list all the same, which takes a gap for nothing. */
+.rail [data-coding-level] > ul:empty {
+	display: none;
+}
+
+/* A finger points at nothing, so Pi shows the fold there instead of what it is in the lead of. A session keeps its
+ * creature. */
+@media (hover: none) {
+	.rail [class*="_rail_foldLead"] > [class*="_rail_leadIcon"]:has([data-studio-creature]) {
+		display: inline-flex;
+	}
+
+	/* Its fold stands small before it, in the step its row is set in by. */
+	.rail [class*="_rail_foldLead"]:has([data-studio-creature]) > [class*="_rail_chevron"] {
+		position: absolute;
+		inset-inline-end: 100%;
+		display: inline-flex;
+		inline-size: 12px;
+		block-size: 12px;
+	}
+
+	.rail [class*="_rail_foldLead"]:has([data-studio-creature]) > [class*="_rail_chevron"] > svg {
+		inline-size: 14px;
+		block-size: 14px;
+		margin: -1px;
+		opacity: 0.55;
+	}
+}
+
+/* Its times read on the ground as they did on the page. */
+.rail [data-coding-session-time] {
+	color: var(--semantic-color-text-secondary);
+}
+
+/* The card is the row's fill now. */
+.rail [class*="_rail_line"]:has([data-active]) {
+	background: transparent;
+}
+
+.top {
+	display: flex;
+	flex-direction: column;
+	gap: 0;
+}
+
+/* New, a row like every other: its icon in their column, its words under theirs, its menu where theirs is. */
+.new {
+	position: relative;
+	display: flex;
+	align-items: center;
+	border-radius: var(--studio-corner);
+}
+
+@media (hover: hover) {
+	.new:hover:not([data-in-use]) {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+.rail .newSession[class][data-hierarchy][data-semantic]:not([data-icon-button]) {
+	flex: 1;
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: var(--studio-row-high);
+	padding-inline: var(--rail-row-start, 14px) 8px;
+	border-radius: inherit;
+	background: transparent;
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--studio-row) / 20px var(--semantic-font-family-ui);
+	letter-spacing: inherit;
+	scale: none;
+}
+
+.rail .new[data-in-use] .newSession[class][data-hierarchy][data-semantic]:not([data-icon-button]) {
+	color: var(--studio-ink);
+	font-weight: 500;
+}
+
+.new:is([data-in-use], :has(:focus-visible)) [data-studio-empty] {
+	background: color-mix(in oklab, var(--studio-blue) 14%, transparent);
+	color: var(--studio-blue);
+}
+
+/* A finger that opened the list where New comes to lie is not pointing at it. */
+@media (hover: hover) {
+	.new:hover [data-studio-empty] {
+		background: color-mix(in oklab, var(--studio-blue) 14%, transparent);
+		color: var(--studio-blue);
+	}
+}
+
+.newMore[class] {
+	margin-inline-end: 6px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+/* A phone's rows have theirs in the last 48. */
+@media (width < 48rem) {
+	.newMore[class] {
+		inline-size: 48px;
+		block-size: var(--studio-row-high);
+		margin-inline-end: 0;
+	}
+
+	.newMore[class] svg {
+		opacity: 0.55;
+	}
+}
+
+/* As a row's own menu: there while the row is pointed at, in use, or open. */
+@media (hover: hover) and (width >= 48rem) {
+	.new:not(:hover, :focus-within) > .newMore:not([data-popup-open]) {
+		opacity: 0;
+	}
+}
+
+/* An archived session has no creature: its name stands under Archive's. */
+.rail [data-coding-archived-row] [class*="_rail_line"] {
+	padding-inline-start: calc(
+		var(--rail-row-start) +
+		var(--semantic-dimension-size-icon) +
+		var(--semantic-dimension-space-control-gap-large)
+	);
+}
+
+/* What other parts add under New (Search, a plugin's): a row like the rows below. */
+.top > [data-icon-start] {
+	justify-content: flex-start;
+	gap: var(--semantic-dimension-space-control-gap-large);
+	min-block-size: var(--studio-row-high);
+	padding-inline: var(--rail-row-start, 14px) var(--rail-row-end, 8px);
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-text-secondary);
+	font: 400 var(--studio-row) / 20px var(--semantic-font-family-ui);
+	letter-spacing: inherit;
+}
+
+.top > [data-icon-start]:hover {
+	color: var(--studio-ink);
+}
+
+.top > [data-icon-start] svg {
+	inline-size: 16px;
+	block-size: 16px;
+	margin: auto;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.body {
+	display: flex;
+	flex-direction: column;
+	gap: 8px;
+}
+
+.section {
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.section:empty {
+	display: none;
+}
+
+.heading {
+	margin: 0;
+	padding-inline: var(--rail-row-start, 14px);
+	color: var(--semantic-color-text-secondary);
+	font: var(--semantic-typography-ui-tertiary);
+	font-weight: 500;
+}
+
+.lead {
+	display: inline-flex;
+}
+
+/* Who is awake in a folded place: small, side by side. */
+.inside {
+	display: inline-flex;
+	gap: 2px;
+	vertical-align: middle;
+}
+
+.inside > * {
+	border-radius: 5px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.card {
+		transition: none;
+	}
+}
+
+/* A phone shows every row's menu: there, but not in the way. */
+@media (width < 48rem) {
+	.rail [class*="_rail_touch"] svg {
+		color: var(--semantic-color-icon-secondary);
+		opacity: 0.55;
+	}
+}
