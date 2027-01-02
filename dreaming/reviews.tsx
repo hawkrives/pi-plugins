@@ -150,8 +150,19 @@ export function Reviews({ held }: { readonly held: Held }) {
 	);
 }
 
-const KINDS = { done: "suggestDone", trim: "suggestTrim", merge: "suggestMerge", clarify: "suggestClarify" } as const;
-const VERDICTS = { done: "verdictDone", partly: "verdictPartly", open: "verdictOpen" } as const;
+const KINDS = {
+	done: "suggestDone",
+	trim: "suggestTrim",
+	merge: "suggestMerge",
+	clarify: "suggestClarify",
+	obsolete: "suggestObsolete",
+} as const;
+const VERDICTS = {
+	done: "verdictDone",
+	partly: "verdictPartly",
+	obsolete: "verdictObsolete",
+	open: "verdictOpen",
+} as const;
 
 function One({ record }: { readonly record: ReviewRecord }) {
 	const { t } = useMessages(messages);

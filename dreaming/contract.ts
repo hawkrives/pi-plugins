@@ -119,7 +119,7 @@ export const ReviewRecord = obj({
 	error: str(),
 	/** The ideas it looked at. */
 	ideas: int(),
-	verdicts: arr(obj({ title: str(), verdict: oneOf("done", "partly", "open"), why: str() })),
+	verdicts: arr(obj({ title: str(), verdict: oneOf("done", "partly", "obsolete", "open"), why: str() })),
 	suggestions: arr(
 		obj({
 			kind: SuggestionKind,

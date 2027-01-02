@@ -166,16 +166,16 @@ const SettingsValue = dreamingPlugin.thingValue(DreamingKind, "settings", {
 		return { ...settings, review: { ...FIRST_SETTINGS.review, ...settings.review } };
 	},
 });
-// Version 2: a preview may list the facts it found. Version 3: the reviews of the ideas. Version 4: their questions. What was
-// stored still fits.
+// Version 2: a preview may list the facts it found. Version 3: the reviews of the ideas. Version 4: their questions. Version 5:
+// ideas that no longer apply. What was stored still fits.
 const MemoryValue = dreamingPlugin.thingValue(DreamingKind, "memory", {
-	version: 4,
+	version: 5,
 	schema: Memory,
 	empty: NO_MEMORY,
 	migrate: (old) => ({ ...NO_REVIEWS, ...(old as Memory) }),
 });
 const BoardValue = dreamingPlugin.thingValue(DreamingKind, "board", {
-	version: 4,
+	version: 5,
 	schema: Board,
 	empty: EMPTY_BOARD,
 	migrate: (old) => ({ ...EMPTY_BOARD, ...(old as Board) }),
@@ -480,7 +480,7 @@ async function reviewIdeas(
 					idea.sources.every((source) => repos.some((repo) => repo.source === source)),
 				);
 				await judge(read, repos, readerOf(env, repos, ctx));
-			} else await judge(wanted, [], { file: async () => undefined, diff: async () => undefined });
+			} else await judge(wanted, [], { file: async () => undefined });
 		}
 
 		async function clarifyAll(): Promise<void> {

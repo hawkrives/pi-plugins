@@ -24,7 +24,6 @@ export type Repo = {
 /** Reads code as main has it; `undefined` when it isn't there or isn't text. */
 export type Reader = {
 	file(source: string, path: string): Promise<string | undefined>;
-	diff(source: string, commit: string): Promise<string | undefined>;
 };
 
 const COMMITS = 300;
@@ -103,7 +102,7 @@ export async function readRepo(env: ExecutionEnv, source: string, since: number,
 	return { source, head, commits, files };
 }
 
-/** Reads the code of `repos`: only files and commits they list. */
+/** Reads the code of `repos`: only files they list. */
 export function readerOf(env: ExecutionEnv, repos: readonly Repo[], context: Context): Reader {
 	const byPath = new Map(repos.map((repo) => [repo.source, repo]));
 	const read = async (source: string, args: readonly string[]) => {
@@ -120,10 +119,6 @@ export function readerOf(env: ExecutionEnv, repos: readonly Repo[], context: Con
 			const repo = byPath.get(source);
 			if (repo === undefined || !repo.files.has(path)) return undefined;
 			return read(source, ["file", "show", "-r", repo.head, `root-file:${JSON.stringify(path)}`]);
-		},
-		diff: async (source, commit) => {
-			if (!byPath.get(source)?.commits.some((each) => each.commit === commit)) return undefined;
-			return read(source, ["diff", "--git", "-r", commit]);
 		},
 	};
 }

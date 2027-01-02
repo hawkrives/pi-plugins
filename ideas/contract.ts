@@ -102,8 +102,9 @@ export type Content = Static<typeof Content>;
 export const Evidence = obj({ part: str(), source: str(), path: str(), quote: str() });
 export type Evidence = Static<typeof Evidence>;
 
-/** `done`: it is there already. `trim`: part of it is. `merge`: one idea covers the others. `clarify`: answers worked in. */
-export const SuggestionKind = oneOf("done", "trim", "merge", "clarify");
+/** `done`: it is there already. `trim`: part of it is. `merge`: one idea covers the others. `clarify`: answers worked in.
+ * `obsolete`: it is about something that is gone. */
+export const SuggestionKind = oneOf("done", "trim", "merge", "clarify", "obsolete");
 
 /** The most characters of an answer. */
 export const ANSWER_MAX = 2000;
@@ -121,7 +122,7 @@ export const Suggestion = obj({
 	suggestion: IdeaId,
 	kind: SuggestionKind,
 	ideas: arr(IdeaId),
-	/** The idea that stays; `""` for `done`. */
+	/** The idea that stays; `""` for `done` and `obsolete`. */
 	keep: str(),
 	/** What `keep` would say; `""`: as it does now. */
 	title: str(),

@@ -9,7 +9,8 @@ export const Suggested = obj({
 	kind: SuggestionKind,
 	/** The ideas it is about, each as it was read. */
 	ideas: arr(obj({ idea: IdeaId, revision: int() })),
-	/** `trim`: the idea itself. `merge`: the one that stays, which may be a started one. `done`: `""`. */
+	/** `trim`: the idea itself. `merge`: the one that stays, which may be a started one. `done` and
+	 * `obsolete`: `""`. */
 	keep: str(),
 	/** What `keep` would say; both `""` when it stays as it is, as a started one does. */
 	title: str(),

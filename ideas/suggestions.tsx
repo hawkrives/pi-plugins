@@ -21,16 +21,16 @@ import { ARM_AFTER, place, problem, revealed, trimmed } from "./own.ts";
 type Held = ThingViewProps<typeof IdeasKind, readonly ["open", "ended", "suggestions"]>["held"];
 type Draft = { readonly title: string; readonly text: string };
 
-const nameOf = ({ kind, text }: Suggestion) =>
-	kind === "done"
-		? "suggestDone"
-		: kind === "trim"
-			? "suggestTrim"
-			: kind === "clarify"
-				? "suggestClarify"
-				: text === ""
-					? "suggestCovered"
-					: "suggestMerge";
+const NAMES = {
+	done: "suggestDone",
+	trim: "suggestTrim",
+	merge: "suggestMerge",
+	clarify: "suggestClarify",
+	obsolete: "suggestObsolete",
+} as const;
+const nameOf = ({ kind, text }: Suggestion) => (kind === "merge" && text === "" ? "suggestCovered" : NAMES[kind]);
+/** What a yes does, where that isn't the kind's own name. */
+const YES = { done: "markDone", trim: "trim", merge: "merge", clarify: "clarify", obsolete: "drop" } as const;
 
 export function Suggestions({
 	held,
@@ -134,7 +134,7 @@ function One({
 			</div>
 			{evidence.length === 0 ? null : (
 				<Stack align="stretch" data-ideas-evidence gap="small">
-					<Heading level={3}>{t("onMain")}</Heading>
+					<Heading level={3}>{t(kind === "obsolete" ? "offMain" : "onMain")}</Heading>
 					{evidence.map(({ part, source, path, quote }) => (
 						<div key={`${part}\n${path}\n${quote}`}>
 							<div style={READING}>{revealed(part)}</div>
@@ -186,7 +186,7 @@ function One({
 						onClick={() => void answer(true)}
 						pending={action.pending}
 					>
-						{t(kind === "done" ? "markDone" : kind)}
+						{t(YES[kind])}
 					</Button>
 					<Button
 						data-ideas-decline
@@ -198,6 +198,7 @@ function One({
 					</Button>
 				</Stack>
 			)}
+			{kind === "obsolete" ? <Secondary>{t("endDropped")}</Secondary> : null}
 			<Secondary>{t("keepHint")}</Secondary>
 		</Stack>
 	);

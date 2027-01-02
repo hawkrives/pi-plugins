@@ -17,7 +17,6 @@ const repo: Repo = {
 const reader: Reader = {
 	file: async (_source, path) =>
 		path === "src/fetch.ts" ? `export function get() {\n\t${LINE}\n}\n` : "nothing here",
-	diff: async () => "diff --git a/src/fetch.ts b/src/fetch.ts\n+retry\n",
 };
 const idea = (name: string, more: Partial<Idea> = {}): Idea => ({
 	idea: name,
@@ -117,24 +116,102 @@ test("a change shows the files it touched as they are now", async () => {
 	assert.equal(gone.asked.length, 1);
 });
 
-test("it can ask for other files once, and is told which there are", async () => {
-	const sent: { files: { file: string }[]; others: string[]; mayAskForMore: boolean }[] = [];
+test("it can ask for other files once, and is then sent only those and what it proved", async () => {
+	type Sent = { files: { file: string }[]; others: string[]; proven: unknown[]; mayAskForMore: boolean };
+	const sent: Sent[] = [];
+	const answers = [
+		named,
+		{ verdict: "more", files: ["R1:src/other.ts", "R1:src/gone.ts"], parts: [part()] },
+		{ verdict: "partly", parts: [part({ asks: "Test", has: false, quote: "" })], text: "Test it.", why: "No test." },
+	];
 	const ask: Ask = async (system, value) => {
-		const first = system.includes("look at closer");
-		if (!first) sent.push(JSON.parse(value));
-		const answer = first ? named : { verdict: "more", files: ["R1:src/other.ts", "R1:src/gone.ts"] };
-		return { text: JSON.stringify(answer), usage: { input: 1, output: 1, cost: 0 } };
+		if (!system.includes("look at closer")) sent.push(JSON.parse(value));
+		return { text: JSON.stringify(answers.shift()), usage: { input: 1, output: 1, cost: 0 } };
 	};
 	const found = await review(input([idea("One")]), reader, ask);
 	assert.deepEqual(
 		sent.map(({ files, others, mayAskForMore }) => [files.map(({ file }) => file), others, mayAskForMore]),
 		[
 			[["R1:src/fetch.ts"], ["R1:src/other.ts"], true],
-			[["R1:src/fetch.ts", "R1:src/other.ts"], [], false],
+			[["R1:src/other.ts"], [], false],
 		],
 	);
-	// Asking again settles nothing.
-	assert.equal(found.verdicts[0]!.verdict, "open");
+	assert.deepEqual(sent[1]!.proven, [{ asks: "Retry", file: "R1:src/fetch.ts", quote: LINE }]);
+	// What the first look proved counts, without being sent or said again.
+	assert.deepEqual(
+		found.suggestions.map(({ kind, text, evidence }) => [kind, text, evidence.map(({ part: each }) => each)]),
+		[["trim", "Test it.", ["Retry"]]],
+	);
+});
+
+test("an idea about files that main no longer has is suggested to be dropped, if they were there", async () => {
+	const removed = { commit: "ffffffffffff", date: "2027-01-02", at: 200, title: "Remove old", files: ["old/seed.ts"] };
+	const without: Repo = { ...repo, commits: [removed, ...repo.commits] };
+	const about = idea("One", { text: "Fix old/seed.ts." });
+	const answered = async (more: object, one = about, from = without) => {
+		const { ask, asked } = model({}, { verdict: "obsolete", why: "It was removed.", ...more });
+		return { asked, found: await review({ ideas: [one], repos: [from], looked: [] }, reader, ask) };
+	};
+	const { asked, found } = await answered({ gone: ["R1:old/seed.ts"] });
+	// Code saw that it is gone: the model is told, though it named nothing to check.
+	assert.deepEqual(JSON.parse(asked[1]!.input).gone, [{ file: "R1:old/seed.ts", last: "2027-01-02 Remove old" }]);
+	assert.deepEqual(
+		found.suggestions.map(({ kind, ideas, evidence }) => ({ kind, ideas, evidence })),
+		[
+			{
+				kind: "obsolete",
+				ideas: [{ idea: "One", revision: 1 }],
+				evidence: [
+					{ part: "No longer on main", source: "/a", path: "old/seed.ts", quote: "2027-01-02 Remove old" },
+				],
+			},
+		],
+	);
+	assert.equal(found.verdicts[0]!.verdict, "obsolete");
+	// Still there, never there, or none named: no suggestion.
+	for (const gone of [["R1:src/fetch.ts"], ["R1:old/never.ts"], []]) {
+		const refused = (await answered({ gone })).found;
+		assert.deepEqual([refused.suggestions, refused.dropped.length], [[], 1], String(gone));
+	}
+});
+
+test("code's own signs have two of the places, the surest first", async () => {
+	const many = Array.from({ length: CHECKS + 2 }, (_, at) => idea(`N${at}`));
+	const half = idea("Half", { text: "Fix src/fetch.ts like src/other.ts.", createdAt: 1 });
+	const whole = idea("Whole", { text: "Fix src/fetch.ts.", createdAt: 50 });
+	const last = idea("Last", { text: "Fix src/fetch.ts.", createdAt: 60 });
+	const first = { done: many.map((_, at) => ({ idea: `I${at + 1}`, files: ["R1:src/fetch.ts"], commits: [] })) };
+	const { ask } = model(first, { verdict: "open" });
+	const { verdicts } = await review(input([...many, half, last, whole]), reader, ask);
+	assert.deepEqual(
+		verdicts.map(({ title }) => title),
+		["N0", "N1", "N2", "Whole", "Last"],
+	);
+	// With none of its own, the model's picks take every place.
+	assert.equal((await review(input(many), reader, model(first, { verdict: "open" }).ask)).verdicts.length, CHECKS);
+});
+
+test("an idea checked before is checked again only for a file that changed since", async () => {
+	const checks = async (at: number, revision = 1) => {
+		const { ask, asked } = model(named, { verdict: "open" });
+		const looked = [{ idea: "One", revision, heads: "h0", at }];
+		const found = await review({ ideas: [idea("One")], repos: [repo], looked }, reader, ask);
+		// Either way it has been looked at.
+		assert.deepEqual(found.looked, ["One"]);
+		return asked.filter(({ step }) => step === "check").length;
+	};
+	assert.equal(await checks(99), 1);
+	assert.equal(await checks(101), 0);
+	// The idea itself changed.
+	assert.equal(await checks(101, 0), 1);
+});
+
+test("a change is named, not sent whole", async () => {
+	const first = { done: [{ idea: "I1", files: ["R1:src/other.ts"], commits: ["R1:0123456789ab"] }] };
+	const { ask, asked } = model(first, { verdict: "open" });
+	await review(input([idea("One")]), reader, ask);
+	const sent = JSON.parse(asked[1]!.input);
+	assert.deepEqual(sent.changes, [{ commit: "2027-01-01 fetch: retry", files: ["R1:src/fetch.ts"] }]);
 });
 
 test("an idea that names a file changed since is checked, though the model didn't name it", async () => {
