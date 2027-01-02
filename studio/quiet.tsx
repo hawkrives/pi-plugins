@@ -24,7 +24,7 @@ import {
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { type SenderLineProps, useOpenConversation } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type MouseEvent as Press, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
-import { DetailLevel, showsAll } from "./detail.ts";
+import { DetailLevel, showsAll } from "../shared/detail.ts";
 import { plain } from "./doing.ts";
 import { bringInSight } from "./in-sight.ts";
 import { messages } from "./messages.ts";

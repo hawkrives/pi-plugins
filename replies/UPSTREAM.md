@@ -11,3 +11,5 @@ So is one test in `test/browser.test.ts`, "shows the next steps a drawn answer b
 
 Our versions come from changesets (`AGENTS.md`). After a merge, keep our version and our changelog entries, and add a
 changeset for what came in.
+
+Here `cheap.ts` and `turns.ts` are in `shared/`, for `titles` too: merge upstream's changes to them there.

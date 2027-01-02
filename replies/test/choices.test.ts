@@ -2,7 +2,6 @@
 // ask, kept over a restart, each person's own, and no model asked while nobody there wants any.
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import {
 	BACKGROUND_CONTEXT as context,
 	type SessionId,
@@ -31,10 +30,11 @@ import {
 	type StepsPage,
 	type Usage,
 } from "../../node_modules/@earendil-works/pi-roam/plugins/debug/own.ts";
+import { installedForFile } from "../../tasks/test/installed.ts";
 import { MyChoice, Replies } from "../contract.ts";
 import { repliesPlugin } from "../plugin.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PLUGINS = await installedForFile(["replies"]);
 const main = ROOT_CONVERSATION as ConversationKey;
 /** What the test model answers a request with no answer in it: the session's own first, and each for replies. */
 const LIST = JSON.stringify({ key: null, replies: ["Commit it"] });
@@ -46,7 +46,7 @@ let ann: PagePerson;
 let kim: PagePerson;
 let session: SessionId;
 beforeEach(async () => {
-	t = await testServer({ plugins: [ROOT, TEST_MODEL_PROVIDER] }, context);
+	t = await testServer({ plugins: [...PLUGINS, TEST_MODEL_PROVIDER] }, context);
 	ann = await machineOwner(t, context);
 });
 afterEach(async () => {

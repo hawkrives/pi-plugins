@@ -3,7 +3,7 @@
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { it } from "node:test";
-import { DetailLevel } from "../detail.ts";
+import { DetailLevel } from "../../shared/detail.ts";
 import { awayOf, type RowSeen, runsOf } from "../quiet-rules.ts";
 
 const LETTERS: Readonly<Record<string, Omit<RowSeen, "key">>> = {

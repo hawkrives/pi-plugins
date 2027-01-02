@@ -36,16 +36,16 @@ import {
 	thingHarness,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
+import { type Callable, cheapModel } from "../shared/cheap.ts";
+import { type Turn, textOf, turnOf } from "../shared/turns.ts";
 import { askedIn, INSTRUCTIONS, QUOTED_MAX, quoted } from "./ask.ts";
 import { abilities } from "./can.ts";
-import { type Callable, cheapModel } from "./cheap.ts";
 import { Fitting, Replies, SessionChoice, type Suggested, Thread } from "./contract.ts";
 import { AnswerOffers, type Offered, offeredIn } from "./contract.worker.ts";
 import { ARCHIVE, FILE } from "./ids.ts";
 import { fileIn } from "./names.ts";
 import { repliesPlugin } from "./plugin.ts";
 import { Store, serveStore } from "./store.ts";
-import { type Turn, textOf, turnOf } from "./turns.ts";
 
 /** How long the model may take: later, the person has moved on. */
 const TIMEOUT = 60_000;

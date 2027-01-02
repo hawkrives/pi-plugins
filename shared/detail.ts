@@ -1,5 +1,4 @@
 // How much of a turn a chat shows, which a person sets in Pi for all chats alike.
-// The same file in packages/studio, packages/titles.
 import { oneOf, plugin } from "@earendil-works/pi-roam/v1";
 
 /**

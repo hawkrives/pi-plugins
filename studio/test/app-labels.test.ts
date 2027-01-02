@@ -1,11 +1,11 @@
 // On a desktop every app in the title bar has its name under its icon. SHOTS=<folder> keeps a picture.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { BROWSER_SKIP, DESKTOP, openPage, owner, TEST_MODEL_PROVIDER } from "@earendil-works/pi-roam/v1/testing";
+import { installedForFile } from "../../tasks/test/installed.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PLUGINS = await installedForFile(["studio"]);
 
 type Entry = {
 	readonly title: string;
@@ -37,7 +37,7 @@ const ENTRIES = `
 describe("The apps in the title bar, on a desktop", { skip: BROWSER_SKIP }, () => {
 	it("each have their name under their icon", async () => {
 		const page = await openPage(
-			{ plugins: [ROOT, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
+			{ plugins: [...PLUGINS, TEST_MODEL_PROVIDER], leaveOut: ["onboarding"], as: owner, viewport: DESKTOP },
 			context,
 		);
 		const b = page.browser;

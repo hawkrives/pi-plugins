@@ -1,17 +1,33 @@
-// On a session's worker: when the main conversation's first message goes to the model, the server is told what it said.
+// On a session's worker: when the main conversation's first message goes to the model, the server is told what it said,
+// and the lines a page asks for are written (`doings.ts`).
 
 import { contribute, defineFacet } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { GenerationTask, hook, WorkerRuntime } from "@earendil-works/pi-roam/v1/worker";
-import { HarnessPlugins, SessionSettings } from "@earendil-works/pi-roam/v1/worker/harness";
+import {
+	HarnessPlugins,
+	type InterfaceHeld,
+	SessionSettings,
+	thingHarness,
+} from "@earendil-works/pi-roam/v1/worker/harness";
 import { Titles } from "./contract.ts";
 import { saidIn } from "./conversation.ts";
+import { serveDoings } from "./doings.ts";
 import { titlesPlugin } from "./plugin.ts";
 
 /** How many of a conversation's oldest entries hold its first message, if it has had no answer yet. */
 const FIRST = 20;
 
 export default defineFacet((host) => {
+	let held: readonly InterfaceHeld<typeof ModelProvider>[] = [];
+	serveDoings(host, () => held);
+	contribute(host, titlesPlugin.id("models"), (part) => {
+		thingHarness(part, ModelProvider, (things) => {
+			held = things;
+			return {};
+		});
+	});
 	contribute(host, titlesPlugin.id("first"), (part) => {
 		const runtime = part.registry(WorkerRuntime);
 		const settings = part.registry(SessionSettings);

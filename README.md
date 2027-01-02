@@ -17,7 +17,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`session-reader/`](session-reader/README.md): an agent reads another session's transcript, once you allow it.
 - [`replies/`](replies/README.md): suggested replies and actions above the message box. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.
-- [`titles/`](titles/README.md): a small model names a new session from its first message, or one you ask it to.
+- [`titles/`](titles/README.md): a small model names a new session from its first message, or one you ask it to. It also says what each run of steps did, from [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
 - [`studio/`](studio/README.md): simpler navigation, a calmer look, a Home that shows what needs you, and a creature for every session. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 - [`selection/`](selection/README.md): select words in a chat to quote, discuss, or copy them. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).

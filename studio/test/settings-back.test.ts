@@ -2,7 +2,6 @@
 // kept before that was so doesn't either. The menu of the page's tab opens whole. SETTINGS_SHOTS=<folder> keeps pictures.
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context } from "@earendil-works/pi-roam/v1";
 import { WidgetKind } from "@earendil-works/pi-roam/v1/html-widgets";
 import { makeThing, makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
@@ -16,14 +15,15 @@ import {
 	TEST_MODEL_PROVIDER,
 	targetPath,
 } from "@earendil-works/pi-roam/v1/testing";
+import { installedForFile } from "../../tasks/test/installed.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PLUGINS = await installedForFile(["studio"]);
 const SHOTS = process.env.SETTINGS_SHOTS;
 
 for (const viewport of [DESKTOP, PHONE])
 	describe(`Settings, on ${viewport === PHONE ? "a phone" : "a desktop"}`, { skip: BROWSER_SKIP }, () => {
 		it("lead back to where the person was", async () => {
-			const page = await openPage({ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport }, context);
+			const page = await openPage({ plugins: [...PLUGINS, TEST_MODEL_PROVIDER], as: owner, viewport }, context);
 			const b = page.browser;
 			const shot = async (name: string) => {
 				if (SHOTS !== undefined)
