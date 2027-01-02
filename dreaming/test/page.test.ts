@@ -18,6 +18,7 @@ import {
 } from "@earendil-works/pi-roam/v1/testing";
 import { installed } from "../../tasks/test/installed.ts";
 import { looks } from "../../tasks/test/looks.ts";
+import { press as pressOn } from "../../tasks/test/press.ts";
 import { DreamingKind } from "../contract.ts";
 import { mementoStub, modelStub } from "./stubs.ts";
 import { asServer, piOf, say, sessionIn, stubProvider } from "./world.ts";
@@ -50,10 +51,7 @@ test("sets dreaming up, runs a night and shows it", { skip, timeout: 180_000 }, 
 	const plugins = [...(await installed(dir, ["jj", "tasks", "ideas", "dreaming"])), TEST_MODEL_PROVIDER];
 	const page = await openPage({ plugins, as: owner, viewport: VIEW }, context);
 	const { browser } = page;
-	const press = async (selector: string) => {
-		await browser.wait(`document.querySelector('${selector}:not([disabled])') !== null`);
-		await browser.click(selector);
-	};
+	const press = (selector: string) => pressOn(page, selector);
 	try {
 		await page.open("/?app=natsume.dreaming.app");
 		await browser.wait('document.querySelector("[data-dreaming-place=Pi]") !== null');
