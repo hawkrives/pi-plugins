@@ -1,0 +1,88 @@
+.menu {
+	position: fixed;
+	inset-block-start: 0;
+	inset-inline-start: 0;
+	z-index: var(--semantic-number-layer-floating);
+	display: flex;
+	align-items: center;
+	padding: 2px;
+	border-radius: 999px;
+	color: var(--semantic-color-text-secondary);
+	background: var(--semantic-color-background-surface);
+	box-shadow: var(--semantic-shadow-popup);
+	-webkit-user-select: none;
+	user-select: none;
+	-webkit-touch-callout: none;
+	animation: come 120ms ease-out;
+}
+
+/* Pi's area for files dragged over the conversation covers what is selected in it, and so the menu. */
+:root:has([data-attach-drop-scrim][data-shown]) .menu {
+	visibility: hidden;
+}
+
+/* Measured before it has a place. */
+.menu[data-placed="false"] {
+	visibility: hidden;
+}
+
+.menu button {
+	border-radius: 999px;
+}
+
+.short {
+	display: none;
+}
+
+@media (pointer: coarse) {
+	.menu button {
+		min-inline-size: 44px;
+		min-block-size: 44px;
+	}
+
+	.menu button:has(.short) {
+		inline-size: auto;
+		gap: 6px;
+		padding-inline: 8px 12px;
+		color: var(--semantic-color-text-primary);
+		font: var(--semantic-typography-ui-secondary);
+		font-weight: 500;
+	}
+
+	.short {
+		display: inline;
+	}
+}
+
+.menu > * + * {
+	position: relative;
+	margin-inline-start: 4px;
+}
+
+/* A hairline between two. */
+.menu > * + *::before {
+	content: "";
+	position: absolute;
+	inset-block: 7px;
+	inset-inline-start: -3px;
+	inline-size: 1px;
+	background: var(--semantic-color-border-secondary);
+	pointer-events: none;
+}
+
+@keyframes come {
+	from {
+		opacity: 0;
+	}
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.menu {
+		animation: none;
+	}
+}
+
+/* Forward into the message, not back to a sender. */
+.forward {
+	transform: scaleX(-1);
+}
