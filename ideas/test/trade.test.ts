@@ -73,7 +73,11 @@ async function pair(t: TestContext) {
 	const main = await machine("main", { "/home/ann/api": "github.com/ann/api" }, t);
 	const mac = await machine(
 		"other",
-		{ "/Users/a/api": "github.com/ann/api", "/Users/a/web": "github.com/ann/web", "/Users/a/job": "gitlab.com/work/job" },
+		{
+			"/Users/a/api": "github.com/ann/api",
+			"/Users/a/web": "github.com/ann/web",
+			"/Users/a/job": "gitlab.com/work/job",
+		},
 		t,
 	);
 	let place: Place = { since: 0, run: "" };

@@ -20,8 +20,8 @@ import {
 	oneOf,
 	type PiRoamPrincipal,
 	reportError,
-	sleep,
 	type Static,
+	sleep,
 	str,
 } from "@earendil-works/pi-roam/v1";
 import { Http, type HttpRequest, type HttpResponse, ServerRuntime } from "@earendil-works/pi-roam/v1/server";
@@ -243,7 +243,8 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>, starting: ReadonlySe
 			}
 			// What stands before a Pi that is off answers so.
 			if (response.status >= 502) throw new Error("The other Pi can't be reached.");
-			if (response.status === 401 || response.status === 403) throw new Error("The other Pi doesn't know this token.");
+			if (response.status === 401 || response.status === 403)
+				throw new Error("The other Pi doesn't know this token.");
 			if (response.status === 409) throw new Error("The two Pis have different versions of Ideas: update both.");
 			if (response.status === 404) throw new Error("There is no Ideas that syncs at this address: update it there.");
 			if (!response.ok) throw new Error(`The other Pi answered ${response.status}.`);
@@ -344,7 +345,10 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>, starting: ReadonlySe
 			would: async ({ owners: typed }) => {
 				const listed = owners(typed);
 				const ideas = await wouldGo(listed);
-				return { owners: listed, ideas: ideas.map(({ idea, title, sources, by }) => ({ idea, title, sources, by })) };
+				return {
+					owners: listed,
+					ideas: ideas.map(({ idea, title, sources, by }) => ({ idea, title, sources, by })),
+				};
 			},
 			share: ({ owners: typed, seen }) =>
 				queued(async () => {
@@ -387,7 +391,16 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>, starting: ReadonlySe
 					const sealed = await secrets.seal({ value: new TextEncoder().encode(value) }, ctx);
 					last = { problem: "", refused: 0 };
 					await keep(
-						{ side: "other", tokenHash: "", address: origin, token: [sealed], since: 0, run: "", peer: "", lastAt: 0 },
+						{
+							side: "other",
+							tokenHash: "",
+							address: origin,
+							token: [sealed],
+							since: 0,
+							run: "",
+							peer: "",
+							lastAt: 0,
+						},
 						BACKGROUND_CONTEXT,
 					);
 					soon();
@@ -453,7 +466,8 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>, starting: ReadonlySe
 					const reply = (refused: string) => ({ protocol: PROTOCOL, name: myName(), refused });
 					if (release) {
 						const [found] = await store.read({ idea }, BACKGROUND_CONTEXT);
-						if (found?.claim === session && found.claimAway) await store.unclaim({ idea, session }, BACKGROUND_CONTEXT);
+						if (found?.claim === session && found.claimAway)
+							await store.unclaim({ idea, session }, BACKGROUND_CONTEXT);
 						return reply("");
 					}
 					const config = await read(BACKGROUND_CONTEXT);

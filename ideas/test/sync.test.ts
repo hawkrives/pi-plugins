@@ -65,11 +65,17 @@ test("two Pis sync the ideas of the owners they list, and start one only once", 
 		await assert.rejects(mac.ideas.start({ idea, revision: 1 }, ctx.mac), /changed since/);
 		const now = await shown(mac.ideas, retry.title, ctx.mac, ({ text }) => text === "Thrice.");
 		// A start that fails gives the idea back.
-		await mac.tasks.configure({ roots: [`${mac.dir}/clones`], folder: `${job}/AGENTS.md/tasks`, bookmark: "task/{task}" }, ctx.mac);
+		await mac.tasks.configure(
+			{ roots: [`${mac.dir}/clones`], folder: `${job}/AGENTS.md/tasks`, bookmark: "task/{task}" },
+			ctx.mac,
+		);
 		await assert.rejects(mac.ideas.start({ idea, revision: now.revision }, ctx.mac));
 		await mac.ideas.syncNow({}, ctx.mac);
 		await shown(main.ideas, retry.title, ctx.main, ({ claim }) => claim === "");
-		await mac.tasks.configure({ roots: [`${mac.dir}/clones`], folder: `${mac.dir}/tasks`, bookmark: "task/{task}" }, ctx.mac);
+		await mac.tasks.configure(
+			{ roots: [`${mac.dir}/clones`], folder: `${mac.dir}/tasks`, bookmark: "task/{task}" },
+			ctx.mac,
+		);
 
 		const { session } = await mac.ideas.start({ idea, revision: now.revision }, ctx.mac);
 		// Until it hears that the task is there, main holds the idea for the Mac.

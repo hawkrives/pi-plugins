@@ -6,17 +6,7 @@ import { arr, bool, int, json, obj, type Static, str } from "@earendil-works/pi-
 import type { Idea } from "./contract.ts";
 import { problem, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
-import {
-	isPlainProject,
-	isProject,
-	mayShare,
-	merge,
-	Shared,
-	Side,
-	same,
-	Words,
-	wordsOf,
-} from "./shared.ts";
+import { isPlainProject, isProject, mayShare, merge, Shared, Side, same, Words, wordsOf } from "./shared.ts";
 import type { Row } from "./store.ts";
 
 /** How many copies that main hasn't answered are kept. */
@@ -61,7 +51,6 @@ const FRESH = { version: 0, agreed: [], sent: [], theirs: [], conflict: false, s
 
 /** What the clones on this machine are called: a path and its project. A clone whose remote names none is left out. */
 export const Clones = arr(obj({ path: str(), project: str() }));
-type Clones = Static<typeof Clones>;
 
 /** Who this Pi is in the pair, whose repositories it shares, and its clones. */
 export const Terms = obj({ side: Side, owners: arr(str()), clones: Clones });
@@ -330,12 +319,7 @@ function sound(idea: Shared): boolean {
 }
 
 /** At main: takes what the other machine changed, unless it changed here meanwhile, and tells it what changed here. */
-export async function answer(
-	access: Access,
-	terms: Terms,
-	run: string,
-	asked: Asked,
-): Promise<Answered> {
+export async function answer(access: Access, terms: Terms, run: string, asked: Asked): Promise<Answered> {
 	const book = new Book(access, terms);
 	count(book);
 	// Another count, or one this Pi has never reached (it was restored from a backup): all of it is told again.
@@ -397,11 +381,7 @@ export async function answer(
 }
 
 /** At the other machine: what main has to be told. `skip`: what it refused already. */
-export function ask(
-	access: Access,
-	terms: Terms,
-	skip: readonly string[],
-): Told {
+export function ask(access: Access, terms: Terms, skip: readonly string[]): Told {
 	const book = new Book(access, terms);
 	book.settle();
 	const changes: Shared[] = [];
@@ -488,9 +468,7 @@ export async function take(
 		const joined = merge(base, now, main, settled[0] ?? null);
 		// Words that waited for a person already still do, until both say the same or a person at main answered.
 		const waits =
-			known?.conflict === true &&
-			!same(wordsOf(now), wordsOf(main)) &&
-			!same(settled[0] ?? null, wordsOf(now));
+			known?.conflict === true && !same(wordsOf(now), wordsOf(main)) && !same(settled[0] ?? null, wordsOf(now));
 		const idea = waits ? { ...joined.idea, ...wordsOf(now), rewritten: now.rewritten } : joined.idea;
 		await book.write(idea);
 		book.note(id, {

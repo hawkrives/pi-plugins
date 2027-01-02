@@ -40,7 +40,21 @@ import {
 import { problem, revealed, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
 import { Side, Words } from "./shared.ts";
-import { type Access, Answered, Asked, answer, ask, lend, Synced, type SyncedRow, settle, sharedNow, Terms, Told, take } from "./synced.ts";
+import {
+	type Access,
+	Answered,
+	Asked,
+	answer,
+	ask,
+	lend,
+	Synced,
+	type SyncedRow,
+	settle,
+	sharedNow,
+	Terms,
+	Told,
+	take,
+} from "./synced.ts";
 
 /** A refusal whose words people and agents read. */
 export function refused(words: string) {
@@ -588,7 +602,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			lapse: ({ sessions }, ctx) =>
 				self.tx(async (tx) => {
 					for (const row of await all(tx, inState("open"))) {
-						if (!row.claimAway && sessions.includes(row.claim)) tx.update(rows, { idea: row.idea }, { claim: "", claimedBy: "" });
+						if (!row.claimAway && sessions.includes(row.claim))
+							tx.update(rows, { idea: row.idea }, { claim: "", claimedBy: "" });
 					}
 					return null;
 				}, ctx),
