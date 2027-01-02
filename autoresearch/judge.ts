@@ -45,10 +45,6 @@ export function judge(
 	return gain > 0 && gain * 100 >= minGain * Math.abs(best) ? "kept" : "discarded";
 }
 
-/** By how many percent `to` differs from `from`; none from zero. */
-export const change = (from: number, to: number): number | undefined =>
-	from === 0 ? undefined : ((to - from) / Math.abs(from)) * 100;
-
 type Measured = { readonly value: number | null; readonly result: Result };
 
 const standing = (run: Measured) => run.result === "baseline" || run.result === "kept";

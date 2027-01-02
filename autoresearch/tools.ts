@@ -1,8 +1,8 @@
 // The agents' tools: start an experiment, measure a change, look at it all, finish.
 
 import { type Context, described, int, num, obj, oneOf, opt, str, uuidv7 } from "@earendil-works/pi-roam/v1";
-import type { DocumentReader, ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { answered, defineTool } from "@earendil-works/pi-roam/v1/worker/harness";
+import { chord, type DocumentReader, type ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
+import { answered, defineTool, Shows } from "@earendil-works/pi-roam/v1/worker/harness";
 import {
 	DEFAULT_MINUTES,
 	DEFAULT_RUNS,
@@ -17,8 +17,10 @@ import {
 import { add, begin, ExperimentsDoc, end, runsLeft, type Stored, shown } from "./experiments.ts";
 import { bestOf, gainOverNoise, judge, type Result } from "./judge.ts";
 import { measure, programsOn } from "./machine.ts";
+import { percent, withUnit } from "./numbers.ts";
+import { autoresearchPlugin } from "./plugin.ts";
 import { repositoryAt } from "./vcs.ts";
-import { NONE, pausedNote, percent, withUnit } from "./words.ts";
+import { NONE, pausedNote } from "./words.ts";
 
 const TEXT = 1000;
 const line = (text: string) => text.replaceAll(/\s+/g, " ").trim();
@@ -171,6 +173,11 @@ export function autoresearchTools() {
 						begin(doc, experiment);
 						return maxRuns;
 					}, context);
+					await chord(
+						async (ctx) =>
+							(await ctx.get(Shows, {})).showPart({ part: autoresearchPlugin.id("pane"), value: "" }, ctx),
+						context,
+					);
 					return answered({
 						baseline: measured.value,
 						...(branch === "" ? {} : { branch }),

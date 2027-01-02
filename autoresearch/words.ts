@@ -2,7 +2,8 @@
 
 import { type Experiment, FINISH_TOOL, RUN_TOOL, type Run, START_TOOL, STATUS_TOOL } from "./contract.ts";
 import { runsLeft } from "./experiments.ts";
-import { bestOf, change, STREAK } from "./judge.ts";
+import { bestOf, STREAK } from "./judge.ts";
+import { percent, withUnit } from "./numbers.ts";
 
 /** So many of the last runs are told with each message to go on. */
 const TOLD_RUNS = 5;
@@ -25,16 +26,6 @@ Only when a person asks you to improve something that a script can measure, such
 - Need another script, metric or goal? Call \`start\` again: it begins with a new baseline, and with the runs that were left.
 - Out of ideas? Call \`finish\` and tell the person what worked, by how much, and what didn't.
 - Is it paused? Only a person resumes it. Tell them how it stands and end your turn.`.trim();
-
-export const withUnit = (value: number, unit: string) => {
-	const shown = Number(value.toPrecision(6));
-	return unit === "" ? `${shown}` : `${shown} ${unit}`;
-};
-
-export function percent(from: number, to: number): string {
-	const by = change(from, to);
-	return by === undefined ? "" : `${by > 0 ? "+" : ""}${Number(by.toFixed(1))}%`;
-}
 
 export const WHY: Readonly<Record<Experiment["reason"], string>> = {
 	"": "",

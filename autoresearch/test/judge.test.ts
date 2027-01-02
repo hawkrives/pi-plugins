@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { bestOf, change, gainOverNoise, judge, metricReader, whyStop } from "../judge.ts";
+import { bestOf, gainOverNoise, judge, metricReader, whyStop } from "../judge.ts";
+import { change, percent, withUnit } from "../numbers.ts";
 
 const read = (name: string, ...chunks: string[]) => {
 	const reader = metricReader(name);
@@ -46,6 +47,8 @@ test("the change is in percent of the start, and up is up", () => {
 	assert.equal(change(10, 8), -20);
 	assert.equal(change(-10, -8), 20);
 	assert.equal(change(0, 8), undefined);
+	assert.deepEqual([percent(3, 4), percent(4, 3), percent(0, 1)], ["+33.3%", "-25%", ""]);
+	assert.deepEqual([withUnit(1 / 3, "s"), withUnit(1234567, "")], ["0.333333 s", "1234570"]);
 });
 
 const measured = (...values: [number, "baseline" | "kept" | "discarded"][]) =>

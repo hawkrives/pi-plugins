@@ -11,6 +11,7 @@
 	"chord": {
 		"plugins": [
 			"autocompact",
+			"autoresearch",
 			"backgrounding",
 			"tailscale-sign-in",
 			"jj",
@@ -61,6 +62,8 @@
 	},
 	"exports": {
 		"./autocompact/contract": "./autocompact/contract.ts",
+		"./autoresearch/contract": "./autoresearch/contract.ts",
+		"./autoresearch/contract.web": "./autoresearch/contract.web.ts",
 		"./backgrounding/contract": "./backgrounding/contract.ts",
 		"./dreaming/contract": "./dreaming/contract.ts",
 		"./dictation/contract": "./dictation/contract.ts",
