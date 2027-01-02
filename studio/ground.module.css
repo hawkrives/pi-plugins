@@ -1,0 +1,185 @@
+/*
+ * Where things lie: a ground, and panes on it. The sidebar, the tabs and the title bar are the ground itself; what a
+ * person works in (a conversation, a file, a terminal, any plugin's view or app) is a pane with its own corners. So a
+ * plugin gets its place without knowing about it.
+ */
+:root:root,
+:root body,
+:root [data-frame] {
+	background: var(--studio-ground);
+}
+
+/* A phone has room for one pane, edge to edge between Pi's bar and the browser's, its four corners alike: the browser
+ * takes the ground's colour for its own bar, so the pane ends on it as it begins. */
+@media (width < 48rem) {
+	:root [data-frame] > main {
+		border-radius: var(--studio-pane-radius);
+		background: var(--studio-pane);
+	}
+
+	:root [data-coding-drawer-kept] {
+		background: var(--studio-ground);
+	}
+}
+
+/* The page's own bar is the ground. */
+:root [data-frame] > header {
+	border-block-end-color: transparent;
+	background: transparent;
+}
+
+/* One height for it everywhere, so what stands in it never jumps from app to app. A host's own height still counts. */
+:root [data-frame] > header[data-top-bar="desktop"] {
+	block-size: var(--titlebar-area-height, 40px);
+	min-block-size: 40px;
+}
+
+/* Any app or view but the coding app, which lays its panes out itself. */
+@media (width >= 48rem) {
+	:root [data-frame] > main:not(:has([data-coding-app])) {
+		margin: 1px var(--studio-gap) var(--studio-gap);
+		border-radius: var(--studio-pane-radius);
+		background: var(--studio-pane);
+		box-shadow: var(--studio-edge);
+	}
+}
+
+/* An app with panes of its own (README): what is over them stands on the ground, as the tabs over Coding's do. */
+@media (width >= 48rem) {
+	:root [data-frame] > main:not(:has([data-coding-app])):has([data-studio-panes]) {
+		margin: 0;
+		border-radius: 0;
+		background: transparent;
+		box-shadow: none;
+	}
+
+	:root [data-studio-panes] {
+		gap: var(--studio-gap);
+		/* Its panes' edges are a hairline outside of them. */
+		padding: 0 calc(var(--studio-gap) + 1px) calc(var(--studio-gap) + 1px);
+	}
+
+	:root [data-studio-panes] > * {
+		border: 0;
+	}
+
+	:root [data-studio-pane] {
+		border-radius: var(--studio-pane-radius);
+		background: var(--studio-pane);
+		box-shadow: var(--studio-edge);
+		overflow: clip;
+	}
+
+	:root [data-studio-pane][data-studio-pane="scrolls"] {
+		overflow: auto;
+	}
+}
+
+/* The sidebar. It starts at the window's top from its first moment: what stands in the title bar keeps off it (`title.tsx`),
+ * which Pi sees only once that is laid out, and until then all sessions stood a row lower. A host's own height counts. */
+:root [data-coding-sidebar] {
+	--title-row-block-size: var(--host-title-row, 0px);
+}
+
+:root [data-coding-sidebar] > [class*="_coding_railContent"] {
+	--host-gap: calc(0 * var(--titlebar-area-height));
+	padding-block-start: var(--host-gap, var(--semantic-dimension-space-padding-x-small));
+}
+
+:root [data-coding-sidebar],
+:root [data-coding-sidebar] > :is([class*="_coding_titleRow"]) {
+	border-inline-end-color: transparent;
+	background: transparent;
+	border-image: none;
+}
+
+:root:root:root [data-coding-sidebar][data-collapsed] {
+	background: transparent;
+	border-image: none;
+}
+
+/* What goes on under its foot fades into the ground it lies on. */
+:root [data-coding-sidebar] [class*="sidebar-module_scrollArea__"]::after {
+	--semantic-color-background-canvas: var(--studio-ground);
+}
+
+:root [data-coding-rail-foot] {
+	border-block-start-color: transparent;
+}
+
+:root [data-coding-splitter] {
+	--title-row-block-size: var(--host-title-row, 0px);
+	background: transparent;
+	margin-inline: calc(-0.5 * var(--studio-gap)) calc(0.5 * var(--studio-gap) - 1px);
+}
+
+:root [data-coding-splitter]::after,
+:root [class*="_pane_splits_divider"]::after {
+	content: "";
+	position: absolute;
+	inset: 0;
+	margin: auto;
+	inline-size: 3px;
+	block-size: 36px;
+	border-radius: 3px;
+	background: var(--studio-ink);
+	opacity: 0;
+	transition: opacity var(--studio-quick);
+}
+
+:root [class*="_pane_splits_divider"][data-direction="column"]::after {
+	inline-size: 36px;
+	block-size: 3px;
+}
+
+:root [data-coding-splitter]:is(:hover, :focus-visible)::after,
+:root [class*="_pane_splits_divider"]:is(:hover, :focus-visible)::after {
+	opacity: 0.28;
+}
+
+/* A session's panes. */
+:root [data-coding-app="desktop"] [data-pane-layout] {
+	padding: 0 var(--studio-gap) var(--studio-gap) 0;
+}
+
+:root [data-coding-app="desktop"] [data-pane-body] {
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-pane);
+	box-shadow: var(--studio-edge);
+	margin: 1px;
+}
+
+:root [class*="_pane_splits_divider"] {
+	background: transparent;
+}
+
+:root [class*="_pane_splits_divider"]:is(:hover, :focus-visible) {
+	background: transparent;
+}
+
+:root [class*="_pane_splits_divider"][data-direction="row"] {
+	inline-size: calc(var(--studio-gap) - 2px);
+}
+
+:root [class*="_pane_splits_divider"][data-direction="column"] {
+	block-size: calc(var(--studio-gap) - 4px);
+}
+
+/* A screen of the coding app that is no session: the start, a project, Settings, Inbox. */
+:root [data-coding-app="desktop"] [class*="_coding_belowTitleRow"] > :not([class*="_coding_titleRow"]),
+:root [data-coding-app="desktop"] [class*="_coding_main"] > [class*="_coding_inset"] {
+	margin: 1px calc(var(--studio-gap) + 1px) calc(var(--studio-gap) + 1px) 1px;
+	border-radius: var(--studio-pane-radius);
+	background: var(--studio-pane);
+	box-shadow: var(--studio-edge);
+}
+
+:root:root:root [class*="_coding_titleRow"] {
+	border-block-end-color: transparent;
+}
+
+/* A conversation's layers (the way to its end, the row over its message field) are its own: they order what is in it,
+ * and Pi's area for files dragged over it, which comes after, covers all of it. */
+:root [data-attach-drop] > :not([data-attach-drop-scrim]) {
+	isolation: isolate;
+}

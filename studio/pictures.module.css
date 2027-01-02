@@ -1,0 +1,112 @@
+/* Pictures over a message's words (`pictures.tsx`). */
+:root [data-transcript-user] [data-mention-look] {
+	animation: studio-picture-here 1ms;
+}
+
+/* On the message's own side, as its bubble under it: a tall picture leaves no empty bubble beside it. */
+.shelf {
+	/* A glance is enough here, a press shows it all: no more than about a third of a phone's screen. */
+	--tall: min(17rem, 36dvh);
+	--slim: 7rem;
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 6px;
+	min-inline-size: 0;
+}
+
+/* A row of its own over the bubble's, as wide as the conversation. */
+:root [data-transcript-user][data-align="end"]:has(> .shelf) {
+	grid-template-areas: "shelf shelf shelf" ". actions bubble" "footer footer footer";
+}
+
+:root [data-transcript-user]:not([data-align="end"]):has(> .shelf) {
+	grid-template-areas: "shelf shelf shelf" "bubble actions ." "footer footer footer";
+}
+
+:root [data-transcript-user] > .shelf {
+	grid-area: shelf;
+}
+
+:root [data-transcript-user]:not([data-align="end"]) > .shelf {
+	justify-content: flex-start;
+}
+
+/* Several stand side by side, as high as each other. */
+.shelf:has(> :nth-child(2)) {
+	--tall: min(11rem, 28dvh);
+	--slim: 4.5rem;
+}
+
+.shelf:has([data-studio-picture=""]) {
+	margin-block-end: 6px;
+}
+
+/* A picture says it all: no bubble round the time alone. */
+:root [data-studio-wordless]:has([data-studio-pictured]) {
+	padding: 0 4px;
+	background: none;
+}
+
+.picture {
+	display: block;
+	max-inline-size: 100%;
+	padding: 0;
+	overflow: clip;
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: none;
+	box-shadow: var(--studio-edge);
+	cursor: zoom-in;
+	transition: filter var(--studio-quick);
+}
+
+.picture:hover {
+	filter: brightness(0.96);
+}
+
+.picture:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: 2px;
+}
+
+/* Until it is there to see, it takes no room: the chip still says it. */
+.picture[data-studio-picture="loading"] {
+	position: absolute;
+	visibility: hidden;
+}
+
+.picture[data-studio-picture=""] {
+	inline-size: min(22rem, var(--tall) * var(--ratio), var(--wide));
+	/* One far taller than wide (a whole page) would be a sliver: it shows its top. */
+	min-inline-size: min(var(--slim), var(--wide));
+	max-block-size: var(--tall);
+}
+
+.picture > img {
+	display: block;
+	inline-size: 100%;
+	block-size: 100%;
+	object-fit: cover;
+	object-position: top;
+}
+
+/* Its chip, for whoever reads or copies the words. */
+:root [data-studio-pictured] {
+	position: absolute;
+	inline-size: 1px;
+	block-size: 1px;
+	overflow: hidden;
+	clip-path: inset(50%);
+}
+
+/* The words begin where they are, not after the space that followed it. */
+:root [class*="_rows_said"]:has([data-studio-pictured]) {
+	white-space: pre-line;
+}
+
+@keyframes studio-picture-here {
+	from {
+		outline-offset: 0;
+	}
+}

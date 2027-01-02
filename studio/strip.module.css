@@ -1,0 +1,142 @@
+.name {
+	position: relative;
+	display: inline-flex;
+	align-self: center;
+	align-items: center;
+	gap: 2px;
+	max-inline-size: 100%;
+	padding: 0;
+	border: 0;
+	background: none;
+	color: var(--studio-ink);
+	font: 600 16px / 22px var(--semantic-font-family-ui);
+	letter-spacing: -0.014em;
+	cursor: pointer;
+}
+
+/* A finger's room, without moving the bar's line. */
+.name::after {
+	content: "";
+	position: absolute;
+	inset: -11px -4px;
+}
+
+.name > span {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.name > svg {
+	flex: none;
+	inline-size: 18px;
+	block-size: 18px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.views {
+	display: flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	padding: 8px 12px 6px;
+}
+
+.list[class] {
+	flex: 1;
+	gap: 4px;
+	min-inline-size: 0;
+	border: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+}
+
+.view {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-text-secondary);
+}
+
+.press[class] {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	min-block-size: 38px;
+	max-inline-size: 12rem;
+	margin: 0;
+	padding: 0 12px;
+	color: inherit;
+	font: 500 14px / 20px var(--semantic-font-family-ui);
+	letter-spacing: -0.006em;
+}
+
+/* Elanor's line under a tab: here the one in use has a ground. */
+.press[class]::after {
+	content: none;
+}
+
+.press[class]:focus-visible {
+	border-radius: inherit;
+	outline-offset: -2px;
+}
+
+.title {
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.view[data-coding-pending] .title {
+	font-style: italic;
+}
+
+.end {
+	display: inline-flex;
+	flex: none;
+}
+
+.view[data-active] {
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--studio-ink);
+}
+
+.view[data-active] > .press:not(:last-child) {
+	padding-inline-end: 4px;
+}
+
+.close[class] {
+	inline-size: 38px;
+	block-size: 38px;
+	margin-inline-start: -4px;
+}
+
+.unseen {
+	flex: none;
+	inline-size: 7px;
+	block-size: 7px;
+	border-radius: 50%;
+	background: var(--studio-blue);
+}
+
+[class*="_title_bar_titleLine"]:has(.name) {
+	align-items: center;
+	block-size: auto;
+}
+
+[class*="_title_bar_heading"]:has(.name) {
+	align-items: center;
+	overflow: visible;
+}
+
+/* A thing's place before its name in a phone's bar, a link there as a path's parent is: Pi's subtitle's look. */
+.place {
+	display: block;
+	overflow: hidden;
+	color: inherit;
+	text-decoration: none;
+	text-overflow: ellipsis;
+}

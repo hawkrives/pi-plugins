@@ -1,0 +1,172 @@
+/*
+ * The values. Pi draws every screen and every plugin from Elanor's tokens, so what changes here changes everywhere.
+ * `light-dark()` follows the page's `color-scheme`, which the person's Theme sets. Tripled `:root`: Elanor's dark rules
+ * are more specific than a plain one.
+ */
+:root:root:root {
+	/* Two planes: the ground the window is made of, and the panes that lie on it. Everything else is ink. */
+	--studio-ground: light-dark(#f1f1ef, #0b0b0c);
+	--studio-pane: light-dark(#ffffff, #151517);
+	--studio-raised: light-dark(#ffffff, #1f1f22);
+	--studio-ink: light-dark(#161615, #f3f3f1);
+
+	/* Pi's three colours, as its mark has them, tuned to stand on either plane. */
+	--studio-coral: light-dark(#f0705c, #ff8571);
+	--studio-amber: light-dark(#f2b33d, #ffc857);
+	--studio-blue: light-dark(#3a7bf0, #6b9dff);
+	/* And three beside them, for the creatures. */
+	--studio-mint: light-dark(#27ad82, #4fd0a5);
+	--studio-violet: light-dark(#8a6bf0, #a68dff);
+	--studio-sky: light-dark(#26a9d6, #58c8ee);
+
+	/* What waits on the person, and what went wrong, as words and as the tint of a card. */
+	--studio-needs: light-dark(#a8620a, #f5b95f);
+	--studio-failed: light-dark(#c2342b, #ff8a80);
+
+	/* Edges are one hairline, drawn as a shadow so it never takes room. */
+	--studio-hair: light-dark(rgb(22 22 20 / 0.07), rgb(255 255 255 / 0.075));
+	--studio-edge: 0 0 0 1px var(--studio-hair);
+	--studio-lift:
+		0 0 0 1px var(--studio-hair), 0 1px 1px light-dark(rgb(22 22 20 / 0.03), rgb(0 0 0 / 0.2)), 0 2px 6px
+		light-dark(rgb(22 22 20 / 0.045), rgb(0 0 0 / 0.28));
+	--studio-float:
+		0 0 0 1px light-dark(rgb(22 22 20 / 0.08), rgb(255 255 255 / 0.1)), 0 2px 4px
+		light-dark(rgb(22 22 20 / 0.04), rgb(0 0 0 / 0.3)), 0 12px 32px light-dark(rgb(22 22 20 / 0.12), rgb(0 0 0 / 0.5)),
+		0 32px 64px -12px light-dark(rgb(22 22 20 / 0.12), rgb(0 0 0 / 0.5));
+
+	--studio-gap: 8px;
+
+	/* Movement: a quick start and a long, soft landing. */
+	--studio-glide: 380ms cubic-bezier(0.22, 1, 0.36, 1);
+	--studio-quick: 160ms cubic-bezier(0.22, 1, 0.36, 1);
+
+	/* Surfaces. */
+	--semantic-color-background-canvas: var(--studio-pane);
+	--semantic-color-background-surface: light-dark(#f7f7f6, #1b1b1e);
+	--semantic-color-background-fill-secondary: light-dark(#f1f1ef, #242428);
+	--semantic-color-background-fill-secondary-hover: light-dark(#eaeae7, #2c2c31);
+	--semantic-color-background-fill-secondary-active: light-dark(#e2e2de, #35353b);
+	--semantic-color-background-fill-ghost-neutral-hover: light-dark(rgb(22 22 20 / 0.05), rgb(255 255 255 / 0.065));
+	--semantic-color-background-fill-ghost-neutral-active: light-dark(rgb(22 22 20 / 0.09), rgb(255 255 255 / 0.11));
+	--semantic-color-background-fill-ghost-hover: var(--semantic-color-background-fill-ghost-neutral-hover);
+	--semantic-color-background-fill-ghost-active: var(--semantic-color-background-fill-ghost-neutral-active);
+	--semantic-color-background-fill-inverse: light-dark(#1c1c1a, #f3f3f1);
+	--semantic-color-background-fill-inverse-hover: light-dark(#31312e, #ffffff);
+	--semantic-color-background-fill-inverse-active: light-dark(#000000, #dcdcd8);
+	--semantic-color-background-backdrop: light-dark(rgb(30 30 27 / 0.22), rgb(0 0 0 / 0.55));
+	--semantic-color-background-scrim: light-dark(rgb(30 30 27 / 0.22), rgb(0 0 0 / 0.55));
+	--semantic-color-background-skeleton: light-dark(#ececea, #26262a);
+	--semantic-color-background-switch: light-dark(#d5d5d1, #46464c);
+	--semantic-color-background-switch-knob: #fff;
+
+	--semantic-color-border-secondary: light-dark(rgb(22 22 20 / 0.09), rgb(255 255 255 / 0.09));
+	--semantic-color-border-edge: var(--studio-hair);
+
+	/* Ink. */
+	--semantic-color-text-primary: var(--studio-ink);
+	/* The second ink reads on every plane, as Pi thins it out further for a time or a count. */
+	--semantic-color-text-secondary: light-dark(#595955, #a1a19d);
+
+	/* The one act of a screen is ink on the page; blue is for links, focus and what is chosen. */
+	--semantic-color-background-fill-primary: light-dark(#1c1c1a, #f3f3f1);
+	--semantic-color-background-fill-primary-hover: light-dark(#33332f, #ffffff);
+	--semantic-color-background-fill-primary-active: light-dark(#000000, #d9d9d5);
+	--semantic-color-text-on-primary-fill: light-dark(#ffffff, #161615);
+	--semantic-color-background-fill-selected: light-dark(#2f6fe4, #4c86f5);
+	--semantic-color-background-fill-selected-hover: light-dark(#2a64d0, #5d92f7);
+	--semantic-color-background-fill-selected-active: light-dark(#2459bb, #3f78e4);
+	--semantic-color-background-fill-primary-information: light-dark(#2f6fe4, #4c86f5);
+	--semantic-color-background-fill-secondary-information: light-dark(#e6eefd, #1f2f52);
+	--semantic-color-text-link: light-dark(#2461d2, #86b0ff);
+	--semantic-color-text-information: var(--semantic-color-text-link);
+	--semantic-color-focus-ring: light-dark(#3a7bf0, #6b9dff);
+	/* One ring for the keyboard's focus, whichever of Elanor's two a part asks for. */
+	--semantic-color-focus-halo: var(--semantic-color-focus-ring);
+	--semantic-dimension-border-width-focus-halo: 2px;
+	--semantic-dimension-border-width-focus-ring: 2px;
+
+	--semantic-shadow-popup: var(--studio-float);
+	--semantic-shadow-sticky: 0 6px 18px rgb(0 0 0 / 0.08);
+
+	/* Corners, three: a control or a row, a surface, the field a person writes in. */
+	--studio-corner: 8px;
+	--studio-pane-radius: 14px;
+	--studio-field-radius: 20px;
+	--primitive-dimension-radius-100: var(--studio-corner);
+	--primitive-dimension-radius-200: var(--studio-corner);
+	--primitive-dimension-radius-300: var(--studio-pane-radius);
+
+	/* Type: the device's own grotesque, set close, in half-steps of weight. */
+	--primitive-font-family-sans-serif:
+		-apple-system, BlinkMacSystemFont, "Segoe UI Variable Text", "Inter", "Roboto", "Niphra Sans", "Helvetica Neue",
+		sans-serif;
+	--semantic-font-family-prose: var(--primitive-font-family-sans-serif);
+	--primitive-number-line-height-400: 1.6;
+
+	/* Sizes, three: a time or a count, what is around the work, the work. A phone's are Pi's own. */
+	--studio-small: 0.75rem;
+	--studio-text: 0.875rem;
+	--studio-work: 1rem;
+	/* What is searched for, as large as the chips before it and what is found. */
+	--semantic-typography-ui-search-dialog-input-font-size: var(--studio-work);
+	/* A row of the sidebar, whoever puts it there, and 4px to the next. */
+	--studio-row: 1rem;
+	--studio-row-high: 38px;
+
+	/* Weights, three: words, what is named or pressed, a title. */
+	--semantic-font-weight-ui-selected: 500;
+	--semantic-font-weight-ui-emphasis: 600;
+	--semantic-font-weight-emphasis: 600;
+	--semantic-typography-heading-app-1-font-weight: 600;
+	--semantic-typography-heading-app-2-font-weight: 600;
+	--semantic-typography-heading-app-3-font-weight: 600;
+	--semantic-typography-heading-app-4-font-weight: 600;
+	--semantic-typography-heading-app-5-font-weight: 600;
+	--semantic-typography-heading-app-6-font-weight: 600;
+
+	/* Titles, held closer to the words they stand over than Pi's: a page's, a part's, a line's. */
+	--semantic-typography-heading-app-1-font-size: 1.625rem;
+	--semantic-typography-heading-app-2-font-size: 1.375rem;
+	--semantic-typography-heading-app-3-font-size: 1.375rem;
+	--semantic-typography-heading-app-4-font-size: 1.0625rem;
+	--semantic-typography-heading-app-5-font-size: 1.125rem;
+	--semantic-typography-heading-app-6-font-size: 1rem;
+
+	--primitive-font-family-mono: ui-monospace, "SF Mono", "Niphra Mono", SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+/*
+ * A desk is read closer than a hand, so its sizes are a step down from Pi's, which a phone keeps: 12 for a time or a
+ * count, 13 for what is around the work, 15 for the work, 17 and 20 for titles. An icon is 16, whatever it stands
+ * beside, in a control of 28 or 32.
+ */
+@media (width >= 48rem) {
+	/* Studio sets Pi's look: its desktop sizes for every page. */
+	:root:root:root {
+		--studio-text: 0.8125rem;
+		--studio-work: 0.9375rem;
+		--studio-row: 0.8125rem;
+		--studio-row-high: 30px;
+		--primitive-dimension-font-size-200: 0.75rem;
+		--primitive-dimension-font-size-300: 0.8125rem;
+		--primitive-dimension-font-size-400: 0.9375rem;
+		--semantic-typography-heading-app-2-font-size: 1.25rem;
+		--semantic-typography-heading-app-3-font-size: 1.25rem;
+		--semantic-typography-heading-app-4-font-size: 0.9375rem;
+		--semantic-typography-heading-app-5-font-size: 1.0625rem;
+		--semantic-typography-heading-app-6-font-size: 0.9375rem;
+		--semantic-dimension-size-icon: 1rem;
+	}
+}
+
+/* Studio sets Pi's look: the letters of every page. */
+:root body {
+	letter-spacing: -0.006em;
+	-webkit-font-smoothing: antialiased;
+	-moz-osx-font-smoothing: grayscale;
+}
+
+/* Studio sets Pi's look: selected text on every page. */
+::selection {
+	background: light-dark(rgb(58 123 240 / 0.2), rgb(107 157 255 / 0.35));
+}

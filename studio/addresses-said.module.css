@@ -1,0 +1,18 @@
+/* As a link in an answer (Elanor's `Link`). */
+.address {
+	color: var(--semantic-color-text-link);
+	font: inherit;
+	text-decoration: underline;
+	text-decoration-thickness: from-font;
+	text-underline-position: from-font;
+	overflow-wrap: anywhere;
+}
+
+.address:hover {
+	text-decoration-thickness: 10%;
+}
+
+.address:focus-visible {
+	border-radius: var(--semantic-dimension-radius-small);
+	outline: var(--semantic-dimension-border-width-focus-halo) solid var(--semantic-color-focus-halo);
+}

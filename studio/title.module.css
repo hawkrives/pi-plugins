@@ -1,0 +1,83 @@
+.region {
+	display: flex;
+	flex: 1 1 0;
+	align-items: center;
+	gap: 6px;
+	min-inline-size: 0;
+	block-size: 100%;
+}
+
+.title {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	min-inline-size: 0;
+	/* Back over the room kept around it (`title.tsx`), to stand over the pane's own start. */
+	margin: 0 0 0 -8px;
+	color: var(--studio-ink);
+	font: 600 var(--studio-text) / 20px var(--semantic-font-family-ui);
+	letter-spacing: -0.006em;
+	pointer-events: auto;
+}
+
+.name {
+	min-inline-size: 0;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.beside {
+	display: inline-flex;
+	flex: none;
+	pointer-events: auto;
+}
+
+.back {
+	display: inline-flex;
+	flex: none;
+	align-items: center;
+	gap: 4px;
+	block-size: 28px;
+	padding-inline: 4px 8px;
+	/* Over the pane's own start, as the name is. */
+	margin-inline-start: -8px;
+	border-radius: var(--studio-corner);
+	color: var(--studio-ink);
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+	text-decoration: none;
+	pointer-events: auto;
+}
+
+.back svg {
+	inline-size: 16px;
+	block-size: 16px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.back:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+}
+
+@media (hover: hover) {
+	.back:hover {
+		background: var(--semantic-color-background-fill-ghost-neutral-hover);
+	}
+}
+
+/* The chevron alone, before the page's name. */
+@media (width < 48rem) {
+	.back {
+		justify-content: center;
+		inline-size: 36px;
+		block-size: 44px;
+		margin-inline-start: 0;
+		padding: 0;
+	}
+
+	.back svg {
+		inline-size: 24px;
+		block-size: 24px;
+		color: var(--studio-ink);
+	}
+}

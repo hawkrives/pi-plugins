@@ -1,0 +1,152 @@
+/* The page's foot on a phone: on the ground, as the bar at its head, and the pane between them. */
+.dock {
+	--dock-under: var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px));
+	position: relative;
+	order: 1;
+	display: flex;
+	flex: none;
+	isolation: isolate;
+	align-items: start;
+	block-size: calc(46px + var(--dock-under));
+	padding: 0 0 var(--dock-under);
+	-webkit-user-select: none;
+	user-select: none;
+}
+
+/* While a phone's keyboard is up (`keyboard.ts`) it makes way for what is written. Where the keyboard lies over the page
+ * it goes down behind it, and the field follows without a jump; where the page itself is shorter, all moves at once. */
+:root[data-studio-keyboard="beside"] .dock {
+	display: none;
+}
+
+:root:is([data-studio-keyboard="over"], [data-studio-keyboard="left"]) .dock {
+	overflow: clip;
+	transition:
+		block-size var(--studio-quick),
+		visibility var(--studio-quick);
+}
+
+:root[data-studio-keyboard="over"] .dock {
+	visibility: hidden;
+	block-size: 0;
+	padding: 0;
+}
+
+/* Home lies on the ground itself: what goes on under its edge fades into it. */
+:root [data-frame]:has([data-studio-home]) > .dock::before {
+	content: "";
+	position: absolute;
+	inset-block-end: 100%;
+	inset-inline: 0;
+	block-size: 28px;
+	background: linear-gradient(to top, var(--studio-ground), transparent);
+	pointer-events: none;
+}
+
+/* The dock keeps the phone's own edge clear, so the page over it needn't; the keyboard does it for all of the page. */
+:root [data-frame]:has(> .dock) > main,
+:root:is([data-studio-keyboard="over"], [data-studio-keyboard="beside"]) body {
+	--safe-area-inset-bottom: 0px;
+}
+
+/* What Pi says at the window's foot, over the dock. */
+:root:not([data-studio-keyboard="over"], [data-studio-keyboard="beside"]):has(.dock)
+	[class*="_failure_notices_notices"] {
+	/* As high as the dock. */
+	padding-block-end: 46px;
+}
+
+/* Few places share the width evenly; once there are many each keeps a thumb's, and the apps go along. */
+.dock {
+	--place: max(64px, 100vw / var(--places));
+	/* What isn't shown: 3 to 1 on the ground, and no more. The one shown is in ink, and nothing else tells it. */
+	--studio-rest: light-dark(#8a8a85, #7c7c7a);
+}
+
+.apps {
+	display: flex;
+	flex: 1;
+	min-inline-size: 0;
+	overflow-x: auto;
+	overscroll-behavior-x: contain;
+	scrollbar-width: none;
+	mask-image: linear-gradient(to right, transparent, #000 6px calc(100% - 6px), transparent);
+}
+
+.apps::-webkit-scrollbar {
+	display: none;
+}
+
+.tab {
+	position: relative;
+	display: grid;
+	flex: 0 0 var(--place);
+	place-items: center;
+	block-size: 46px;
+	color: var(--studio-rest);
+	isolation: isolate;
+	-webkit-tap-highlight-color: transparent;
+	-webkit-touch-callout: none;
+	transition: color var(--studio-quick);
+}
+
+.tab[data-lit] {
+	color: var(--studio-ink);
+}
+
+/* As wide as a place. */
+.stands {
+	display: grid;
+	flex: 0 0 var(--place);
+	place-items: center;
+	block-size: 46px;
+}
+
+/* Over what every such button has (`parts.module.css`). */
+.stands.stands button[class][data-icon-button][data-hierarchy] {
+	inline-size: 48px;
+	block-size: 46px;
+	color: var(--studio-rest);
+	transition: color var(--studio-quick);
+}
+
+.stands.stands
+	:is(
+		[data-studio-up] button,
+		button:is([aria-expanded="true"], [aria-current])
+	)[class][data-icon-button][data-hierarchy] {
+	color: var(--studio-ink);
+}
+
+/* Between the ends: at this width the last one in sight is cut where there are more. */
+.apps > .tab {
+	flex: 1 0 64px;
+}
+
+.tab > svg {
+	inline-size: 24px;
+	block-size: 24px;
+}
+
+.tab:active > svg {
+	scale: 0.9;
+}
+
+.stands button[class][data-icon-button] > svg {
+	inline-size: 24px;
+	block-size: 24px;
+}
+
+.tab:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+	border-radius: var(--studio-corner);
+}
+
+@media (prefers-reduced-motion: reduce) {
+	:root[data-studio-keyboard] .dock,
+	.stands button[class][data-icon-button],
+	.tab {
+		transition: none;
+	}
+}

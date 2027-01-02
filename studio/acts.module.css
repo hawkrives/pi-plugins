@@ -1,0 +1,125 @@
+/* The usual few under the name: a sign over its word, as wide as one another, a finger's size and a box like the rows'. */
+.row {
+	display: grid;
+	grid-auto-columns: minmax(0, 1fr);
+	grid-auto-flow: column;
+	gap: 8px;
+	min-block-size: 58px;
+	margin-block-end: 12px;
+}
+
+.act {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 4px;
+	min-inline-size: 0;
+	min-block-size: 58px;
+	padding: 0 4px;
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: var(--semantic-color-background-surface);
+	color: var(--studio-ink);
+	font: 500 var(--studio-small) / 16px var(--semantic-font-family-ui);
+	cursor: pointer;
+	-webkit-tap-highlight-color: transparent;
+	transition: background-color var(--studio-quick);
+}
+
+.act > svg {
+	flex: none;
+	inline-size: 20px;
+	block-size: 20px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.act > span {
+	max-inline-size: 100%;
+	overflow: hidden;
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
+.act:active {
+	background: var(--semantic-color-background-fill-secondary-active);
+}
+
+.act:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* A desktop's name: words in the bar until it is pointed at. Its light goes a little past them and moves nothing. */
+.name {
+	display: flex;
+	align-items: center;
+	gap: 2px;
+	min-inline-size: 0;
+	margin: 0 0 0 -6px;
+	padding: 4px 4px 4px 6px;
+	border: 0;
+	border-radius: var(--studio-corner);
+	background: none;
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+	cursor: pointer;
+	transition: background-color var(--studio-quick);
+}
+
+.name > svg {
+	flex: none;
+	inline-size: 16px;
+	block-size: 16px;
+	color: var(--semantic-color-icon-secondary);
+}
+
+.name:is(:hover, [data-popup-open]) {
+	background: var(--semantic-color-background-fill-ghost-neutral-hover);
+}
+
+.name:focus-visible {
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+}
+
+/* A turned phone or a tablet has a desktop's bar, and a finger all the same. */
+@media (pointer: coarse) {
+	.name {
+		position: relative;
+	}
+
+	.name::after {
+		content: "";
+		position: absolute;
+		inset: -8px 0;
+	}
+
+	.menu.menu [role="menuitem"] {
+		min-block-size: 44px;
+	}
+}
+
+/* The same words in the same place, on the ground of a field. */
+.field {
+	field-sizing: content;
+	min-inline-size: 8rem;
+	max-inline-size: min(36rem, 100%);
+	block-size: 28px;
+	margin: 0 0 0 -6px;
+	padding: 0 8px 0 6px;
+	border: 0;
+	border-radius: var(--studio-corner);
+	outline: 2px solid var(--semantic-color-focus-ring);
+	outline-offset: -2px;
+	background: var(--studio-pane);
+	color: inherit;
+	font: inherit;
+	letter-spacing: inherit;
+}
+
+.danger.danger,
+.danger.danger svg {
+	color: var(--semantic-color-text-negative);
+}

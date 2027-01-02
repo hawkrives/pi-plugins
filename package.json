@@ -26,7 +26,8 @@
 			"guardian",
 			"titles",
 			"session-reader",
-			"replies"
+			"replies",
+			"studio"
 		]
 	},
 	"engines": {

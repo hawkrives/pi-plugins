@@ -1,0 +1,453 @@
+/* A chat's foot on a phone (`chat-foot.tsx`). `data-studio-chat` on the conversation says how its message box is: `open`, as
+ * Pi has it; `rest`, empty and left, a pill at the end of one row over the chat.
+ * What a plugin has in the box or around it is in that row by its own mark, `data-studio-rests` (README). */
+.keys,
+:root [data-studio-chat="rest"] [data-composer-send] {
+	display: none;
+}
+
+:root [data-studio-chat="rest"] .keys {
+	display: contents;
+}
+
+/* Out of the box's way, over the chat's end, which can be scrolled clear of it (`--transcript-dock-overlap`). */
+:root [data-studio-chat="rest"] {
+	position: relative;
+
+	& > [class*="_column_host"]:has(> * > [data-main-foot]) {
+		position: absolute;
+		z-index: 3;
+		inset-block-end: 0;
+		inset-inline: 0;
+		pointer-events: none;
+	}
+
+	& [data-main-foot] {
+		--rest-high: 44px;
+		position: relative;
+		isolation: isolate;
+		flex-flow: row wrap;
+		align-items: center;
+		justify-content: flex-end;
+		gap: 8px;
+		padding-block: 8px;
+	}
+
+	/* The box's parts stand in that row themselves: what is said over it (a plugin's own line, Pi's notices) has a line of
+	 * its own, as it needs the person. */
+	& [data-composer],
+	& [data-composer-below],
+	& [data-composer-footer],
+	& :is([data-composer-below], [data-composer-footer], [data-composer-field]) > * > [class*="_composer_entry"],
+	& :is([data-composer-below], [data-composer-footer]) > [class*="_composer_entry"] {
+		display: contents;
+	}
+
+	& [data-composer] > :empty {
+		display: none;
+	}
+
+	& [data-composer] > * {
+		order: 1;
+		flex: 1 0 100%;
+		min-inline-size: 0;
+		pointer-events: auto;
+	}
+
+	& :is([data-composer-field], [data-composer-below]) [class*="_composer_entry"] > :not([data-studio-rests]) {
+		display: none;
+	}
+
+	&:not([data-studio-line]) [data-composer-footer] > [class*="_composer_entry"] > :not([data-studio-rests]) {
+		display: none;
+	}
+
+	/* Under the pill the line is as high as a finger wants it, and what is in it gets shorter by its
+	 * width: the box, by whose width it does else, has no room of its own here. */
+	&[data-studio-line] [data-main-foot] {
+		padding-block-end: 2px;
+	}
+
+	&[data-studio-line] [data-composer-footer] {
+		container-type: inline-size;
+		/* As it is in the open box. */
+		gap: 0;
+		min-block-size: 44px;
+		margin-block-start: -8px;
+	}
+
+	/* Beside the pill, as much as is left. */
+	& [data-main-foot] [data-studio-rests=""]:not([data-composer-field] *) {
+		order: 2;
+		flex: 1 1 5rem;
+		min-inline-size: 0;
+		pointer-events: auto;
+	}
+
+	& [data-main-foot] [data-studio-rests="line"] {
+		order: 1;
+		flex: 1 0 100%;
+		pointer-events: auto;
+	}
+
+	/* Under the row the chat fades out: above it only while there is more below, as its last words end right over it. */
+	& [data-main-foot]::before {
+		content: "";
+		position: absolute;
+		z-index: -1;
+		inset: -8px calc(-1 * var(--transcript-column-padding, 0px)) 0;
+		background: linear-gradient(to top, var(--semantic-color-background-canvas) calc(100% - 16px), transparent);
+	}
+
+	& [data-main-foot][data-studio-more-below]::before {
+		inset-block-start: -32px;
+		background: linear-gradient(to top, var(--semantic-color-background-canvas) calc(100% - 48px), transparent);
+	}
+}
+
+/* Pi's way to the end of the chat is round, and on a phone one of the row: left of the pill, as high, on the same ground. */
+:root [data-transcript-to-end] [data-icon-button] {
+	border-radius: 50%;
+}
+
+:root [data-studio-chat] [data-transcript-to-end] {
+	& [data-icon-button],
+	& [data-icon-button]::before {
+		inline-size: 46px; /* The pill's 44 and its edge. */
+		block-size: 46px;
+	}
+
+	& [data-icon-button]::before {
+		--icon-button-fill: var(--studio-raised);
+		box-shadow: var(--studio-lift);
+	}
+
+	& [data-icon-button] {
+		color: var(--studio-ink);
+
+		& > svg {
+			inline-size: 24px;
+			block-size: 24px;
+		}
+	}
+}
+
+:root [data-studio-chat="open"] [data-transcript-to-end] {
+	align-self: flex-end;
+	margin-inline-end: 12px;
+}
+
+:root [data-studio-chat="rest"] {
+	& [class*="_plain_list_actions"] {
+		z-index: 4;
+	}
+
+	& [data-transcript-to-end] {
+		position: absolute;
+		inset-block-end: var(--studio-under, 8px);
+		inset-inline-end: calc(var(--studio-beside, 0px) + 8px);
+	}
+
+	& [data-studio-covered] {
+		visibility: hidden;
+	}
+}
+
+/* An answer below that wasn't seen yet. */
+:root [data-studio-unread] [data-transcript-to-end]::after {
+	content: "";
+	position: absolute;
+	inset-block-start: 0;
+	inset-inline-end: 4px;
+	inline-size: 10px;
+	block-size: 10px;
+	border-radius: 50%;
+	background: var(--studio-blue);
+	pointer-events: none;
+}
+
+/* The line under the box is there when it is wanted, and while something stands on it. What went wrong there and a context
+ * that is nearly full are said without it. */
+:root :is([data-studio-chat]:not([data-studio-line]), [data-studio-lineless]) [data-composer-footer] {
+	&
+		> [class*="_composer_footer_"]:not(
+			:has([data-error-line], [data-figure="context"] :is([data-semantic="warning"], [data-semantic="negative"]))
+		),
+	& > [class*="_composer_footer_"] > :not([data-error-line], [data-composer-figures]),
+	& [data-figure]:not(:has([data-semantic="warning"], [data-semantic="negative"])) {
+		display: none;
+	}
+}
+
+:root [data-studio-chat="open"]:not([data-studio-line]) [data-composer-footer],
+:root [data-studio-lineless] [data-composer-footer] > [class*="_composer_entry"],
+:root
+	[data-studio-lineless]
+	[data-composer-footer]:not(
+		:has([data-error-line], [data-figure="context"] :is([data-semantic="warning"], [data-semantic="negative"]))
+	) {
+	display: none;
+}
+
+:root [data-studio-chat][data-studio-line] [data-composer-footer][data-composer-footer] {
+	order: 5;
+	display: flex;
+	flex: 1 0 100%;
+
+	& > [class*="_composer_footer_"] {
+		display: flex;
+	}
+}
+
+/* Without the line the box has room under it, more like that at its sides. */
+:root [data-studio-lineless] [data-main-foot] {
+	padding-block-end: 16px;
+}
+
+/* In little room their names come before how many of them run, which the mark says too. */
+:root [data-studio-chat="rest"] [data-subagents-bar] {
+	container-type: inline-size;
+}
+
+@container (inline-size < 12rem) {
+	:root [data-studio-chat="rest"] [data-subagents-count]:not([data-subagents-count="failed"]) {
+		display: none;
+	}
+}
+
+/* Of Coding's own line over the box those who are there now and the agents at work stand beside the pill. Who may come in is
+ * over the open box, and behind the session's name. */
+:root [data-studio-chat="rest"] [data-main-foot] > [class*="_coding_dockLine"]:has(> [data-coding-here]) {
+	position: static;
+	order: 2;
+	flex: 1 1 5rem;
+	flex-wrap: nowrap;
+	justify-content: flex-start;
+	min-block-size: 44px;
+	padding: 0;
+
+	&::before {
+		content: none;
+	}
+
+	&:not(:has([data-subagents-bar], [data-coding-here-part="here"], [data-studio-rests])),
+	& > [data-coding-elevated],
+	& > [data-coding-here]:not(:has([data-coding-here-part="here"])),
+	& > [data-coding-here] :is([data-coding-here-glyph], [data-coding-here-part="access"]) {
+		display: none;
+	}
+}
+
+:root
+	[data-studio-chat="rest"]
+	[data-main-foot]:has([data-composer-below] [data-studio-rests=""])
+	> [class*="_coding_dockLine"]:has(> [data-coding-here]) {
+	flex: 0 1 auto;
+	max-inline-size: 30%;
+
+	&:has([data-subagents-bar]) {
+		max-inline-size: 38%;
+	}
+
+	& [data-subagents-bar] {
+		container-type: normal;
+	}
+
+	& [data-subagents-count]:not([data-subagents-count="failed"]) {
+		display: none;
+	}
+}
+
+/* The pill. */
+:root [data-studio-chat="rest"] [data-composer] > [data-composer-field] {
+	order: 3;
+	display: flex;
+	flex: none;
+	flex-direction: row;
+	align-items: center;
+	gap: 0;
+	inline-size: auto;
+	min-block-size: var(--rest-high);
+	padding: 0;
+	border-radius: calc(var(--rest-high) / 2);
+	background: var(--studio-raised);
+
+	/* The text is out of sight, not gone: Pi puts the cursor into it, and an iPhone wants it there for its keyboard. */
+	& > :not([class*="_composer_controls"]) {
+		position: absolute;
+		inline-size: 1px;
+		block-size: 1px;
+		/* Pi's scroller stays in the row: this takes back its 1, so the buttons stand in the pill's middle. */
+		margin-inline: 0 -1px;
+		overflow: hidden;
+		opacity: 0;
+		pointer-events: none;
+	}
+
+	& > [class*="_composer_controls"] {
+		flex: 1 0 auto;
+		gap: 0;
+		min-block-size: var(--rest-high);
+		padding: 0;
+	}
+
+	& > * > :is([data-composer-attach], [aria-pressed]) {
+		display: none;
+	}
+
+	& :is([data-studio-write], [data-studio-rests=""], [data-composer-stop], [data-composer-send])[data-icon-button] {
+		/* One alone makes the pill a circle. */
+		inline-size: var(--rest-high);
+		block-size: var(--rest-high);
+		margin: 0;
+		border-radius: calc(var(--rest-high) / 2);
+		color: var(--studio-ink);
+
+		& > svg {
+			inline-size: 24px;
+			block-size: 24px;
+		}
+
+		/* As large as a finger wants it: what it has round it for one lies over the next. */
+		&::after {
+			content: none;
+		}
+	}
+
+	/* Stop comes first, away from the two that are for talking. */
+	& [data-composer-stop] {
+		order: -1;
+		margin-inline-end: 8px;
+	}
+}
+
+/* Next to words of one's own on their way nobody looks for others'. */
+:root
+	[data-studio-chat="rest"]
+	[data-main-foot]:has([data-composer] > [data-studio-rests]:not(:empty))
+	[data-composer-below]
+	[data-studio-rests=""] {
+	display: none;
+}
+
+/* A context that is nearly full, in figures: a press has the rest. */
+:root [data-studio-chat]:not([data-studio-line], [data-studio-chat="open"]) [data-composer-footer] {
+	& > [class*="_composer_footer_"]:not(:has([data-error-line])) {
+		order: 2;
+		flex: none;
+		align-items: center;
+		pointer-events: auto;
+	}
+
+	& [data-figure="context"] {
+		align-items: center;
+		min-block-size: 44px;
+		color: var(--semantic-color-text-warning);
+
+		& > [role="meter"] {
+			display: none;
+		}
+
+		& > [data-figure-value][data-figure-value] {
+			display: inline;
+		}
+	}
+}
+
+/* The agents at work have its room meanwhile, their names whole. */
+:root
+	[data-studio-chat="rest"]:not([data-studio-line])
+	[data-main-foot]:has([data-subagents-bar])
+	[data-composer-footer]
+	> [class*="_composer_footer_"]:not(:has([data-error-line])) {
+	display: none;
+}
+
+/* Their list, over the row it opens from: as wide as the message box, and each of its lines as high as a finger wants it,
+ * so that all of them, the first and the last too, have the same room. */
+@media (width < 48rem) {
+	:root [class*="_subagents_trayPlace"] {
+		--subagents-tray-gap: 8px;
+	}
+
+	:root [data-studio-chat="rest"] [data-subagents-bar] {
+		min-block-size: 46px; /* The pill's 44 and its edge. */
+	}
+
+	:root [data-subagents-list][data-subagents-list] {
+		--subagents-line: 16px;
+		gap: 0;
+		inline-size: calc(100vw - 24px); /* 12 at both sides, as the message box. */
+		max-inline-size: none;
+		padding: 4px 0 2px; /* The first line's words are larger than the last's. */
+
+		& > :first-child {
+			align-items: center;
+			min-block-size: 44px;
+		}
+
+		& > :not(:first-child) {
+			gap: 0;
+		}
+
+		& [data-subagents-rows] {
+			margin: 0;
+			padding: 0;
+		}
+
+		& [data-subagents-rows] > :last-child {
+			margin: 0;
+		}
+
+		& [data-subagents-row] > button,
+		& [data-subagents-archived-fold] {
+			min-block-size: 44px;
+			padding-block: 0;
+		}
+
+		& [data-subagents-row]:has([data-icon-button]) {
+			padding-inline-end: 14px; /* The sign itself ends 16 from the edge: its button has 2 around it. */
+		}
+	}
+}
+
+:root [data-studio-chat="rest"] {
+	/* What stands at the left ends before it, and the pill stays where it is. */
+	& [data-studio-more-below]:not(:has([data-studio-rests="row"])) {
+		& [data-composer] > [data-composer-field] {
+			margin-inline-start: 54px; /* The button and the gap. */
+		}
+
+		& [data-studio-rests=""]:not([data-composer-field] *) {
+			flex-basis: 1rem;
+		}
+	}
+}
+
+/* What needs all of the row has it alone. */
+:root [data-studio-chat="rest"] [data-main-foot]:has([data-studio-rests="row"]) {
+	& [data-studio-rests=""]:not([data-composer-field] *),
+	& > [class*="_coding_dockLine"]:has(> [data-coding-here]),
+	& .keys {
+		display: none;
+	}
+}
+
+:root
+	[data-studio-chat="rest"]
+	[data-main-foot]:has([data-studio-rests="row"])
+	[data-composer]
+	> [data-composer-field] {
+	flex: 1 0 100%;
+	min-inline-size: 0;
+	padding-inline: 6px;
+
+	& > [class*="_composer_controls"] {
+		flex: 1 1 0;
+		min-inline-size: 0;
+	}
+}
+
+.keyboard[class] {
+	-webkit-tap-highlight-color: transparent;
+}

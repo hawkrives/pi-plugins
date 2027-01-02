@@ -1,0 +1,157 @@
+/*
+ * What calls for a person in a conversation, a request of Pi's or a failure: one card in the colour of what it is, and once
+ * it is over one quiet line. Pi's own cards, by their class names. By as little weight as beats Pi's own rules, so that a
+ * plugin which draws a request by itself keeps what it says of its card.
+ */
+
+/* It can be answered here: the amber of what waits on the person, their words first. What it is and that it waits is
+ * plain, as the buttons are there, and so is who may answer. */
+:is([data-transcript-entry], [data-studio-asks]) > [class*="_request_card_card"]:has(button) {
+	/* A button's own quiet ground is hardly seen on the amber: ink through it is. */
+	--semantic-color-background-fill-secondary: light-dark(rgb(22 22 20 / 0.08), rgb(255 255 255 / 0.12));
+	--semantic-color-background-fill-secondary-hover: light-dark(rgb(22 22 20 / 0.12), rgb(255 255 255 / 0.17));
+	--semantic-color-background-fill-secondary-active: light-dark(rgb(22 22 20 / 0.16), rgb(255 255 255 / 0.22));
+	gap: 12px;
+	padding: 12px;
+	border: 0;
+	border-radius: var(--studio-pane-radius);
+	background: color-mix(in oklab, var(--studio-needs) 11%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--studio-needs) 22%, transparent);
+
+	& > :first-child:has([class*="_request_card_label"]),
+	& [data-role-request-beneficiary] + [class*="_request_card_reason"] {
+		display: none;
+	}
+
+	& [class*="_request_card_words"] {
+		font: var(--semantic-typography-ui-primary);
+		letter-spacing: -0.004em;
+	}
+
+	& h3[class*="_request_card_words"] {
+		font-weight: 500;
+	}
+
+	/* An answer to choose is a row a finger meets, its ring on the edge of the words over it. */
+	& label:has([data-coding-answer]) {
+		align-items: center;
+		min-block-size: 28px;
+
+		@media (width < 48rem) {
+			min-block-size: 44px;
+		}
+	}
+
+	& label > [class*="selection-control-and-label-module_control"]:has([data-coding-answer]) {
+		margin-inline-start: -4px;
+	}
+}
+
+/* Over: its sign, what was asked and how it ended, on one line; the question gives way. With every step shown it stays the
+ * card it was. Pi has the chip only then. Not by "no button in it": Safari looked for one from each element that came or went,
+ * and a long chat took 0.3 s longer to open and leave. */
+:root[data-studio-quiet]
+	[data-transcript-entry]
+	> [class*="_request_card_card"]:has(> * > [class*="chip-module_root"]) {
+	display: flex;
+	flex-flow: row nowrap;
+	align-items: center;
+	gap: 8px;
+	min-block-size: 28px;
+	padding: 0;
+	border: 0;
+	border-radius: 0;
+	background: none;
+	color: var(--semantic-color-text-secondary);
+
+	/* Its first line is no line of its own here: the sign begins, the word for how it ended ends. */
+	& > :first-child,
+	& > :first-child > [class*="stack-module"] {
+		display: contents;
+	}
+
+	& > * {
+		flex: none;
+		order: 1;
+	}
+
+	& > :first-child > [class*="chip-module_root"] {
+		order: 2;
+		padding: 0;
+		border: 0;
+		background: none;
+		color: var(--semantic-color-text-primary);
+		font-weight: 500;
+	}
+
+	/* Pi says it in a line of its own, by whom. */
+	&:has([data-request-settled], [data-role-request-beneficiary] + *) > :first-child > [class*="chip-module_root"] {
+		display: none;
+	}
+
+	& [class*="_request_card_icon"],
+	& [class*="_request_card_icon"] > svg {
+		display: block;
+		inline-size: 16px;
+		block-size: 16px;
+	}
+
+	/* What was asked, in the middle. */
+	& > :nth-child(2) {
+		flex: 0 1000 auto;
+		min-inline-size: 3rem;
+	}
+
+	/* How it ended. */
+	& > :nth-child(n + 3) {
+		flex: 0 1 auto;
+		min-inline-size: 0;
+	}
+
+	/* A role given says in its own line which one and where. */
+	&:has([data-role-request-beneficiary] + *) > :nth-child(2) {
+		display: none;
+	}
+
+	& h3[class*="_request_card_words"] {
+		overflow: hidden;
+		color: inherit;
+		font: var(--semantic-typography-ui-secondary);
+		letter-spacing: 0;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+
+	& :is([class*="_request_card_label"], [data-role-request-beneficiary], h3 + [class*="_request_card_reason"]) {
+		display: none;
+	}
+
+	/* How: in Pi's words where it has a line for it, else the chip's, as words. */
+	& [class*="_request_card_reason"] {
+		overflow: hidden;
+		color: var(--semantic-color-text-primary);
+		font-weight: 500;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+}
+
+/* A failure is said once: the answer's own notice goes where the run's stands right under it, with the same reason. */
+[data-row-key^="fail:"]:has(+ [data-row-key^="rf:"]) {
+	display: none;
+}
+
+/* It has the measure of a request's card, in red, and stands out as much in the dark as in the light. */
+:root [data-row-key] > [class*="notice-module_root"][data-semantic="negative"] {
+	background: color-mix(in oklab, var(--studio-failed) 9%, transparent);
+	box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--studio-failed) 18%, transparent);
+
+	& [class*="notice-module_title"] {
+		font-weight: 500;
+	}
+
+	& [class*="notice-module_detailContent"] {
+		color: var(--semantic-color-text-secondary);
+		font: var(--semantic-typography-ui-secondary);
+	}
+}

@@ -1,0 +1,141 @@
+/*
+ * Pi's Terminals, a pane like the others: what runs fills it to its edges, its terminals stand beside it as the
+ * sidebar's rows do, and its lines meet each other and the pane's walls.
+ */
+:root [data-terminals-pane]:not([data-narrow]) {
+	gap: 0;
+	/* Over its view's padding (`_coding_areaView`), whose room is the parts' own here. */
+	margin: calc(-1 * var(--semantic-dimension-space-padding-small))
+		calc(-1 * var(--semantic-dimension-space-padding-x-large));
+}
+
+:root [data-terminals-pane]:not([data-narrow]) [class*="_pane_main"] {
+	padding: 8px 12px;
+}
+
+:root [data-terminals-splitter] {
+	margin: 0;
+}
+
+/* The list: rows, and New the last of them, its plus in their icons' column. */
+:root [data-terminals-list] {
+	gap: 4px;
+	inline-size: var(--list-width, 14rem);
+	padding: 8px 0 8px 8px;
+}
+
+:root [data-terminals-list] > [class*="_pane_listHead"] {
+	order: 1;
+	padding-inline-end: 8px;
+}
+
+:root [data-terminals-list] [class*="_pane_split"] {
+	flex: 1;
+	min-inline-size: 0;
+}
+
+:root [data-terminals-list] [data-terminals-new] {
+	flex: 1;
+	justify-content: flex-start;
+	min-block-size: var(--studio-row-high);
+	padding-inline: 8px;
+	border-radius: var(--studio-corner);
+}
+
+/* The row lights up whole, not a square round its plus. */
+:root [data-terminals-list] [data-terminals-new]::before {
+	inset: 0;
+	inline-size: auto;
+	block-size: auto;
+	border-radius: inherit;
+}
+
+:root [data-terminals-list] [class*="_pane_rows"] {
+	gap: 4px;
+	padding-inline-end: 8px;
+}
+
+:root [data-terminals-list] [data-terminals-item] {
+	min-block-size: var(--studio-row-high);
+	padding-inline: 8px 4px;
+	border-radius: var(--studio-corner);
+	color: var(--semantic-color-text-secondary);
+}
+
+:root [data-terminals-list] [data-terminals-item][aria-current] {
+	color: var(--studio-ink);
+	font-weight: 500;
+}
+
+/* Each by its folder (`names.ts`), its whole name still there to be read out. */
+:root
+	:is([data-terminals-list], [data-terminals-switcher], [data-terminals-menu])
+	:is([class*="_pane_rowLabel"], [class*="_pane_label"], [class*="_pane_itemLabel"]) {
+	animation: studio-name-here 1ms;
+}
+
+:root [data-studio-short] {
+	font-size: 0;
+}
+
+:root [data-studio-short]::before {
+	content: attr(data-studio-short);
+	font-size: var(--studio-text);
+}
+
+:root [data-terminals-switcher] [data-studio-short]::before {
+	font-size: var(--studio-work);
+}
+
+@keyframes studio-name-here {
+	from {
+		outline-offset: 0;
+	}
+}
+
+/* With none there is nothing to list: the pane says so, and has the button. */
+:root [data-terminals-list]:has(> [data-terminals-none]),
+:root [data-terminals-splitter]:has(+ [data-terminals-list] > [data-terminals-none]) {
+	display: none;
+}
+
+/* Where it runs: a line of the pane's own, wall to wall. */
+:root [data-terminals-pane] [class*="_pane_footer"] {
+	padding: 6px 16px;
+	border-block-start-color: var(--studio-hair);
+}
+
+:root [data-terminals-splitter]:not(:hover, :focus-visible) {
+	background: var(--studio-hair);
+}
+
+/* A phone's keys are keys, and the words over them keep to the page's margin. */
+:root [data-terminals-pane][data-narrow] [data-terminal-state] {
+	padding-inline: 12px;
+}
+
+:root [data-terminals-switcher] {
+	padding-inline: 12px;
+}
+
+:root [data-terminals-switcher] [class*="_pane_shownIcon"] {
+	inline-size: 16px;
+	block-size: 16px;
+}
+
+:root [data-terminal-keys] {
+	gap: 6px;
+	padding-block-end: max(8px, var(--safe-area-inset-bottom, env(safe-area-inset-bottom, 0px)));
+}
+
+:root [data-terminal-keys] [class*="button-module_root"][data-hierarchy] {
+	min-block-size: 40px;
+	background: var(--semantic-color-background-fill-secondary);
+	color: var(--studio-ink);
+	font: 500 var(--studio-text) / 20px var(--semantic-font-family-ui);
+}
+
+:root [data-terminal-keys] [class*="button-module_root"][aria-pressed="true"] {
+	background: var(--semantic-color-background-fill-inverse);
+	color: var(--semantic-color-text-on-inverse-fill);
+}
