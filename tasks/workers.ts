@@ -13,6 +13,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import type { ModelChoice } from "@earendil-works/pi-roam/v1/harness";
+import { Things } from "@earendil-works/pi-roam/v1/server";
 import { type ServerInput, SessionControl } from "@earendil-works/pi-roam/v1/sessions";
 import { type Notice, type Task, UNSEEN_MAX, type Worker, type WorkerInput } from "./contract.ts";
 import { slugOf } from "./repos.ts";
@@ -166,17 +167,22 @@ export function workerMethods({ tasks, change, caller, allowed, start, server, t
 		workers: async (_args: unknown, _ctx: ServerCtx): Promise<Worker[]> => {
 			const session = caller();
 			const own = tasks().filter((task) => task.coordinator === session);
-			return server((ctx) =>
-				Promise.all(
+			return server(async (ctx) => {
+				const things = await ctx.get(Things, {});
+				return Promise.all(
 					own.map(async (task) => {
 						const read = await (await ctx.get(SessionControl, { session: task.session }))
 							.answer({ entries: 20 }, ctx)
 							.catch(() => undefined);
 						const answer = read?.answers.at(-1)?.text.slice(0, 4000);
-						const place = await ctx.get(Workspace, { workspace: task.session as string as WorkspaceId });
-						// A session archived or deleted by hand does nothing.
+						const [row] = await things.archivedOf({ workspaces: [task.session] }, ctx);
+						const archived = row === undefined || row.archived;
+						// A session archived or deleted by hand does nothing, and Pi gives no Workspace for it.
+						const place = archived
+							? undefined
+							: await ctx.get(Workspace, { workspace: task.session as string as WorkspaceId });
 						const activity =
-							place.activity === undefined
+							place?.activity === undefined
 								? undefined
 								: await until(place.activity, () => true, ctx).catch(() => undefined);
 						const state = task.waiting
@@ -190,11 +196,12 @@ export function workerMethods({ tasks, change, caller, allowed, start, server, t
 							repos: task.repos.map(({ name }) => name),
 							state,
 							paused: paused(task),
+							archived,
 							...(answer === undefined ? {} : { answer }),
 						} as const;
 					}),
-				),
-			);
+				);
+			});
 		},
 		notice: async ({ kind, text, id }: Notice) => {
 			const worker = taskOf(caller());

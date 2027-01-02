@@ -53,6 +53,7 @@ one task; workers are for work that needs its own checkouts or pull request, tha
   the coordinator is told, and the page says so until you write to one. What a worker ends with while paused isn't sent.
   A message between two workers counts against both; writing to their coordinator starts all of them again.
 - **Ending**: only you finish workers, and a coordinator can't be finished while it has any. Workers can't have workers.
+  Archiving a worker's session doesn't finish it: its task stays on the Tasks page, and the coordinator is told.
 
 A worker's session looks for its own open requests every two seconds while it runs, since Pi tells no plugin of them.
 

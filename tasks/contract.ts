@@ -156,6 +156,8 @@ export const Worker = obj({
 	state: oneOf("needs-you", "failed", "idle", "working"),
 	/** No more messages or notices until a person writes to either side. */
 	paused: bool(),
+	/** Its session is archived or deleted while its task is still there. */
+	archived: bool(),
 	/** Its latest answer. */
 	answer: opt(str()),
 });
