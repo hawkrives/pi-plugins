@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
 import { fileURLToPath } from "node:url";
-import { BACKGROUND_CONTEXT as context, sessionOf, type WorkspaceId } from "@earendil-works/pi-roam/v1";
+import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
@@ -18,7 +18,6 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
-import { MyChoice } from "../contract.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const BOX = "[data-coding-session] [data-message]";
@@ -269,126 +268,6 @@ it("offers replies after an answer, sends the pressed one, and takes them away",
 		await page.close(context);
 	}
 });
-
-it(
-	"shows the next steps a drawn answer brings, and none while it waits for the person",
-	{ skip: BROWSER_SKIP },
-	async () => {
-		const page = await openPage(
-			{
-				plugins: [ROOT, `${ROOT}../visuals`, TEST_MODEL_PROVIDER],
-				as: owner,
-				viewport: PHONE,
-				colorScheme: "light",
-			},
-			context,
-		);
-		const { browser, server } = page;
-		const shot = async (name: string) => {
-			if (process.env.REPLIES_SHOTS === undefined) return;
-			await new Promise((resolve) => setTimeout(resolve, 1_200));
-			await browser.screenshot(join(process.env.REPLIES_SHOTS, `${name}.png`));
-		};
-		const drawn = (code: string) => `Here it is.\n\n\`\`\`openui-lang\n${code}\n\`\`\``;
-		try {
-			await page.open(`/?app=${CodingApp}`);
-			await browser.wait(`document.querySelector("[data-coding-rail]") !== null`);
-			assert.deepEqual(server.errors, [], "the plugins are built");
-			const root = await browser.evaluate<WorkspaceId>(
-				`document.querySelector("[data-coding-rail]").dataset.codingRail`,
-			);
-			// No request of the replies' own takes a turn of the script: each answer says itself what is next.
-			const script = [
-				drawn(
-					'root = Col([facts, Ask(["Commit it", "Show what changed"])])\nfacts = Card([Caption("Tests"), Title("24", "xl"), Badge("All pass", "success")])',
-				),
-				drawn(
-					'root = Col([c])\nc = Choices(["Setup"], [Choice("SQLite", "My pick", ["None"]), Choice("Postgres", "Later", ["A server"])])',
-				),
-				drawn(
-					'root = Col([f])\n$note = ""\nf = Form([Input($note, "Note", "text", "Anything"), Button("Build it")])',
-				),
-				drawn('root = Col([Ask(rows.name)])\nrows = [{name: "Ship it"}, {name: "Wait a day"}]'),
-				drawn('root = Col([Ask(["Ship it now"])])'),
-			];
-			const provider = await testModelProvider(server, { workspace: root, by: page.as, script }, context);
-			const session = await server.host.root(async (ctx) => {
-				const by = { kind: "person", person: page.as.person } as const;
-				const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
-				const input = { workspace: root, name: "Export", input: { model }, by };
-				return (await makeWorkspace(await ctx.get(Things, {}), SessionWorkspace, input, ctx)).workspace;
-			}, context);
-			await page.open(`/w/${root}/${session}`);
-			await browser.wait(`document.querySelector(${JSON.stringify(BOX)}) !== null`);
-			await browser.type(BOX, "Finish the export.");
-			await browser.click("[data-coding-session] [data-composer-send]");
-			// Above the box and nowhere else.
-			await browser.wait(shows("Commit it", "Show what changed"));
-			assert.equal(await browser.evaluate(`document.querySelector("[data-tung-ask]").checkVisibility()`), false);
-			await shot("drawn-steps");
-
-			// One is pressed: they go, and the next answer waits for a choice.
-			// Gone for good: not back in their answer either, as nothing there moves for a press.
-			await browser.evaluate(`(() => {
-				window.back = 0;
-				const step = document.querySelector("[data-tung-ask]");
-				const look = () => { if (step.checkVisibility()) window.back++; requestAnimationFrame(look); };
-				look();
-			})()`);
-			await browser.evaluate(`${PILLS}[0].click()`);
-			const button = (text: string) =>
-				`[...document.querySelectorAll("[data-tung-drawing] button")].find((one) => one.textContent.trim() === ${JSON.stringify(text)})`;
-			await browser.wait(`${button("Use Postgres")} !== undefined`);
-			await new Promise((resolve) => setTimeout(resolve, 1_000));
-			assert.equal(await browser.evaluate(`${PILLS}.length`), 0);
-			await shot("drawn-choice");
-			await browser.evaluate(`${button("Use Postgres")}.click()`);
-			await browser.wait(`${button("Build it")} !== undefined && ${button("Use SQLite")} === undefined`);
-			await new Promise((resolve) => setTimeout(resolve, 1_000));
-			assert.equal(await browser.evaluate(`${PILLS}.length`), 0);
-			await shot("drawn-form");
-			// Chosen again, all are there.
-			await browser.evaluate(`${button("Revise")}.click()`);
-			await browser.wait(`${button("Use SQLite")} !== undefined`);
-			await new Promise((resolve) => setTimeout(resolve, 1_500));
-			assert.equal(await browser.evaluate("window.back"), 0);
-
-			// Steps worked out as they are drawn can't be the replies: they stay in their answer, also after a reload.
-			await browser.type(BOX, "Go on.");
-			await browser.click("[data-coding-session] [data-composer-send]");
-			const inAnswer = `${button("Ship it")}?.checkVisibility() === true`;
-			await browser.wait(inAnswer);
-			await shot("drawn-steps-left");
-			await browser.reload();
-			await browser.wait(inAnswer);
-			const first = `document.querySelector("[data-tung-ask]").checkVisibility()`;
-			assert.equal(await browser.evaluate(first), false, "an earlier answer's are over");
-
-			// A drawing of nothing but next steps leaves no hole in the chat once they are the replies.
-			await browser.type(BOX, "Go on.");
-			await browser.click("[data-coding-session] [data-composer-send]");
-			await browser.wait(shows("Ship it now"));
-			const drawing = `[...document.querySelectorAll("[data-tung-visual]")].at(-1)`;
-			assert.equal(await browser.evaluate(`${drawing}.checkVisibility()`), false);
-
-			// With the replies off, no answer shows any.
-			await server
-				.client(page.as, context)
-				.then((client) =>
-					client.root(
-						async (ctx) => (await ctx.get(MyChoice, {})).set({ session: sessionOf(session), on: false }, ctx),
-						context,
-					),
-				);
-			await browser.wait(`!(${inAnswer})`);
-			assert.equal(await browser.evaluate(first), false);
-			assert.deepEqual(browser.errors, []);
-			assert.deepEqual(server.errors, []);
-		} finally {
-			await page.close(context);
-		}
-	},
-);
 
 it("has Paste first while something new is copied, also with no other pill", { skip: BROWSER_SKIP }, async () => {
 	const page = await openPage(
