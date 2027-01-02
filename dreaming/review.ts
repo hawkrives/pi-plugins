@@ -21,6 +21,8 @@ const CODE = 40_000;
 const ONE = 24_000;
 /** The most characters more, once the model asked for other files. */
 const MORE = 24_000;
+/** The most characters of files the idea names that are then sent a second time. */
+const AGAIN = 16_000;
 const IDEAS = 80;
 const FILES = 3000;
 /** The most names of other files a check lists. */
@@ -62,10 +64,10 @@ const CHECK = `You compare one idea for work with the code as it is on the main 
 
 Split the idea into the things it asks for, tests and documentation among them. For each, say whether the code has it. Having it needs proof: a line copied exactly from a file shown, one that wouldn't be there without that work. A commit's title proves nothing: main may have changed since.
 
-You see some files only, and of one marked "cut" only its start; "others" names more, and "changes" the files that commits touched. Never call a part missing because you didn't see it. While "mayAskForMore" is true, and a file you don't have could settle a part, answer with the verdict "more", the parts you can prove already, and "files": at most 8 to see. You are asked once more, with those files alone; "proven" then holds the parts that stand, so give only the others.
+You see some files only, and of one marked "cut" only its start; "others" names more, and "changes" the files that commits touched. Never call a part missing because you didn't see it. While "mayAskForMore" is true, and a file you don't have could settle a part, answer with the verdict "more", "files": at most 8 to see, and as "parts" those you can settle already: the ones you can prove, and with "has" false the ones that the files shown do lack. You are asked once more, with those files and the ones the idea names. "proven" then holds the parts that stand, so give only the others; "lacking" those you found lacking; and "seen" the files you read the first time that aren't sent again. Never say that you weren't shown those.
 
 - "done": the code has everything the idea asks for.
-- "partly": it has some. Then write the idea anew with only what is left: keep the person's words where they still hold, and every fact the next agent needs. Add nothing. Leave a part out only if it is proven done. Write one that no file you saw settles as "Check whether …", not as missing. The title has at most ${TITLE_MAX} characters.
+- "partly": it has some. Then write the idea anew with only what is left: keep the person's words where they still hold, and every fact the next agent needs that is still true. The idea tells of the day it was recorded: correct what the files shown contradict, tell a problem that is solved as past or leave it out, and where no file can show whether something still holds (what is switched on, what waits for what), say "when this was recorded". The new text must not contradict itself. Add nothing else. Leave a part out only if it is proven done. Write one that no file you saw settles as "Check whether …", not as missing. The title has at most ${TITLE_MAX} characters.
 - "obsolete": the idea is about something that main no longer has, so there is nothing left to do. Name in "gone" the files of the input's "gone" that it is about. Not when its work moved to another file, or still makes sense without them.
 - "open": it has none, or you can't tell. When in doubt, this one: a wrong "done" or "obsolete" loses an idea.
 
@@ -250,17 +252,22 @@ export async function review(
 			if (found === undefined || files.has(named) || left <= 0 || !found.repo.files.has(found.rest)) return;
 			const text = await reader.file(found.repo.source, found.rest);
 			if (text === undefined) return;
-			const whole = hide(text);
+			// More than is shown, as hiding shortens it, but not all of a long one: that takes long.
+			const whole = hide(text.slice(0, 2 * ONE));
 			const start = whole.slice(0, Math.min(ONE, left));
 			left -= start.length;
 			files.set(named, {
 				source: found.repo.source,
 				path: found.rest,
 				text: start,
-				cut: start.length < whole.length,
+				cut: start.length < whole.length || text.length > 2 * ONE,
 			});
 		};
-		for (const named of words(row.files).slice(0, 8)) await show(named);
+		const { gone, has } = signs(idea);
+		// What the idea names comes first, of that what the model picked or main changed.
+		const wanted = words(row.files).slice(0, 8);
+		const first = [...has.filter((file) => wanted.includes(file)), ...has].slice(0, 8);
+		for (const named of [...first, ...wanted]) await show(named);
 		const changes = words(row.commits)
 			.slice(0, 4)
 			.flatMap((named) => {
@@ -272,7 +279,6 @@ export async function review(
 			});
 		// A commit alone was named: what it touched is shown as it is now.
 		if (files.size === 0) for (const named of changes.flatMap((each) => each.files).slice(0, 8)) await show(named);
-		const { gone } = signs(idea);
 		if (files.size === 0 && gone.size === 0) {
 			verdicts.push({ title: idea.title, verdict: "open", why: "Nothing that was named is on main." });
 			continue;
@@ -292,9 +298,13 @@ export async function review(
 			return { parts, proven };
 		};
 		/** The top folders of what is shown or named: where other files are worth a name. */
-		const near = () =>
-			new Set([...files.keys(), ...signs(idea).has, ...changes.flatMap((each) => each.files)].map(topOf));
-		const check = (shownFiles: ReadonlyMap<string, Shown>, mayAskForMore: boolean, stands: readonly object[]) => {
+		const near = () => new Set([...files.keys(), ...has, ...changes.flatMap((each) => each.files)].map(topOf));
+		/** `earlier`: what the first look found, for the second. */
+		const check = (
+			shownFiles: ReadonlyMap<string, Shown>,
+			mayAskForMore: boolean,
+			earlier: { readonly proven: readonly object[]; readonly lacking: readonly string[]; readonly seen: string[] },
+		) => {
 			const around = near();
 			return asked(CHECK, {
 				today: day(Date.now()),
@@ -302,7 +312,7 @@ export async function review(
 				files: [...shownFiles].map(([file, { text, cut }]) => ({ file, text, ...(cut ? { cut } : {}) })),
 				changes,
 				gone: [...gone].map(([file, each]) => ({ file, last: each.last })),
-				proven: stands,
+				...earlier,
 				others: repos
 					.filter(({ source }) => idea.sources.includes(source))
 					.flatMap((repo) => [...repo.files].map((path) => `${repoLabel.get(repo.source)}:${path}`))
@@ -311,23 +321,32 @@ export async function review(
 				mayAskForMore,
 			});
 		};
-		let answer = await check(files, true, []);
+		let answer = await check(files, true, { proven: [], lacking: [], seen: [] });
 		let { parts, proven } = evidenceOf(answer);
 		if (word(answer.verdict) === "more") {
 			const before = new Set(files.keys());
 			const stands = proven;
+			const lacking = parts.filter((each) => !each.has && each.asks !== "").map(({ asks }) => asks);
+			let room = AGAIN;
+			const again = new Set<string>();
+			for (const file of first) {
+				const length = files.get(file)?.text.length;
+				if (length === undefined || again.has(file) || length > room) continue;
+				room -= length;
+				again.add(file);
+			}
 			left = MORE;
 			for (const named of words(answer.files).slice(0, 8)) await show(named);
-			const added = new Map([...files].filter(([file]) => !before.has(file)));
-			answer = await check(
-				added,
-				false,
-				stands.map(({ asks, named, quote }) => ({ asks, file: named, quote })),
-			);
+			const sent = new Map([...files].filter(([file]) => again.has(file) || !before.has(file)));
+			answer = await check(sent, false, {
+				proven: stands.map(({ asks, named, quote }) => ({ asks, file: named, quote })),
+				lacking,
+				seen: [...before].filter((file) => !again.has(file)),
+			});
 			const second = evidenceOf(answer);
-			const again = (asks: string) => stands.some((each) => each.asks === asks);
-			parts = [...stands, ...second.parts.filter(({ asks }) => !again(asks))];
-			proven = [...stands, ...second.proven.filter(({ asks }) => !again(asks))];
+			const stood = (asks: string) => stands.some((each) => each.asks === asks);
+			parts = [...stands, ...second.parts.filter(({ asks }) => !stood(asks))];
+			proven = [...stands, ...second.proven.filter(({ asks }) => !stood(asks))];
 		}
 		const why = word(answer.why).slice(0, WHY_MAX);
 		const claimed = word(answer.verdict);
