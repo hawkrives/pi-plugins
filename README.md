@@ -43,6 +43,23 @@ The browser tests run only with `CHROMIUM_BIN` set to a Chromium.
 
 Without Nix you need Node 26.15.1 or newer, and `jj` for the jj tests.
 
+### Changesets
+
+A change people will notice in a plugin comes with a [changeset](https://changesets.dev): a file such as
+`.changeset/shorter-messages.md`, in place of an edit to its version or `CHANGELOG.md`.
+
+```md
+---
+"natsume.mr-watch": minor
+---
+
+Messages are shorter.
+```
+
+The name is the one in the plugin's `plugin.json`; `minor` is for something new, `patch` for a fix. Merging the
+"Version packages" pull request, which CI keeps up to date, releases them. [`AGENTS.md`](AGENTS.md#changesets) has the
+rest.
+
 ### Previews
 
 `npm run preview` starts a throwaway Pi with this checkout's plugins and some sample data, and prints a sign-in link.
