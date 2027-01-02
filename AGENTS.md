@@ -67,7 +67,7 @@ Messages are shorter.
 On each push to main, `.github/workflows/version.yml` runs `npm run version` (`scripts/version.ts`) and keeps a pull
 request, "Version packages", with the new versions and changelog entries. Merging it releases them: the
 same workflow (`scripts/release.ts`) makes a GitHub release and a tag, such as `natsume.mr-watch@0.9.0`, for each version
-on main that has no tag. The changelog entry is its text, so a version without one fails a test.
+on main that has no release. The changelog entry is its text, so a version without one fails a test.
 
 ## Showing it to someone
 

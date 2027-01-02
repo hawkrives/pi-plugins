@@ -1,6 +1,5 @@
 // What the release scripts read from the plugins and their changelogs.
 
-import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
@@ -31,10 +30,9 @@ export function pluginVersions(repository: string) {
 	});
 }
 
-/** The versions no git tag names yet. */
-export function unreleased(repository: string) {
-	const tags = new Set(execFileSync("git", ["tag", "--list"], { cwd: repository, encoding: "utf8" }).split("\n"));
+/** The versions that are not among `released`, the tags of the releases there are. */
+export function unreleased(repository: string, released: string[]) {
 	return pluginVersions(repository)
-		.filter(({ tag }) => !tags.has(tag))
+		.filter(({ tag }) => !released.includes(tag))
 		.map(({ tag, notes }) => ({ tag, notes }));
 }

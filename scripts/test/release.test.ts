@@ -1,5 +1,4 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -7,7 +6,7 @@ import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { changelogEntry, unreleased } from "../changelog.ts";
 
-test("a version is unreleased until a tag names it, and keeps its changelog entry as notes", (t) => {
+test("a version is unreleased until a release has its tag, and keeps its changelog entry as notes", (t) => {
 	const dir = mkdtempSync(join(tmpdir(), "pi-release-"));
 	t.after(() => rmSync(dir, { recursive: true }));
 	const write = (plugin: string, version: string, changelog: string) => {
@@ -18,21 +17,13 @@ test("a version is unreleased until a tag names it, and keeps its changelog entr
 	writeFileSync(join(dir, "package.json"), JSON.stringify({ chord: { plugins: ["one", "two"] } }));
 	write("one", "0.2.0", "## 0.2.0\n\n- New.\n\n## [0.1.0]\n\n- The start.\n");
 	write("two", "0.1.0", "## [0.1.0]\n\n- By hand.\n");
-	const git = (...args: string[]) =>
-		execFileSync("git", ["-c", "user.name=t", "-c", "user.email=t@example.com", ...args], { cwd: dir });
-	git("init", "--quiet");
-	git("add", ".");
-	git("commit", "--quiet", "--message", "Plugins");
-	git("tag", "a.one@0.1.0");
 
-	assert.deepEqual(unreleased(dir), [
+	assert.deepEqual(unreleased(dir, ["a.one@0.1.0"]), [
 		{ tag: "a.one@0.2.0", notes: "- New." },
 		{ tag: "a.two@0.1.0", notes: "- By hand." },
 	]);
-	git("tag", "a.one@0.2.0");
-	assert.deepEqual(unreleased(dir), [{ tag: "a.two@0.1.0", notes: "- By hand." }]);
-	git("tag", "a.two@0.1.0");
-	assert.deepEqual(unreleased(dir), []);
+	assert.deepEqual(unreleased(dir, ["a.one@0.1.0", "a.one@0.2.0"]), [{ tag: "a.two@0.1.0", notes: "- By hand." }]);
+	assert.deepEqual(unreleased(dir, ["a.one@0.2.0", "a.two@0.1.0"]), []);
 });
 
 // A version without one would stop every release on main.
