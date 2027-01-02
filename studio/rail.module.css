@@ -139,32 +139,16 @@
 		margin-inline-end: 2px;
 	}
 
-	/* A session's end under the pointer: Archive, for its time and for its menu's button. */
-	.rail [class*="_rail_cell"]:has([data-studio-archive]) > [class*="_rail_reveal"] {
-		display: none;
-	}
-
-	.rail [class*="_rail_line"] [class*="_rail_cell"] > [class*="_rail_meta"]:has([data-studio-archive]) {
+	/* Pi hides all of a row's end for its menu. A session's sign isn't in the menu's place, so it stays; its time goes. */
+	.rail [class*="_rail_line"] [class*="_rail_cell"] > [class*="_rail_meta"]:has(.sign) {
 		opacity: 1;
 	}
 
 	.rail
-		[class*="_rail_line"]:is(:hover, :has(:focus-visible), [data-popup-open])
-		[data-coding-session-time]:has(+ .away) {
+		[class*="_rail_line"]:is(:hover, :has(:focus-visible, [data-popup-open]), [data-popup-open])
+		.sign
+		~ [data-coding-session-time] {
 		visibility: hidden;
-	}
-
-	.rail [class*="_rail_line"] .away[class] {
-		position: absolute;
-		z-index: 1;
-		inset-block: 0;
-		inset-inline-end: -2px;
-		margin-block: auto;
-		opacity: 0;
-	}
-
-	.rail [class*="_rail_line"]:is(:hover, :has(:focus-visible), [data-popup-open]) .away[class] {
-		opacity: 1;
 	}
 }
 

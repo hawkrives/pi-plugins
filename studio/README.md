@@ -21,8 +21,8 @@ Makes Pi simpler to get around and calmer to look at.
 - **A document or board's place** before its name at the top of a phone opens that session or project.
 - **The session's name** stays at the top. Press it on a phone for Archive, Rename, Pin and More. On a desktop it opens
   the same menu as a right click in the sidebar. Archive has an Undo for a few seconds.
-- **The sidebar:** point at a session to archive it with one press. The button at the bottom switches between sessions
-  only, sessions with documents, and everything.
+- **The sidebar:** point at a session for its **…** menu, with Archive, Rename, Pin and the rest. The button at the bottom
+  switches between sessions only, sessions with documents, and everything.
 - **It is quick:** Home and the last three chats stay loaded. On a phone, Coding also keeps its place while you use
   another app.
 
