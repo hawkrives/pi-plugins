@@ -38,6 +38,13 @@ test("secrets are hidden by their form, and ordinary text is left alone", () => 
 	assert.equal(hide("postgres://app:hunter2@db/x"), `postgres://app:${HIDDEN}@db/x`);
 	const key = `-----BEGIN RSA ${"PRIVATE KEY"}-----\n${"MIIEpAIBAAKCAQEA\n".repeat(8)}`;
 	assert.equal(hide(`Key:\n${key}`), `Key:\n${HIDDEN}`);
+	// Only its end was read.
+	const end = `${"MIIEpAIBAAKCAQEA".repeat(4)}\nMIIE\n-----END RSA ${"PRIVATE KEY"}-----`;
+	assert.equal(hide(`Key: ${end} and more`), `Key: ${HIDDEN} and more`);
+	// A long run of characters, such as an image in a file, doesn't hold everything up.
+	const started = performance.now();
+	hide("x".repeat(3000));
+	assert.ok(performance.now() - started < 2000);
 	for (const same of [
 		"API_KEY=changeme",
 		"postgres://user:password@localhost/db",

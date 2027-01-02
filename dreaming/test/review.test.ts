@@ -116,6 +116,31 @@ test("a change shows the files it touched as they are now", async () => {
 	assert.equal(gone.asked.length, 1);
 });
 
+test("the files an idea names are shown, before those the model picked", async () => {
+	const { ask, asked } = model(named, { verdict: "open" });
+	await review(input([idea("One", { text: "Fix src/other.ts." })]), reader, ask);
+	assert.deepEqual(
+		JSON.parse(asked[1]!.input).files.map(({ file }: { file: string }) => file),
+		["R1:src/other.ts", "R1:src/fetch.ts"],
+	);
+});
+
+test("the second look has the files the idea names again, and knows what else it saw and missed", async () => {
+	const more = { verdict: "more", files: ["R1:src/third.ts"], parts: [part({ asks: "Test", has: false, quote: "" })] };
+	const looks = async (length: number) => {
+		const { ask, asked } = model(named, more);
+		const three = { ...repo, files: new Set([...repo.files, "src/third.ts"]) };
+		const long: Reader = { file: async () => "x".repeat(length) };
+		const about = idea("One", { text: "Fix src/other.ts." });
+		await review({ ideas: [about], repos: [three], looked: [] }, long, ask);
+		const { files, seen, lacking } = JSON.parse(asked[2]!.input);
+		return [files.map(({ file }: { file: string }) => file), seen, lacking];
+	};
+	assert.deepEqual(await looks(100), [["R1:src/other.ts", "R1:src/third.ts"], ["R1:src/fetch.ts"], ["Test"]]);
+	// One too long to send twice is said to be seen.
+	assert.deepEqual(await looks(18_000), [["R1:src/third.ts"], ["R1:src/other.ts", "R1:src/fetch.ts"], ["Test"]]);
+});
+
 test("it can ask for other files once, and is then sent only those and what it proved", async () => {
 	type Sent = { files: { file: string }[]; others: string[]; proven: unknown[]; mayAskForMore: boolean };
 	const sent: Sent[] = [];

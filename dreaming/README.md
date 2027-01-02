@@ -46,7 +46,7 @@ Memento.
 1. The model sees the open ideas, those started in the last 60 days, and of the ticked repositories the names of files
    and the commits since the oldest idea. It names ideas that may be done, with files and commits to look at, and groups
    that may be the same. Code adds ideas that name a file which main changed or took away since, and keeps two of the five places for them.
-2. For at most 5 ideas a night, it gets those files as they are on main, can ask for others once, and says what is
+2. For at most 5 ideas a night, it gets the files the idea names and those, as they are on main, can ask for others once, and says what is
    done. **Every part it calls done needs a line copied from a file, and code checks that the line is there.** A commit's
    title never counts. An idea **no longer applies** when it is about files that main took away: code checks that they
    were there and are gone.
