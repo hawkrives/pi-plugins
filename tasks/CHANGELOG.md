@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.12.2
+
+### Patch Changes
+
+- b5291cd: A coordinator can look at its workers again after you archive one's session by hand. It is told which worker's session is archived, so that it can ask you to finish that task on the Tasks page.
+
 ## [0.12.1]
 
 - MR watch's **Finish task** button opens the finish sheet, which then waits for your press even when nothing would be
