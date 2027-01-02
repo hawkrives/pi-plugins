@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.folder-tint",
+	"version": "0.1.0",
+	"title": "Folder tint",
+	"description": "Tints Pi in a colour of the folder a session works in. A task blends its repositories' colours.",
+	"icon": "folder",
+	"requires": ["natsume.tasks", "pi.sessions"]
+}
