@@ -13,6 +13,7 @@ import { sh } from "../../tasks/test/clones.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { looks } from "../../tasks/test/looks.ts";
 import { skip, VIEW } from "../../tasks/test/page.ts";
+import { press } from "../../tasks/test/press.ts";
 import { GITLAB_ISSUE, ISSUE, MERGE, PULL, recordedForge } from "./stub.ts";
 
 const SHOTS = "/tmp/pi-pulls";
@@ -112,7 +113,7 @@ test("a person reads a pull request that the agent opened", { skip, timeout: 240
 		// A failed job's log opens where it failed.
 		await part("checks");
 		const check = '[data-pulls-check="check (rumdl)"]';
-		await browser.click(`${check} [data-pulls-log-open]`);
+		await press(page, `${check} [data-pulls-log-open]`);
 		await says(`${check} [data-pulls-log]`, "Process completed with exit code 1.");
 		await browser.wait(`(() => {
 			const log = document.querySelector('${check} [data-pulls-log]').getBoundingClientRect();
@@ -201,20 +202,20 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 		await has(act("merge"));
 
 		// What was written stays when the sheet is closed.
-		await browser.click(act("comment"));
+		await press(page, act("comment"));
 		await browser.type("[data-pulls-comment]", "Looks good.");
 		await says("[data-pulls-commenting]", "GitHub posts it as me");
 		await browser.screenshot(`${SHOTS}/comment.png`);
 		await browser.click("[data-pulls-commenting] button:not([data-pulls-comment-it])");
 		await gone("[data-pulls-commenting]");
 		assert.deepEqual(forge.done(), []);
-		await browser.click(act("comment"));
+		await press(page, act("comment"));
 		await browser.wait('document.querySelector("[data-pulls-comment]").value === "Looks good."');
 		await browser.click("[data-pulls-comment-it]");
 		await gone("[data-pulls-commenting]");
 		assert.equal(forge.done().at(-1)!.at(-1), "body=Looks good.");
 
-		await browser.click(act("approve"));
+		await press(page, act("approve"));
 		await says("[data-pulls-approving]", "me approves it as it stands at commit 13fad774");
 		await browser.screenshot(`${SHOTS}/approve.png`);
 		// The next reading says that they have.
@@ -222,13 +223,13 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 			ready(repo);
 			repo.item.viewerLatestReview = { state: "APPROVED", commit: { oid: repo.item.headRefOid } };
 		});
-		await browser.click("[data-things-confirm-go]");
+		await press(page, "[data-things-confirm-go]");
 		await gone(act("approve"));
 		assert.ok(forge.done().at(-1)!.includes("event=APPROVE"));
 		// The button that had the focus is gone.
 		await browser.wait("document.activeElement !== document.body");
 
-		await browser.click(act("merge"));
+		await press(page, act("merge"));
 		await says("[data-pulls-merging]", "It then deletes the branch");
 		await says("[data-pulls-merging]", "2 checks failed");
 		await browser.screenshot(`${SHOTS}/merge-sheet.png`);
@@ -236,7 +237,7 @@ test("a person comments, approves, and merges, after seeing what each does", { s
 			ready(repo);
 			repo.item.pullState = "MERGED";
 		});
-		await browser.click("[data-things-confirm-go]");
+		await press(page, "[data-things-confirm-go]");
 		await gone(act("merge"));
 		assert.ok(forge.done().at(-1)!.includes("merge_method=merge"));
 		await says(item("jj-vcs/jj#10982"), "Merged");
