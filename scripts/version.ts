@@ -28,7 +28,7 @@ try {
 		const { name, version } = json(join(repository, plugin, "plugin.json"));
 		writeFileSync(join(repository, plugin, "package.json"), JSON.stringify({ name, version, private: true }));
 	}
-	execFileSync(process.execPath, [changesets, "version"], { cwd: repository, stdio: "inherit" });
+	execFileSync(process.execPath, [changesets, "version", "--allow-no-changes"], { cwd: repository, stdio: "inherit" });
 	for (const plugin of plugins) {
 		const { version } = json(join(repository, plugin, "package.json"));
 		const manifest = join(repository, plugin, "plugin.json");

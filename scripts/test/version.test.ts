@@ -38,7 +38,9 @@ test("versioning moves what the changesets name in plugin.json and CHANGELOG.md,
 		git("init", "--quiet");
 		git("add", ".");
 		git("commit", "--quiet", "--message", "Plugins");
-		execFileSync(process.execPath, [join(REPOSITORY, "scripts/version.ts"), dir], { stdio: "pipe" });
+		const version = () =>
+			execFileSync(process.execPath, [join(REPOSITORY, "scripts/version.ts"), dir], { stdio: "pipe" });
+		version();
 		const now = (file: string) => readFileSync(join(dir, file), "utf8");
 
 		assert.equal(now("one/plugin.json"), manifest("a.one", "0.2.0"));
@@ -49,6 +51,12 @@ test("versioning moves what the changesets name in plugin.json and CHANGELOG.md,
 		assert.deepEqual(readdirSync(join(dir, ".changeset")), ["config.json"]);
 		for (const file of ["package.json", "copied/package.json"] as const) assert.equal(now(file), FILES[file]);
 		for (const file of ["one/package.json", "two/package.json"]) assert.equal(existsSync(join(dir, file)), false);
+
+		// Main mostly has no changesets, and CI runs this on each push to it.
+		const released = now("one/CHANGELOG.md");
+		version();
+		assert.equal(now("one/plugin.json"), manifest("a.one", "0.2.0"));
+		assert.equal(now("one/CHANGELOG.md"), released);
 	} finally {
 		rmSync(dir, { recursive: true });
 	}
