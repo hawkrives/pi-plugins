@@ -605,6 +605,7 @@ export default defineFacet((host, self) => {
 			return {
 				tasks: () => tasks.value,
 				settings: () => settings.value,
+				project: () => project.value,
 				configure: async (next, ctx) => {
 					await settings.update(() => next, ctx);
 					return null;
