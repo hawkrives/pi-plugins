@@ -2,10 +2,10 @@
 // its checkouts hold.
 
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import type { ForgeKind } from "../shared/forge/refs.ts";
 import type { SessionWork } from "./contract.ts";
 import type { Memory } from "./memory.ts";
 import { label } from "./message.ts";
-import type { ForgeKind } from "./refs.ts";
 import { ended, type Watch } from "./watch.ts";
 
 /** What one repository's checkout holds. `forge`: where a request for it would open, if anywhere. */

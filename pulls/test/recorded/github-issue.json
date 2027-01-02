@@ -1,0 +1,67 @@
+{
+	"data": {
+		"me": {
+			"login": "ann"
+		},
+		"m0": {
+			"url": "https://github.com/jj-vcs/jj",
+			"item": {
+				"__typename": "Issue",
+				"issueState": "OPEN",
+				"title": "Quoted fileset literals are prefix-glob patterns, not literal paths, and non-matching patterns fail silently",
+				"body": "## Description\n\nHi friends, happy New Year! 🎉 \n\nFirst and foremost, thanks for jj! I'm building a Kotlin wrapper around it (not published yet), and I've been using it to migrate a real git repo into jj (2314 commits, it's a LaTeX build tool with plenty of quirky filenames) and then verify every file byte for byte.\n\nThe first crack came from an emacs backup file named `cleanhelpfiles.yaml~`. That one is the usual story from #4509: quote it. But while hardening how the wrapper passes paths, I probed a bunch of other characters and found a quieter family of problems. It looks like the silent side of that same family, and I couldn't find it reported anywhere.\n\nWhat I found, in short: a quoted literal in a fileset is not a literal path. It gets parsed as a `prefix-glob:` pattern. The \"File patterns\" section does say this (\"By default, `\"path\"` is parsed as a `prefix-glob:` pattern\"), but the quoting guidance and the string literals spec it links to don't mention it. Two consequences:\n\n1. Filenames containing glob characters (`* ? [ ] { } \\`) can't be addressed with quoting alone, and some of them fail without saying anything at all. For example `jj file show -r @ '\"[slug].txt\"'` prints nothing and exits 0, even though `[slug].txt` exists in the tree. And `jj restore '\"[slug].txt\"'` prints \"Nothing changed.\" and exits 0, leaving the file modified. @kai ran into something that looks like this in a #4509 comment (April 2026).\n2. When a pattern matches nothing, `file show` can't distinguish \"no match\" from \"empty file\": empty output, exit code 0. Meanwhile a non-glob missing path correctly errors with \"No such path\". So the loudness is inconsistent, and scripts (and migration tools like mine) can't tell the difference between success and silence.\n\nI believe there is a way to address these names: escape at two layers (first for globset, then for the string literal), like `\"a\\\\\\\\b.txt\"` for `a\\b.txt`. And `file:` / `root-file:` look genuinely literal (`file:a\\b.txt` works, including with `restore`). But I reverse engineered both from the parser's behavior, and as far as I can tell neither is documented.\n\nIf any of this is \"works as intended\" or a duplicate, please point me at the right docs or issue. A pointer is genuinely enough. 😉 \n\n## Steps to reproduce the problem\n\n1. Create a repo with glob-hostile filenames and commit them:\n\n   ```\n   jj git init .\n   printf 'BR' > '[slug].txt'\n   printf 'C2' > '{brace}.txt'\n   printf 'BS1' > 'a\\b.txt'\n   printf 'STAR' > 'star*name.txt'\n   printf 'DECOY' > 'starXname.txt'\n   jj commit -m \"glob-hostile filenames\"\n   ```\n\n1. Try to read each file with a quoted literal (this is what the quoting guidance tells you to do):\n\n   ```\n   jj file show -r @ '\"[slug].txt\"'     # prints nothing, exit code 0\n   jj file show -r @ '\"{brace}.txt\"'    # prints nothing, exit code 0\n   jj file show -r @ '\"a\\\\b.txt\"'       # prints nothing, exit code 0\n   jj file show -r @ '\"zzq.txt\"'        # Error: No such path: zzq.txt (correct, and loud)\n   jj file show -r @ '\"a[b.txt\"'        # parse error: unclosed character class (loud, also fine)\n   ```\n\n1. Watch the mutator fail silently:\n\n   ```\n   printf 'DIRTY' > '[slug].txt'\n   jj restore '\"[slug].txt\"'    # prints \"Nothing changed.\", exit code 0\n   jj diff --stat               # [slug].txt is still modified\n   ```\n\n1. These forms do work, in case it helps confirm the pattern (all undocumented as far as I can tell):\n\n   ```\n   jj file show -r @ '\"\\\\[slug\\\\].txt\"'     # BR\n   jj file show -r @ '\"star\\\\*name.txt\"'    # STAR, not DECOY (so the escaping really is literal)\n   jj file show -r @ '\"a\\\\\\\\b.txt\"'         # BS1\n   jj file show -r @ 'file:a\\b.txt'         # BS1, file: looks literal\n   ```\n\n## Expected behavior\n\nA quoted literal should address the literal filename, since that's what the quoting guidance and the string literals spec suggest IMHO. And when a quoted path matches nothing, jj should say so loudly, the same way it does for a missing non-glob path (\"No such path\"), instead of printing nothing or \"Nothing changed.\" and exiting 0. An empty file and a non-matching pattern should be distinguishable.\n\n## Actual behavior\n\n- `\"[slug].txt\"`, `\"{brace}.txt\"`, `\"a\\\\b.txt\"`: empty output, exit code 0. The files exist and are committed. These are all valid glob patterns that simply don't match the literal names: `[slug]` is a character class, `{brace}` is brace syntax, and `\\\\` decodes to a backslash, which globset then eats as an escape, so `a\\\\b.txt` ends up looking for `ab.txt`.\n- `\"a[b.txt\"`: parse error (\"error parsing glob 'a[b.txt': unclosed character class; missing ']'\"). At least this one is loud.\n- `restore` on a non-matching pattern: \"Nothing changed.\", exit code 0, the file stays modified.\n\nMy guess at the mechanism, please correct me if I'm wrong (quite possibly 😅): escape decoding happens once when the string literal is parsed, and then the decoded value is handed to globset as a pattern. This fits everything I measured: `\\\"` decodes to `\"` and works fine. `\\x5C` decodes to a backslash, which globset treats as a glob escape, so `a\\x5Cb.txt` looks for `ab.txt`. `[slug]` and `{brace}` are valid but non-matching patterns. And the `a[b.txt` error message (\"error parsing glob ...\") backs up that globset is the engine.\n\nIf that's right, the docs gap is the \"quote it\" advice. For glob characters, quoting alone isn't enough, you have to double escape (once for globset, once for the string literal), and that recipe is nowhere I could find.\n\n## What a fix could look like (any combination)\n\n1. A real literal mode everywhere. The `raw:` / `--raw-path` direction from #4509 looks great to me. 😉  `file:`-style semantics that also cover directory prefixes would work too. My library would switch to it the day it lands.\n2. Loudness for non-matching patterns: a warning (like the one `file list` gives) or an error. Silence makes \"no match\" indistinguishable from \"empty file\", and mutators can't be trusted.\n3. Docs: state in quoting-file-names that quoted literals are prefix-glob patterns, and show the double-escaping recipe (or make it unnecessary via 1).\n\nHappy to provide scripts or a fuller character matrix, or to test a patch. I mapped the whole character space because this bit me hard during the migration, so the repro material is there if useful.\n\nThanks again for jj. The fileset model is powerful once you know its rules. These are just the places where the rules aren't (yet) written down.\n\n## Specifications\n\n- Platform: Fedora Linux 45 (Workstation Edition), x86_64\n- Version: 0.48.0 (official release binary, it reports `0.48.0-7c41378fabc3603d72c4b77fc3ab77cc0aab1412`). I've only tested this version.",
+				"createdAt": "2027-01-01T17:18:18Z",
+				"url": "https://github.com/jj-vcs/jj/issues/11052",
+				"author": {
+					"login": "ann"
+				},
+				"labels": {
+					"nodes": []
+				},
+				"comments": {
+					"pageInfo": {
+						"hasPreviousPage": false
+					},
+					"nodes": [
+						{
+							"id": "IC_kwDOEzi53M8AAAAB7fPmXw",
+							"body": "Have you seen https://github.com/jj-vcs/jj/issues/4509#issuecomment-5300913859? You seem to be familiar with #4509, and the wrapper script I wrote has not failed me in a bunch of weird situations I threw at it, including with glob characters. If this issue is about the docs incorrectly claiming that quoting a file path is enough, I agree that should probably be updated. In the meantime, a way to pass raw paths would be welcome as a PR if you (or anyone else) is interested.\n\n(Aside: I would have preferred that exact paths (or path prefixes) were the default, since I use globbing so infrequently that it hurts me more than helps me. But alas.)\n\nEdit: Would you be able to explain how this issue is different from #4509? Right now it sounds like a duplicate to me, since it's concerning the same underlying difficulty of passing filesets with special characters.",
+							"createdAt": "2027-01-01T17:48:27Z",
+							"url": "https://github.com/jj-vcs/jj/issues/11052#issuecomment-8287151711",
+							"author": {
+								"login": "ben"
+							}
+						},
+						{
+							"id": "IC_kwDOEzi53M8AAAAB7foPHg",
+							"body": "Thanks @ben!\n\nThe gist lines up with what I ran into! The first thing that bit me was an emacs backup file (`cleanhelpfiles.yaml~`) that wouldn't untrack, and once I started probing character by character, your `[param]`/`(group)` folders and my backup files turned out to be the same problem.\n\nOn whether it's a duplicate of #4509: you're absolutely right about the same root difficulty. But IMHO the failure mode is different. In #4509 the problem is loud: you pass `foo~` unquoted, jj refuses to parse it, and quoting fixes it. Here quoting doesn't actually make the path literal. The quoted string gets treated as a glob pattern too, so a name with `[`, `{`, or `\\` in it either matches the wrong thing or matches nothing at all. And when nothing matches, jj says nothing: `file show` prints empty output with exit code 0, and `restore` says \"Nothing changed.\" and also exits 0. That silence is the part that worries me. There's no way to tell \"done\" from \"did nothing\", and a parse error, annoying as it is, at least tells you something. 😅\n\nSo maybe #4509 is \"how do I get my path into jj\", and this is \"jj told me my path was accepted, but it wasn't\". That said, I strongly believe the fix is the same in the end, since a raw/literal mode closes both. Of course, if the team thinks this belongs in #4509, I'm fine merging or closing it as a duplicate. 😅\n\nOn the raw-path PR: I'd be happy to help test one, though I can't promise I'll be the one writing it. 😁 ",
+							"createdAt": "2027-01-01T18:09:28Z",
+							"url": "https://github.com/jj-vcs/jj/issues/11052#issuecomment-8287555358",
+							"author": {
+								"login": "ann"
+							}
+						},
+						{
+							"id": "IC_kwDOEzi53M8AAAAB7f14-g",
+							"body": "I see, that makes sense. There is a technical solution (probably a `--raw` or `--raw-path` flag), but there's also a UX question IMO. For instance, even if `--raw` were added, that doesn't necessarily mean that `\"[slug].txt\"` is going to work or start erroring. This issue seems different from the other one then.",
+							"createdAt": "2027-01-01T18:20:53Z",
+							"url": "https://github.com/jj-vcs/jj/issues/11052#issuecomment-8287779066",
+							"author": {
+								"login": "ben"
+							}
+						},
+						{
+							"id": "IC_kwDOEzi53M8AAAAB7gc7Zg",
+							"body": "Thanks! And you're right, a flag wouldn't change what `\"[slug].txt\"` does by default. That's the part I'd focus on.\n\nTwo things I found while digging around, in case they're useful: 🕵️ \n\nThere's already a way to pass a literal path today: the `cwd:` and `file:` prefixes, like `cwd:\"[slug].txt\"`. They work, weird characters included, and they get a clear error or warning when the path doesn't exist. The problem is nobody would know to reach for them, _because the quoting docs don't mention them_. 😕 \n\nAnd jj already warns when a literal path matches nothing, but stays completely silent when a glob matches nothing. So `\"[slug].txt\"` (a glob that happens to look like a filename) just prints nothing and exits 0, while a missing literal gets a warning. That gap is what bit me: you can't tell \"done\" from \"did nothing\".\n\nSo maybe the fix is smaller than it looks: point the quoting docs at the literal prefixes, and make the \"matched nothing\" behavior consistent everywhere. `--raw-path` can stay a separate conversation for scripting comfort.\n\nHappy to take a stab at the docs and the warning consistency if that's useful. 😉 ",
+							"createdAt": "2027-01-01T18:53:42Z",
+							"url": "https://github.com/jj-vcs/jj/issues/11052#issuecomment-8288418662",
+							"author": {
+								"login": "ann"
+							}
+						}
+					]
+				}
+			}
+		}
+	}
+}

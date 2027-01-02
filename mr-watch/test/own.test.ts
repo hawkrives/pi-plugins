@@ -3,11 +3,11 @@
 import assert from "node:assert/strict";
 import { describe as group, test } from "node:test";
 import type { SessionId } from "@earendil-works/pi-roam/v1";
+import { mrRef } from "../../shared/forge/refs.ts";
 import { details } from "../details.ts";
 import type { Memory } from "../memory.ts";
 import { composeEnd } from "../message.ts";
 import { chosen, describe, drop, mute, watchFor } from "../own.ts";
-import { mrRef } from "../refs.ts";
 import { type MrState, NOTHING_SEEN } from "../state.ts";
 import { saw, timing } from "../watch.ts";
 

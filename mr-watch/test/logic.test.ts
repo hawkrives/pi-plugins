@@ -2,12 +2,12 @@
 
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
-import { isTokensHost, type Run } from "../forge.ts";
+import { isTokensHost, type Run } from "../../shared/forge/forge.ts";
+import { isGitLabIssue, isIssue, mrRef, parseIssueUrl, parseMrUrl, parseRemote } from "../../shared/forge/refs.ts";
 import { github, issueStateOf, pipelineOf, stateOf } from "../github.ts";
 import { gitlab, pipelineOf as gitlabPipeline, stateOf as gitlabState } from "../gitlab.ts";
 import { compose, composeIssue, together } from "../message.ts";
 import { isReady, repoMerge } from "../ready.ts";
-import { isGitLabIssue, isIssue, mrRef, parseIssueUrl, parseMrUrl, parseRemote } from "../refs.ts";
 import {
 	diff,
 	type Event,

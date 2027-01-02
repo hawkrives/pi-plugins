@@ -1,0 +1,105 @@
+{
+	"data": {
+		"me": null,
+		"m0": {
+			"webUrl": "https://gitlab.com/gitlab-org/cli",
+			"item": {
+				"title": "stack: import an existing stack from a merge request",
+				"description": "### Problem\n\n`glab stack` keeps its metadata only in the local `.git/stacked/`.\nA stack created on another machine, or by a teammate, cannot be worked with locally.\n`glab stack infer` builds a new stack from commits, but creates new branches, so `glab stack sync` would open duplicate merge requests.\n\n### Proposal\n\n`glab stack import <mr>` rebuilds the local stack metadata from GitLab:\n\n1. From the given MR, follow `target_branch` down to the base branch, and follow MRs whose `target_branch` is the current `source_branch` up to the top.\n2. Write one `StackRef` per MR (`prev`, `next`, `branch`, `mr`, `description`) plus `BASE_BRANCH`. For glab-named branches (`<prefix>-<title>-<sha>`), title and SHA come from the branch name; otherwise from flags or generated.\n3. Create local branches tracking the remote ones and set the stack as current.\n\nAfterwards `glab stack sync` updates the existing MRs instead of creating new ones.\n\n### Open questions\n\n- Several open MRs targeting the same branch: refuse or prompt?\n- Support MRs from forks in the first version?\n\nWriting these files by hand for an existing 5-MR stack worked: `glab stack list` showed it correctly.",
+				"state": "opened",
+				"createdAt": "2026-11-20T12:28:24Z",
+				"webUrl": "https://gitlab.com/gitlab-org/cli/-/work_items/8792",
+				"author": {
+					"username": "gus"
+				},
+				"labels": {
+					"nodes": [
+						{
+							"title": "automation:ml"
+						},
+						{
+							"title": "backend"
+						},
+						{
+							"title": "feature::addition"
+						},
+						{
+							"title": "type::feature"
+						}
+					]
+				},
+				"discussions": {
+					"pageInfo": {
+						"hasPreviousPage": false
+					},
+					"nodes": [
+						{
+							"id": "gid://gitlab/Discussion/9a4c89b3fdc84911fd812e22ad37c42b6fb708c7",
+							"notes": {
+								"nodes": [
+									{
+										"body": "set status to **New**",
+										"system": true,
+										"createdAt": "2026-11-20T12:28:24Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/work_items/8792#note_4285143533",
+										"author": {
+											"username": "gus"
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/a7ccf106ceb8e9544dfb3c5d840fe3ef9aa8e5c5",
+							"notes": {
+								"nodes": [
+									{
+										"body": "We've attempted to automatically add labels to help route this issue to the right team.\nFurther tweak labels using our [community issue management UI](https://contributors.gitlab.com/manage-issue?projectId=34675721&issueIid=8792&action=label).\n\nHere's what our AI has to say:\n\n> No existing labels to check for inconsistencies. The issue is about glab (GitLab CLI) stack functionality, specifically a new `glab stack import` command. This maps most naturally to group::developer clients / category:gitlab cli, though confidence is moderate as the glab CLI group assignment is not entirely certain.\n\nWe believe everyone can contribute and welcome you to work on this proposed change, feature or bug fix.\nIf you are a new community contributor, start your [onboarding journey](https://contributors.gitlab.com) and get to know our community.\n\nTeam members, please indicate any mistakes by adding the `automation:ml wrong` label.\n\n<details><summary>View AI response JSON</summary>\n\n```json\n{\n  \"group\": {\n    \"existing\": null,\n    \"deduced\": \"group::developer clients\",\n    \"confidence\": 52\n  },\n  \"category\": {\n    \"existing\": null,\n    \"deduced\": \"category:gitlab cli\",\n    \"confidence\": 52\n  },\n  \"type\": {\n    \"existing\": null,\n    \"deduced\": \"type::feature\",\n    \"confidence\": 90\n  },\n  \"subtype\": {\n    \"existing\": null,\n    \"deduced\": \"feature::addition\",\n    \"confidence\": 85\n  },\n  \"areas\": {\n    \"existing\": [],\n    \"deduced\": [\n      \"backend\"\n    ],\n    \"confidence\": 70\n  },\n  \"note\": \"No existing labels to check for inconsistencies. The issue is about glab (GitLab CLI) stack functionality, specifically a new `glab stack import` command. This maps most naturally to group::developer clients / category:gitlab cli, though confidence is moderate as the glab CLI group assignment is not entirely certain.\"\n}\n```\n</details>\n\n---\n\n[This message was generated automatically using AI](https://gitlab.com/gitlab-community/gitlab-org/quality/triage-ops/-/blob/master/policies/stages/report/untriaged-issues.yml).",
+										"system": false,
+										"createdAt": "2026-11-20T13:09:41Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/work_items/8792#note_4285449960",
+										"author": {
+											"username": "gitlab-bot"
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/c6dba6a7fd7ddea7e5867818cfd66a3bbd881425",
+							"notes": {
+								"nodes": [
+									{
+										"body": "🤖 Status: there is no `glab stack import` on `main`. Stack metadata is local only, and `glab stack sync` opens a new merge request for any diff without a recorded MR, so `glab stack infer` cannot adopt an existing stack. Workaround: write the `.git/stacked/<stack>/` files by hand with each diff's `mr` field set, as the reporter did. The work is medium sized: a new command that walks the MR target-branch chain, writes the metadata, creates tracking branches, and handles branching chains and fork MRs.\n\n_This triage was AI-assisted and has not been validated by a maintainer. Treat the findings as a starting point._\n\n<!-- triage-desk: status b501a630bb8a -->",
+										"system": false,
+										"createdAt": "2026-11-23T00:37:55Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/work_items/8792#note_4296923224",
+										"author": {
+											"username": "hana"
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/e16bb4f3771a0e6087b53940b5d20b5c1b0f6505",
+							"notes": {
+								"nodes": [
+									{
+										"body": "Hi, I'd like to work on this. @hana, does this direction sound right?\n\n- `glab stack import <mr>` follows the target branches down to the base branch and the source branches up to the top, then writes the stack metadata and creates the local tracking branches.\n- It saves the URL of each merge request, so `glab stack sync` updates the existing ones instead of creating new ones.\n- If several open merge requests target the same branch, it stops and lists them.\n- Merge requests from forks return a clear error in the first version.\n\nIf this works for you, could you assign the issue to me?",
+										"system": false,
+										"createdAt": "2027-01-01T21:53:59Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/work_items/8792#note_4617636437",
+										"author": {
+											"username": "ivo"
+										}
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		}
+	}
+}

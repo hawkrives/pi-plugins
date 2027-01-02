@@ -1,8 +1,8 @@
 // What `show` answers about an MR. Ported from mosa (rex-orca), src/mrwatch/commands.rs.
 
-import { printable } from "./forge.ts";
+import { printable } from "../shared/forge/forge.ts";
+import type { MrRef } from "../shared/forge/refs.ts";
 import { label } from "./message.ts";
-import type { MrRef } from "./refs.ts";
 import { type MrState, summary } from "./state.ts";
 
 /** Text someone else wrote, each line marked so none can pass for this plugin's. */

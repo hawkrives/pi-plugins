@@ -116,7 +116,8 @@ archived; and how many `/mosa` commands wait for it. From there you can open a s
 
 In a session, **MR watch** in the **+** menu of its tabs opens a view of what that session alone hears of: each request's
 state, whether the session owns it, waits for it to end or watches an issue, and why one can't be read, with buttons to
-mute it or stop its watch. It never opens by itself. Only the Pi's owners see it; anyone else is told it isn't available.
+mute it or stop its watch. With [Pull requests](../pulls/README.md) on, a press on a request opens it there too, and
+otherwise its page on the forge. It never opens by itself. Only the Pi's owners see it; anyone else is told it isn't available.
 
 On the **Tasks** page each task shows its requests, their state, and why one can't be read after five failed tries. A
 task is marked **ready to finish** once a repository's request has merged and no repository has work outside its default

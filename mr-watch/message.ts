@@ -1,7 +1,7 @@
 // What a session is told of its MRs and issues: what happened, and no more. The rules for such messages are said once,
 // in `rules.ts`. Ported from mosa (rex-orca), src/mrwatch/message.rs.
 
-import type { MrRef } from "./refs.ts";
+import type { MrRef } from "../shared/forge/refs.ts";
 import { closedPhrase, type Event, type PipelineStatus } from "./state.ts";
 
 /** The longest a job or user name may be in a message. */
