@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.11.1]
+
+- No change to what you see: the code that names a task is now shared with the Titles plugin.
+
 ## [0.11.0]
 
 - A new task needs no name: write the prompt, and a small model of the chosen provider names the task from it.

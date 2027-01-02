@@ -3,7 +3,7 @@
 
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 
-async function listen(handle: (body: string, request: IncomingMessage, response: ServerResponse) => void) {
+async function listen(handle: (body: string, request: IncomingMessage, response: ServerResponse) => unknown) {
 	const server: Server = createServer((request, response) => {
 		let body = "";
 		request.setEncoding("utf8");
@@ -89,9 +89,9 @@ export async function mementoStub(token: string) {
 }
 
 /** `say` answers each request from its system prompt and its input. */
-export async function modelStub(say: (system: string, input: Json) => string) {
+export async function modelStub(say: (system: string, input: Json) => string | Promise<string>) {
 	const requests: Json[] = [];
-	const server = await listen((body, _request, response) => {
+	const server = await listen(async (body, _request, response) => {
 		const asked = JSON.parse(body) as Json;
 		requests.push(asked);
 		const textOf = (content: unknown) =>
@@ -99,7 +99,7 @@ export async function modelStub(say: (system: string, input: Json) => string) {
 		const [system, user] = asked.messages as Json[];
 		// A night's input is JSON; a session agent's, which gets the same stand-in, isn't.
 		const input = textOf(user!.content);
-		const content = say(textOf(system!.content), input.startsWith("{") ? JSON.parse(input) : {});
+		const content = await say(textOf(system!.content), input.startsWith("{") ? JSON.parse(input) : {});
 		const chunk = (choice: Json, more: Json = {}) =>
 			`data: ${JSON.stringify({ id: "c", object: "chat.completion.chunk", created: 1, model: asked.model, choices: [{ index: 0, ...choice }], ...more })}\n\n`;
 		response.writeHead(200, { "content-type": "text/event-stream" });

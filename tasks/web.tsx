@@ -40,6 +40,7 @@ import {
 } from "react";
 import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
 import { revealed } from "../shared/revealed.ts";
+import { titleModel } from "../shared/title.ts";
 import {
 	AddRequest,
 	type FinishReport,
@@ -66,7 +67,6 @@ import { Details, Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
-import { titleModel } from "./title.ts";
 
 const READ = ["tasks", "settings"] as const;
 const HOME_READ = ["thing"] as const;

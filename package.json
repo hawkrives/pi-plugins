@@ -22,7 +22,8 @@
 			"one-line-composer",
 			"alerts",
 			"dreaming",
-			"guardian"
+			"guardian",
+			"titles"
 		]
 	},
 	"engines": {
@@ -63,6 +64,7 @@
 		"./tasks/contract": "./tasks/contract.ts",
 		"./tasks/contract.server": "./tasks/contract.server.ts",
 		"./tasks/contract.web": "./tasks/contract.web.ts",
+		"./titles/contract": "./titles/contract.ts",
 		"./alerts/contract": "./alerts/contract.ts"
 	}
 }
