@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.plan-review",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Plan review",
 	"description": "An agent hands you a plan. You comment on its parts, and one message sends your verdict and every note back.",
 	"icon": "task_alt",

@@ -11,10 +11,10 @@ message back: your verdict and every comment, each with the text it is on. It is
   list. To comment on words, or on single lines of a longer part, select them and press **Comment on selection**
   (Ctrl+Enter or ⌘Enter adds a comment). Mermaid diagrams are drawn. Comments show under the part they are on, and you
   can edit or remove them until they go.
-- **Finish review** asks for the verdict, **Approve** or **Ask for changes**, and takes a word on the whole plan. It
-  shows what the agent gets, down to the exact message, and sends that and nothing else: if your comments changed in
-  another window meanwhile, it asks you to look again. The review arrives as your message. While the agent works, it
-  waits until the agent is done.
+- **Finish review** takes a word on the whole plan and shows what the agent gets, down to the exact message. Below that
+  you choose the verdict, **Approve** or **Ask for changes**, and **Submit** sends what is shown and nothing else: if
+  your comments changed in another window meanwhile, it asks you to look again. The review arrives as your message.
+  While the agent works, it waits until the agent is done.
 - **The next version.** The agent changes the document and hands it over again. Parts that are new or changed since the
   last review are marked, **Changed** and **Removed** show the lines, and **Next change** steps through them. An item
   that only got another number doesn't count.
