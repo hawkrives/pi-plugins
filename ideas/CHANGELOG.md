@@ -1,5 +1,9 @@
 # Changelog
 
+## [0.9.0]
+
+- A suggestion can say that an idea no longer applies, because main took away the files it is about. Accepting drops it.
+
 ## [0.8.0]
 
 - An agent asked to work on an idea claims it (`claim`, `release`). The page and the agents' `list` and `get` say which

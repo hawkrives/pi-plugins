@@ -1,5 +1,14 @@
 # Changelog
 
+## [0.6.0]
+
+- The review suggests dropping an idea that is about files main no longer has. Code checks that they were there and are
+  gone.
+- Two of the five checks are kept for ideas whose named files main changed or took away. Before, the model's own picks
+  could fill every place.
+- It costs less: a second look sends only the files asked for, a change is named rather than sent whole, and an idea
+  checked before is checked again only once it or a file named for it changes.
+
 ## [0.5.1]
 
 - A suggestion is no longer lost because the model's title is too long: the idea keeps its own.

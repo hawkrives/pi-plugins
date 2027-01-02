@@ -79,6 +79,12 @@ test("suggestions are taken, accepted, declined, and go when an idea changes", a
 			assert.equal((await read(one)).state, "done");
 			await shown(0);
 
+			// About something that is gone: dropped, so that agents don't record it again.
+			const old = await add("Old");
+			assert.equal(await suggest(make("obsolete", [await at(old)])), "");
+			await store.accept({ suggestion: (await shown(1))[0]!.suggestion, title: "", text: "" }, ctx);
+			assert.equal((await read(old)).state, "dropped");
+
 			// Trimmed, as the person left it, and marked as a model's words.
 			const two = await add("Two");
 			const same = make("trim", [await at(two)], { keep: two, title: "Two", text: "Do Two." });

@@ -28,7 +28,7 @@ export const messages = dreamingPlugin.messages({
 		editorHint: "Left empty, the MCP address's host.",
 		ideas: "Ideas",
 		ideasHint:
-			"Compares the open ideas with each other and with the code on main, and suggests which are done, partly done or the same. You decide on the Ideas page. Runs at the same time as the memory's night, and needs no Memento.",
+			"Compares the open ideas with each other and with the code on main, and suggests which are done, partly done, the same or no longer apply. You decide on the Ideas page. Runs at the same time as the memory's night, and needs no Memento.",
 		ideasOn: "Review the ideas every night",
 		clarify: "Ask about rough ideas",
 		clarifyHint:
@@ -52,9 +52,11 @@ export const messages = dreamingPlugin.messages({
 		checked: (count: number) => `${count} compared with the code`,
 		suggestDone: "Looks done",
 		suggestTrim: "Partly done",
+		suggestObsolete: "No longer applies",
 		suggestMerge: "The same idea",
 		verdictDone: "done",
 		verdictPartly: "partly done",
+		verdictObsolete: "no longer applies",
 		verdictOpen: "still open",
 		skipped: (path: string, why: string) => `Couldn't read ${path}: ${why}`,
 		leaves: "What leaves this machine",

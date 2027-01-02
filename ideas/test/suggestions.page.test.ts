@@ -38,6 +38,7 @@ test(
 					{ title: "Retry the fetch", text: "Retry it, and add a test.", sources: [] },
 					ctx,
 				);
+				const { idea: old } = await ideas.add({ title: "Fix the quota", text: "Fix it.", sources: [] }, ctx);
 				await server.host.root(async (root) => {
 					const review = await root.get(IdeasReview, {});
 					const quote = "for (let tries = 0; tries < 3; tries++) {";
@@ -64,12 +65,29 @@ test(
 									text: "Add a test for the retries.",
 									mark: "2",
 								},
+								{
+									kind: "obsolete",
+									ideas: [{ idea: old, revision: 1 }],
+									keep: "",
+									title: "",
+									text: "",
+									why: "The quota was removed.",
+									evidence: [
+										{
+											part: "No longer on main",
+											source: "/home/ann/api",
+											path: "quota/web.tsx",
+											quote: "2027-01-01 Remove the quota",
+										},
+									],
+									mark: "3",
+								},
 							],
 							dry: false,
 						},
 						root,
 					);
-					assert.deepEqual(taken, [{ refused: "" }, { refused: "" }]);
+					assert.deepEqual(taken, [{ refused: "" }, { refused: "" }, { refused: "" }]);
 					const questions = [
 						{ question: "Which login?", options: ["The page's", "The agents'"] },
 						{ question: "What is wrong with it?", options: [] },
@@ -79,7 +97,7 @@ test(
 			});
 
 			await page.open("/?app=natsume.ideas.app");
-			await browser.wait('document.querySelectorAll("[data-ideas-suggestion]").length === 2');
+			await browser.wait('document.querySelectorAll("[data-ideas-suggestion]").length === 3');
 			await looks(page, "/tmp/pi-ideas", "suggestions", VIEW as never);
 			// Questions: an option fills the answer, which the person can go on writing.
 			await press(`[data-ideas-question="Fix login"]`);
@@ -90,6 +108,17 @@ test(
 			await press("[data-ideas-send-answers]");
 			await browser.wait('document.querySelector("[data-ideas-questions]") === null');
 			await browser.wait('document.querySelector("[data-ideas-asked]") === null');
+
+			// About something that is gone: it is dropped.
+			await press("[data-ideas-suggestion=obsolete]");
+			await browser.wait('document.querySelector("[data-ideas-suggested]") !== null');
+			const gone = await browser.text("[data-ideas-suggested]");
+			assert.match(gone, /no longer has[\s\S]*Remove the quota[\s\S]*~\/api\/quota\/web\.tsx/);
+			assert.match(gone, /can't record these titles again/);
+			assert.equal((await browser.text("[data-ideas-accept]")).trim(), "Drop");
+			await looks(page, "/tmp/pi-ideas", "suggested-obsolete", VIEW as never);
+			await press("[data-ideas-accept]");
+			await browser.wait('document.querySelector("[data-ideas-suggestion=obsolete]") === null');
 
 			await press("[data-ideas-suggestion=trim]");
 			await browser.wait('document.querySelector("[data-ideas-suggested]") !== null');

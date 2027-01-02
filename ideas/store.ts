@@ -280,7 +280,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				}
 				about.push(row);
 			}
-			if (kind === "done") return undefined;
+			if (kind === "done" || kind === "obsolete") return undefined;
 			const stays = about.find((row) => row.idea === keep);
 			if (stays === undefined) return "it doesn't say which idea stays";
 			const clones = (row: Row) => JSON.stringify([...row.sources].sort());
@@ -622,15 +622,13 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const about = await Promise.all(found.ideas.map((each) => rowOf(tx, each)));
 					const ended = about.filter((row) => row.idea !== found.keep);
 					const endedAt = epochNow();
-					for (const row of ended) {
-						await change(
-							tx,
-							row,
-							found.kind === "done"
-								? { state: "done", endedAt }
-								: { state: "merged", endedAt, into: found.keep },
-						);
-					}
+					const as =
+						found.kind === "done"
+							? { state: "done" }
+							: found.kind === "obsolete"
+								? { state: "dropped" }
+								: { state: "merged", into: found.keep };
+					for (const row of ended) await change(tx, row, { ...as, endedAt });
 					const keep = about.find((row) => row.idea === found.keep);
 					if (keep !== undefined && found.text !== "") {
 						const made = checked({ title, text, sources: [...keep.sources] });
