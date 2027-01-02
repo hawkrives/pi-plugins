@@ -48,8 +48,8 @@ import { commentMark, showEyes } from "./eyes.ts";
 import { type Forge, type Found, printable, signedIn } from "./forge.ts";
 import { landed } from "./landed.ts";
 import { Live } from "./live.ts";
-import type { Memory, Repo, Seen } from "./memory.ts";
-import { compose, composeEnd, composeIssue, label, NOTHING_LEFT } from "./message.ts";
+import type { Memory, Outbox, Repo, Seen } from "./memory.ts";
+import { compose, composeEnd, composeIssue, label, NOTHING_LEFT, together } from "./message.ts";
 import { messages } from "./messages.ts";
 import { chosen, describe, drop, mute, otherOwner, Refusal, watchFor } from "./own.ts";
 import { mrWatchPlugin } from "./plugin.ts";
@@ -60,17 +60,27 @@ import { ended, failed, newWatch, saw, type Timing, take, timing, type Watch, wa
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
-// Version 2 (0.5.1): `marks`. Every field since version 1 is optional, so what it stored is already a version 2 value.
+// Version 2 (0.5.1): `marks`. Version 3 (0.8.0): messages wait in `outboxes`, a session's news in each, and no longer in
+// their watch.
 const MemoryValue = mrWatchPlugin.thingValue(MrWatchKind, "memory", {
-	version: 2,
+	version: 3,
 	// Only this file writes it, so only its shape is checked.
 	schema: obj({
 		tasks: arr(unknown()),
 		watches: arr(unknown()),
+		outboxes: opt(arr(unknown())),
 		marks: opt(arr(unknown())),
 	}) as unknown as Schema<Memory>,
 	empty: { tasks: [], watches: [] },
-	migrate: (old) => old as unknown as Memory,
+	migrate: (old) => {
+		const memory = old as unknown as Omit<Memory, "watches"> & {
+			watches: (Watch & { outbox?: Omit<Outbox, "session"> })[];
+		};
+		const outboxes = memory.watches.flatMap(({ session, outbox }) =>
+			outbox === undefined ? [] : [{ session, ...outbox }],
+		);
+		return { ...memory, watches: memory.watches.map(({ outbox: _, ...watch }) => watch), outboxes };
+	},
 });
 const CommandsValue = mrWatchPlugin.thingValue(MrWatchKind, "commands", {
 	version: 1,
@@ -146,8 +156,9 @@ function remember(memory: Memory, tasks: readonly Task[], now: number): Memory {
 			(watch.repo === "" ||
 				seen.some((task) => task.session === watch.session && task.repos.some((repo) => repo.name === watch.repo))),
 	);
+	const outboxes = (memory.outboxes ?? []).filter((outbox) => !finished.has(outbox.session as SessionId));
 	// Reactions already made stay remembered, to be taken off.
-	return { tasks: seen, watches, marks: memory.marks ?? [] };
+	return { tasks: seen, watches, outboxes, marks: memory.marks ?? [] };
 }
 
 /** Searches the branches that are due for MRs, and starts watching the new ones. */
@@ -242,11 +253,23 @@ async function listen(env: ExecutionEnv, memory: Memory, ctx: ServerCtx): Promis
 	);
 }
 
-/** Looks at the watched MRs that are due, and at those whose news is about to be sent. */
-async function look(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx) {
+/**
+ * Looks at the watched MRs that are due, and at all those of a session about to be told its news, so that the message
+ * says how things are now.
+ */
+async function look(
+	env: ExecutionEnv,
+	memory: Memory,
+	telling: ReadonlySet<string>,
+	t: Timing,
+	commands: Commands,
+	ctx: ServerCtx,
+) {
 	const now = Date.now();
 	const due = memory.watches.filter(
-		(watch) => (!ended(watch) && watch.nextAt <= now) || (waited(watch, now, t) && now - watch.lookedAt > t.fresh),
+		(watch) =>
+			(!ended(watch) && watch.nextAt <= now) ||
+			(telling.has(watch.session) && (!ended(watch) || watch.pending.length > 0)),
 	);
 	for (const group of byHost(due, (watch) => `${watch.ref.forge} ${watch.ref.host}`)) {
 		const { forge: kind, host } = group[0]!.ref;
@@ -277,78 +300,136 @@ async function look(env: ExecutionEnv, memory: Memory, t: Timing, commands: Comm
 	}
 }
 
-/** Writes a message for each watch whose news has waited long enough; `save`d before it is sent. */
-async function write(env: ExecutionEnv, memory: Memory, t: Timing, commands: Commands, ctx: ServerCtx) {
+/** Since when each session's agent has been idle, as far as seen while it had news waiting. */
+const idleSince = new Map<string, number>();
+
+/** Whether the agent of `session` has been idle long enough to be told its news. */
+async function idle(session: SessionId, t: Timing, ctx: ServerCtx): Promise<boolean> {
+	try {
+		const control = await ctx.get(SessionControl, { session });
+		if ((await control.answer({}, ctx)).state === "idle") {
+			const since = idleSince.get(session) ?? Date.now();
+			idleSince.set(session, since);
+			return Date.now() - since >= t.idle;
+		}
+	} catch (error) {
+		ctx.abortSignal?.throwIfAborted();
+		reportError("mr-watch: couldn't ask whether a session works", error, ctx);
+	}
+	idleSince.delete(session);
+	return false;
+}
+
+/**
+ * The sessions to tell their news now: it has waited long enough and their agent has stopped. An archived session's waits
+ * for it to be restored, but not for ever.
+ */
+async function toTell(memory: Memory, t: Timing, ctx: ServerCtx): Promise<Set<string>> {
 	const things = await ctx.get(Things, {});
-	for (const [index, watch] of memory.watches.entries()) {
+	const telling = new Set<string>();
+	for (const id of new Set(memory.watches.map((watch) => watch.session))) {
+		const session = id as SessionId;
+		const own = memory.watches.filter((watch) => watch.session === id);
 		const now = Date.now();
-		if (watch.outbox !== undefined || !waited(watch, now, t)) continue;
-		const [row] = await things.archivedOf({ workspaces: [watch.session as SessionId] }, ctx);
+		if (!waited(own, now, t)) {
+			idleSince.delete(id);
+			continue;
+		}
+		const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
 		if (row === undefined || row.archived) {
-			// It waits for the session to be restored, but not for ever.
-			const heldSince = watch.heldSince || now;
-			memory.watches[index] = now - heldSince > t.held ? take(watch).watch : { ...watch, heldSince };
-			continue;
-		}
-		// Only from a fresh look: what is no longer true is dropped.
-		if (now - watch.lookedAt > t.fresh) continue;
-		const { events, watch: emptied } = take(watch);
-		if (events.length === 0) {
+			idleSince.delete(id);
+			for (const watch of own.filter((each) => each.pending.length > 0)) {
+				const heldSince = watch.heldSince || now;
+				memory.watches[memory.watches.indexOf(watch)] =
+					now - heldSince > t.held ? take(watch).watch : { ...watch, heldSince };
+			}
+		} else if (await idle(session, t, ctx)) telling.add(id);
+	}
+	return telling;
+}
+
+/** Writes one message for each session in `telling`, of what was looked at since `from`; `save`d before it is sent. */
+async function write(
+	env: ExecutionEnv,
+	memory: Memory,
+	telling: ReadonlySet<string>,
+	from: number,
+	commands: Commands,
+	ctx: ServerCtx,
+) {
+	for (const session of telling) {
+		const blocks: string[] = [];
+		let owns = false;
+		for (const [index, watch] of memory.watches.entries()) {
+			// One that couldn't be looked at keeps its news: what is no longer true must not be told.
+			if (watch.session !== session || watch.pending.length === 0 || watch.lookedAt < from) continue;
+			const { events, watch: emptied } = take(watch);
 			memory.watches[index] = emptied;
-			continue;
+			if (events.length === 0) continue;
+			if (watch.state.issue !== undefined) blocks.push(composeIssue(watch.ref, events));
+			else if (watch.untilMerged) blocks.push(composeEnd(watch.ref, events));
+			else {
+				let left = NOTHING_LEFT;
+				if (events.some(isPass) && !ended(watch)) {
+					const { forge: kind, host } = watch.ref;
+					const overlap = await FORGES[kind]
+						.overlap(runner(env, kind, host, ctx), watch.ref)
+						.catch((error: unknown) => {
+							ctx.abortSignal?.throwIfAborted();
+							reportError(`mr-watch: couldn't compare ${watch.ref.url} with its target`, error, ctx);
+							return undefined;
+						});
+					const { openThreads } = watch.state;
+					left = { openThreads, overlap: overlap ?? [], unchecked: overlap === undefined };
+				}
+				owns = true;
+				blocks.push(compose(watch.ref, events, left));
+				memory.watches[index] = { ...emptied, sent: watch.sent + 1 };
+			}
 		}
-		let left = NOTHING_LEFT;
-		if (events.some(isPass) && !ended(watch) && !watch.untilMerged) {
-			const { forge: kind, host } = watch.ref;
-			const overlap = await FORGES[kind].overlap(runner(env, kind, host, ctx), watch.ref).catch((error: unknown) => {
-				ctx.abortSignal?.throwIfAborted();
-				reportError(`mr-watch: couldn't compare ${watch.ref.url} with its target`, error, ctx);
-				return undefined;
-			});
-			left = { openThreads: watch.state.openThreads, overlap: overlap ?? [], unchecked: overlap === undefined };
-		}
-		const id = `mr-watch:${watch.session}:${watch.ref.url}:${now}`;
-		memory.watches[index] = {
-			...emptied,
-			sent: watch.sent + 1,
-			outbox: {
-				id,
-				text:
-					watch.state.issue !== undefined
-						? composeIssue(watch.ref, events)
-						: watch.untilMerged
-							? composeEnd(watch.ref, events)
-							: compose(watch.ref, events, left, commands.on ? commands.prefix : undefined),
-				retryAt: 0,
-			},
-		};
+		if (blocks.length === 0) continue;
+		idleSince.delete(session);
+		memory.outboxes ??= [];
+		memory.outboxes.push({
+			session,
+			id: `mr-watch:${session}:${Date.now()}`,
+			text: together(blocks, owns && commands.on ? commands.prefix : undefined),
+			retryAt: 0,
+		});
 	}
 }
 
 /** Sends what is written. One that fails stays, and goes again with the same id. */
 async function send(memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
-	for (const [index, watch] of memory.watches.entries()) {
-		if (watch.outbox === undefined || watch.outbox.retryAt > Date.now()) continue;
-		const session = watch.session as SessionId;
+	const things = await ctx.get(Things, {});
+	const kept: Outbox[] = [];
+	for (const outbox of memory.outboxes ?? []) {
+		const session = outbox.session as SessionId;
+		const [row] = await things.archivedOf({ workspaces: [session] }, ctx);
+		// A deleted session takes nothing.
+		if (row === undefined) continue;
+		if (outbox.retryAt > Date.now()) {
+			kept.push(outbox);
+			continue;
+		}
 		try {
 			const control = await ctx.get(SessionControl, { session });
 			await control.send(
 				{
-					text: watch.outbox.text,
+					text: outbox.text,
 					author: { kind: "plugin", plugin: mrWatchPlugin.name, name: "MR watch" },
-					requestId: watch.outbox.id,
+					requestId: outbox.id,
 					whenBusy: "followUp",
 				},
 				ctx,
 			);
-			const { outbox: _, ...rest } = watch;
-			memory.watches[index] = rest;
 		} catch (error) {
 			ctx.abortSignal?.throwIfAborted();
 			reportError("mr-watch: couldn't send a message", error, ctx);
-			memory.watches[index] = { ...watch, outbox: { ...watch.outbox, retryAt: Date.now() + t.shortestWait } };
+			kept.push({ ...outbox, retryAt: Date.now() + t.shortestWait });
 		}
 	}
+	memory.outboxes = kept;
 }
 
 /**
@@ -488,7 +569,7 @@ async function prune(memory: Memory, t: Timing, ctx: ServerCtx): Promise<void> {
 	for (const watch of [...memory.watches]) {
 		if (watch.repo !== "") continue;
 		const [row] = await things.archivedOf({ workspaces: [watch.session as SessionId] }, ctx);
-		const told = watch.pending.length === 0 && watch.outbox === undefined && (watch.orders ?? []).length === 0;
+		const told = watch.pending.length === 0 && (watch.orders ?? []).length === 0;
 		const over = ended(watch) && told && now - watch.changedAt > t.keepEnded;
 		const tooLong = watch.heldSince > 0 && now - watch.heldSince > t.held;
 		if (row === undefined || over || tooLong) memory.watches.splice(memory.watches.indexOf(watch), 1);
@@ -662,14 +743,17 @@ export default defineFacet((host) => {
 				const t = timing(SCALE);
 				const memory = remember(structuredClone(stored.value.value), tasks, Date.now());
 				const commands = settings.value.value;
-				if (tasks.length > 0 || memory.watches.length > 0 || (memory.marks ?? []).length > 0) {
+				const waiting = (memory.outboxes ?? []).length + (memory.marks ?? []).length;
+				if (tasks.length > 0 || memory.watches.length > 0 || waiting > 0) {
 					const env = await deviceOf(ctx);
 					if (env === undefined) return;
 					await search(env, memory, tasks, t, ctx);
 					follow(memory, t);
-					await look(env, memory, t, commands, ctx);
+					const telling = await toTell(memory, t, ctx);
+					const from = Date.now();
+					await look(env, memory, telling, t, commands, ctx);
 					await listen(env, memory, ctx);
-					await write(env, memory, t, commands, ctx);
+					await write(env, memory, telling, from, commands, ctx);
 					await prune(memory, t, ctx);
 					// Written before it is sent: a restart in between sends the same message, which arrives once.
 					await save(memory, ctx);

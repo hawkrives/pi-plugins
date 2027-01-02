@@ -71,8 +71,8 @@ group("watching by hand", () => {
 		assert.equal(memory.watches.length, 3);
 		const next = saw(memory.watches[1]!, { ...commented, lifecycle: "merged", conflict: true }, 1, t);
 		assert.deepEqual(next.pending, [{ kind: "merged" }]);
-		assert.match(composeEnd(ref, next.pending), /MR o\/r#1: merged\..*Carry on/s);
-		assert.match(composeEnd(ref, [{ kind: "closed" }]), /may need a new plan/);
+		assert.match(composeEnd(ref, next.pending), /^MR o\/r#1: merged \(you waited for it\)\. https\S+$/);
+		assert.match(composeEnd(ref, [{ kind: "closed" }]), /closed without merging \(you waited for it\)/);
 	});
 
 	test("changes the caller's own watch, else the owner's", () => {
