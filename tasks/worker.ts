@@ -244,8 +244,8 @@ function start(here: Here) {
 			"Proposes a new task: a session of its own, with an agent that works in a fresh checkout of each repository. " +
 			"A person reads the name, the repositories and the whole `prompt` first, and it starts only if they allow it. " +
 			"Propose one when the person asked for it or the work is clearly separate from yours. `sources`: each a " +
-			"`path` from `repos`; each checkout starts from the default branch on the remote, so work not pushed isn't in " +
-			"it. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
+			"`path` from `repos`, or `[]` for work that needs no repository, such as research. Each checkout starts from " +
+			"the default branch on the remote, so work not pushed isn't in it. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
 			"one, its ids from pi__providers__model_provider; left out, the person's usual default. Whether it gets a user " +
 			"of its own is the person's setting. Answers `{ session }`.",
 		parameters: Proposed,
@@ -271,7 +271,7 @@ function startWorkers(here: Here) {
 		description:
 			"Proposes workers for your session's task: each a task of its own, with an agent in fresh checkouts. A person " +
 			`reads every prompt and allows all of them or none. ${SUBAGENTS_OR_WORKERS} Each worker's \`sources\` are \`path\`s ` +
-			"from `repos`; `from`: `default` (the default branch on the remote) or `coordinator` (your last commit in " +
+			"from `repos`, or `[]` for one that needs no repository; `from`: `default` (the default branch on the remote) or `coordinator` (your last commit in " +
 			"the repositories you share: commit first, and don't rewrite those commits while it runs). A worker knows " +
 			"nothing of this conversation: put all it needs in `prompt`. `model`: only to choose one. Answers " +
 			"`{ workers: [{ name, session?, error? }] }`; you then hear from them by yourself.",

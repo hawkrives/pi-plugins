@@ -120,11 +120,7 @@ function StartForm({
 		<Stack align="stretch" data-tasks-start-request gap="medium">
 			<div>
 				<strong>{input.name}</strong>
-				{input.sources.map((source) => (
-					<div key={source}>
-						<Secondary>{source}</Secondary>
-					</div>
-				))}
+				<Clones sources={input.sources} />
 				<Model at={workspace} choice={input.model} />
 				<div data-tasks-runs-as={input.ownUser ? "own" : "you"}>
 					<Secondary>{t(input.ownUser ? "ownUser" : "asYou")}</Secondary>
@@ -229,11 +225,7 @@ function WorkersForm({
 				<Stack align="stretch" data-tasks-worker={worker.name} gap="small" key={index}>
 					<div>
 						<strong>{worker.name}</strong>
-						{worker.sources.map((source) => (
-							<div key={source}>
-								<Secondary>{source}</Secondary>
-							</div>
-						))}
+						<Clones sources={worker.sources} />
 						{worker.from === "coordinator" ? <Secondary>{t("workerFrom")}</Secondary> : null}
 						<Model at={workspace} choice={worker.model} />
 					</div>
@@ -254,6 +246,16 @@ function WorkersForm({
 			) : null}
 		</Stack>
 	);
+}
+
+/** The clones a proposed task would have. */
+function Clones({ sources }: { readonly sources: readonly string[] }) {
+	const { t } = useMessages(messages);
+	return (sources.length === 0 ? [t("noRepo")] : sources).map((source) => (
+		<div key={source}>
+			<Secondary>{source}</Secondary>
+		</div>
+	));
 }
 
 /** The model a proposed task would run on. */
@@ -478,15 +480,12 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 				picked={picked}
 			/>
 			<Stack align="center" direction="row" gap="small" wrap="wrap">
-				<Button
-					data-tasks-start
-					disabled={prompt.trim() === "" || picked.length === 0}
-					onClick={start}
-					pending={starting.pending}
-				>
-					{t("start")}
+				<Button data-tasks-start disabled={prompt.trim() === ""} onClick={start} pending={starting.pending}>
+					{t(picked.length === 0 ? "startNone" : "start")}
 				</Button>
-				<LoadingStatus label={starting.pending ? t("starting") : undefined} />
+				<LoadingStatus
+					label={starting.pending ? t(picked.length === 0 ? "startingNone" : "starting") : undefined}
+				/>
 			</Stack>
 			<ErrorLine text={starting.error} />
 		</Stack>
@@ -585,7 +584,9 @@ function TaskRow({
 						<span style={{ overflowWrap: "anywhere" }}>{task.name}</span>
 						<TaskStateLabel state={state} />
 					</Stack>
-					<Secondary>{task.repos.map((repo) => repo.name).join(", ")}</Secondary>
+					<Secondary>
+						{task.repos.length === 0 ? t("noRepo") : task.repos.map((repo) => repo.name).join(", ")}
+					</Secondary>
 					{task.machine === undefined ? null : (
 						<div data-tasks-apart>
 							<Secondary>{t("ownUser")}</Secondary>

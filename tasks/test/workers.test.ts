@@ -309,3 +309,49 @@ test(
 		}
 	},
 );
+
+test("an agent may propose a task, and a worker, with no repository", { timeout: 300_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-tasks-none-")));
+	const { t, ann, thing, model } = await served(dir);
+	try {
+		clone(dir, "api");
+		const research = await model("Research", ["Found it."]);
+		const workers = [{ name: "reading", sources: [], prompt: "Read.", model: research }];
+		const proposed = { name: "Look into it", prompt: "Look.", sources: [], model: research };
+		const boss = await model("Boss", [
+			code(`return await tools.natsume__tasks__tasks__start(${JSON.stringify(proposed)})`),
+			code(`return await tools.natsume__tasks__tasks__start_workers(${JSON.stringify({ why: "Split.", workers })})`),
+			"Noted.",
+		]);
+
+		await (await t.client(ann, context)).root(async (ctx) => {
+			const tasks = await manage(dir, thing, ctx);
+			const root = join(dir, "tasks");
+			const { session } = await tasks.create({ name: "Research", prompt: "", sources: [] }, ctx);
+			await say(session, "Split it up.", ctx, boss);
+
+			const start = await asked(ctx, "natsume.tasks.start");
+			assert.match(JSON.stringify(start), /with no repository/);
+			await answer(ctx, start.request, true);
+			await until(tasks.tasks, (now) => now.length === 2, within("the proposed task", ctx));
+			await answer(ctx, (await asked(ctx, "natsume.tasks.start-workers")).request, true);
+			await until(tasks.tasks, (now) => now.length === 3, within("the worker", ctx));
+
+			for (const slug of ["look-into-it", "research-reading"]) {
+				assert.deepEqual(tasks.tasks.value!.find((task) => task.slug === slug)?.repos, []);
+				assert.match(readFileSync(join(root, slug, ".pi-task.json"), "utf8"), /"repos": \[\]/);
+			}
+			// Research leaves files, which only finishing's report keeps from being lost unseen.
+			writeFileSync(join(root, "look-into-it/notes.md"), "found\n");
+			const made = tasks.tasks.value!.find((task) => task.slug === "look-into-it")!;
+			const left = await tasks.report({ session: made.session }, ctx);
+			assert.deepEqual(left, { repos: [], others: ["notes.md"] });
+			await assert.rejects(tasks.finish({ session: made.session, accepted: [] }, ctx), /notes\.md/);
+			await tasks.finish({ session: made.session, accepted: leftBy(left) }, ctx);
+			assert.ok(!existsSync(join(root, "look-into-it")));
+		}, context);
+	} finally {
+		await t.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});

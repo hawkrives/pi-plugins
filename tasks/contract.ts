@@ -115,11 +115,13 @@ export function loses(report: FinishReport): boolean {
 }
 
 const Sources = arr(Path, { min: 1, max: 20 });
+/** The clones of a task to be started; none: it has no repository. */
+const TaskSources = arr(Path, { max: 20 });
 
 const PROPOSED = {
 	name: str({ min: 1, max: 200 }),
 	prompt: str({ min: 1, max: 20_000 }),
-	sources: Sources,
+	sources: TaskSources,
 	/** Left out: the person's usual default. */
 	model: opt(ModelChoice),
 };
@@ -135,7 +137,7 @@ export const UNSEEN_MAX = 20;
 /** A worker a coordinator proposes: a task of its own. */
 export const WorkerInput = obj({
 	name: str({ min: 1, max: 40 }),
-	sources: Sources,
+	sources: TaskSources,
 	prompt: str({ min: 1, max: 20_000 }),
 	/** Where its checkouts start: the default branch (left out), or the coordinator's last commit. */
 	from: opt(oneOf("default", "coordinator")),
@@ -367,9 +369,12 @@ export const AddRequest = tasksPlugin.request("add-repos", {
 /** The starting tool's installed name. */
 export const START_TOOL = agentTool(TasksKind.name, "start");
 
-/** Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. Version 3: its `ownUser`. */
+/**
+ * Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. Version 3: its `ownUser`.
+ * Version 4: no `sources`.
+ */
 export const StartRequest = tasksPlugin.request("start", {
-	version: 3,
+	version: 4,
 	migrate: {
 		input: (old) => old as unknown as StartInput,
 		answer: (old) => old as unknown as { allow: boolean },
@@ -382,7 +387,7 @@ export const StartRequest = tasksPlugin.request("start", {
 	notice: false,
 	title: messages.message("startTitle"),
 	describe: ({ name, sources, model }) =>
-		`Start the task ${JSON.stringify(name)} in ${sources.join(", ")}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
+		`Start the task ${JSON.stringify(name)} ${sources.length === 0 ? "with no repository" : `in ${sources.join(", ")}`}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
 	waiting: "Waiting for a person to allow the task",
 });
 
@@ -427,9 +432,14 @@ export const START_WORKERS_TOOL = agentTool(TasksKind.name, "start-workers");
 
 /** Start these workers? All of them, or none. */
 export const StartWorkersRequest = tasksPlugin.request("start-workers", {
-	version: 1,
+	// Version 2: a worker may have no `sources`.
+	version: 2,
 	input: obj({ why: str({ min: 1, max: 2000 }), workers: Workers }),
 	answer: obj({ allow: bool() }),
+	migrate: {
+		input: (old) => old as { why: string; workers: WorkerInput[] },
+		answer: (old) => old as { allow: boolean },
+	},
 	answeredBy: { atLeast: admin },
 	raisedBy: "agents",
 	workerRaise: true,

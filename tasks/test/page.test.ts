@@ -13,6 +13,7 @@ import { TasksKind } from "../contract.ts";
 import { clone, sh } from "./clones.ts";
 import { installed } from "./installed.ts";
 import { looks } from "./looks.ts";
+import { asOwner, opened } from "./page.ts";
 
 const VIEW = { width: 1280, height: 900, phone: false };
 const skip = process.env.CHROMIUM_BIN === undefined ? "CHROMIUM_BIN isn't set" : false;
@@ -86,6 +87,36 @@ test("starts a task from the page, shows its changes, finishes it", { skip, time
 		await browser.wait('document.querySelector("[data-tasks-task]") === null');
 		assert.ok(!existsSync(folder));
 		await browser.wait('document.activeElement?.textContent === "Current tasks"');
+	} finally {
+		await page.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("starts a task with no repository from the page", { skip, timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-tasks-page-none-")));
+	const page = await opened(dir);
+	const { browser } = page;
+	try {
+		clone(dir, "api");
+		await asOwner(dir, page);
+		await page.open("/?app=natsume.tasks.app");
+		await browser.wait('document.querySelector("[data-tasks-repo=api]") !== null');
+		await browser.type("[data-tasks-prompt]", "Read about it");
+		const button = () => browser.text("[data-tasks-start]");
+		// The words say that no repository is picked, so that a forgotten tick shows.
+		assert.equal(await button(), "Start without a repository");
+		await browser.click("[data-tasks-repo=api]");
+		assert.equal(await button(), "Start task");
+		await browser.click("[data-tasks-repo=api]");
+		await looks(page, "/tmp/pi-tasks", "no-repository", VIEW);
+		await browser.click("[data-tasks-start]");
+		await browser.wait('!location.search.includes("natsume.tasks.app")');
+		assert.ok(existsSync(join(dir, "tasks/read-about-it/.pi-task.json")));
+
+		await page.open("/?app=natsume.tasks.app");
+		await browser.wait('document.querySelector("[data-tasks-task=read-about-it]") !== null');
+		assert.match(await browser.text("[data-tasks-task=read-about-it]"), /No repository/);
 	} finally {
 		await page.close(context);
 		await rm(dir, { recursive: true, force: true });
