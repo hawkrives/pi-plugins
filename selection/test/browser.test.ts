@@ -35,7 +35,7 @@ const ANSWER = [
 	"The last paragraph.",
 ].join("\n\n");
 
-for (const others of [[], ["../../studio/", "../../replies/", "../../next/"]])
+for (const others of [[], ["../../studio/", "../../replies/"]])
 	it(`acts on selected words${others.length ? " beside the other plugins" : ""}`, { skip: BROWSER_SKIP }, async () => {
 		const page = await openPage(
 			{

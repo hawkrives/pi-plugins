@@ -17,7 +17,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
-import { FileMention } from "../../../node_modules/@earendil-works/pi-roam/plugins/files/file-mention.ts";
+import { FileMention } from "../../node_modules/@earendil-works/pi-roam/plugins/files/file-mention.ts";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const PATH = "/tmp/shop & co/src/app.ts";
