@@ -1,7 +1,9 @@
 // This repository as a Pi installs it, with only the plugins a test needs.
 
-import { cp, mkdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { after } from "node:test";
 import { fileURLToPath } from "node:url";
 
 const REPOSITORY = fileURLToPath(new URL("../../", import.meta.url));
@@ -21,4 +23,11 @@ export async function installed(dir: string, names: readonly string[]): Promise<
 		await cp(join(REPOSITORY, name), join(to, name), { recursive: true });
 	await writeFile(join(to, "package.json"), JSON.stringify(manifest));
 	return [to];
+}
+
+/** `installed` for all the tests of one file, removed after the last. */
+export async function installedForFile(names: readonly string[]): Promise<string[]> {
+	const dir = await mkdtemp(join(tmpdir(), "pi-installed-"));
+	after(() => rm(dir, { recursive: true, force: true }));
+	return installed(dir, names);
 }

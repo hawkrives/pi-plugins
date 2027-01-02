@@ -2,9 +2,6 @@
 // conversation goes to no company its people didn't choose for it. The harness's `Models` offers only the models a
 // session's settings name, so this one gets a `Models` of its own: the definition the server gives the session's worker,
 // the provider kind's request code, and each request authorized by the provider's thing as the session's agents (Use).
-//
-// The same file in packages/replies, packages/titles, packages/next: a plugin's build takes nothing from a folder beside
-// it. `test/apart.ts` holds them to each other, letter for letter.
 import {
 	type Api,
 	type Context,

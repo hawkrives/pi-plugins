@@ -2,11 +2,11 @@
 import assert from "node:assert/strict";
 import { it } from "node:test";
 import { ids } from "@earendil-works/pi-roam/v1/testing";
+import { cheapest } from "../../shared/cheap.ts";
+import type { Turn } from "../../shared/turns.ts";
 import { askedIn, KEY_MAX, QUOTED_MAX, quoted, REPLIES_MAX } from "../ask.ts";
-import { cheapest } from "../cheap.ts";
 import { placeOf } from "../find.ts";
 import { strokeOf } from "../stroke.ts";
-import type { Turn } from "../turns.ts";
 
 it("quotes the newest turns that fit, oldest first, and keeps the end of a long answer", () => {
 	const turns: Turn[] = Array.from({ length: 60 }, (_, at) => ({

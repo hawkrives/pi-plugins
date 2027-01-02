@@ -3,7 +3,6 @@
 import assert from "node:assert/strict";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import { makeWorkspace, Things } from "@earendil-works/pi-roam/v1/server";
@@ -18,8 +17,9 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { installedForFile } from "../../tasks/test/installed.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
+const PLUGINS = await installedForFile(["replies"]);
 const BOX = "[data-coding-session] [data-message]";
 const PILLS = `[...document.querySelectorAll("[data-tung-replies] [data-tung-reply]")]`;
 const labels = `${PILLS}.map((pill) => pill.textContent)`;
@@ -38,7 +38,7 @@ const MARK = `[...document.querySelectorAll("[data-tung-mark]")]`;
 
 it("offers replies after an answer, sends the pressed one, and takes them away", { skip: BROWSER_SKIP }, async () => {
 	const page = await openPage(
-		{ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "dark" },
+		{ plugins: [...PLUGINS, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "dark" },
 		context,
 	);
 	const { browser, server } = page;
@@ -271,7 +271,7 @@ it("offers replies after an answer, sends the pressed one, and takes them away",
 
 it("has Paste first while something new is copied, also with no other pill", { skip: BROWSER_SKIP }, async () => {
 	const page = await openPage(
-		{ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "light" },
+		{ plugins: [...PLUGINS, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "light" },
 		context,
 	);
 	const { browser, server } = page;

@@ -1,7 +1,5 @@
 // The talk of a conversation as a small request quotes it: what was said to the agent and what it finally answered, read
 // off the conversation's entries.
-//
-// The same file in packages/replies, packages/titles, packages/next, as `cheap.ts` is.
 import { inputAuthor, saidParts } from "@earendil-works/pi-roam/v1/harness";
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
 

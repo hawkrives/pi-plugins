@@ -14,3 +14,5 @@ in `test/apart.ts` that compares files between plugins. Home and the chat are le
 
 Our versions come from changesets (`AGENTS.md`). After a merge, keep our version and our changelog entries, and add a
 changeset for what came in.
+
+Here `detail.ts` is in `shared/`, for `titles` too: merge upstream's changes to them there.

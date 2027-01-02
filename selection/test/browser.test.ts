@@ -18,6 +18,7 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { installedForFile } from "../../tasks/test/installed.ts";
 
 const at = (path: string) => fileURLToPath(new URL(path, import.meta.url));
 const BOX = "[data-coding-session] [data-message]";
@@ -35,11 +36,13 @@ const ANSWER = [
 	"The last paragraph.",
 ].join("\n\n");
 
-for (const others of [[], ["../../studio/", "../../replies/"]])
+const OTHERS = await installedForFile(["studio", "replies"]);
+
+for (const others of [[], OTHERS])
 	it(`acts on selected words${others.length ? " beside the other plugins" : ""}`, { skip: BROWSER_SKIP }, async () => {
 		const page = await openPage(
 			{
-				plugins: [at("../"), ...others.map(at), TEST_MODEL_PROVIDER],
+				plugins: [at("../"), ...others, TEST_MODEL_PROVIDER],
 				as: owner,
 				viewport: DESKTOP,
 				colorScheme: "dark",

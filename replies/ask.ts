@@ -1,6 +1,7 @@
 // What the model is asked, and what its answer gives. Pure, so tests read it without a session.
+
+import type { Turn } from "../shared/turns.ts";
 import type { Step } from "./contract.ts";
-import type { Turn } from "./turns.ts";
 
 /** How many replies show at most. */
 export const REPLIES_MAX = 4;
