@@ -29,8 +29,30 @@ export { messages };
 
 const Path = str({ min: 1, max: 4096 });
 
-/** A repository in a task: its folder's name there, the clone it comes from, the bookmark its work goes on. */
-export const TaskRepo = obj({ name: str({ max: 100 }), source: Path, bookmark: str({ max: 200 }) });
+const Branch = str({ min: 1, max: 200 });
+const Remote = str({ min: 1, max: 100 });
+const Url = str({ min: 1, max: 2000 });
+
+/** The branch a repository of a task starts from, instead of the default one. */
+const StartedFrom = obj({
+	branch: Branch,
+	remote: Remote,
+	/** The pull or merge request it was started from. */
+	url: opt(Url),
+	/** The task made the clone's local bookmark of that name. */
+	made: opt(bool()),
+});
+
+/**
+ * A repository in a task: its folder's name there, the clone it comes from, the bookmark its work goes on. One that
+ * reviews a branch (`from`) has none: `""`.
+ */
+export const TaskRepo = obj({
+	name: str({ max: 100 }),
+	source: Path,
+	bookmark: str({ max: 200 }),
+	from: opt(StartedFrom),
+});
 export type TaskRepo = Static<typeof TaskRepo>;
 
 /**
@@ -118,6 +140,31 @@ const Sources = arr(Path, { min: 1, max: 20 });
 /** The clones of a task to be started; none: it has no repository. */
 const TaskSources = arr(Path, { max: 20 });
 
+/** A branch a task is to start from, in the clone at `source`. */
+export const From = obj({
+	source: Path,
+	branch: Branch,
+	/** Left out: the clone's `origin`, or its only remote. */
+	remote: opt(Remote),
+	/** Its pushes update the branch; else it only reviews it. */
+	carryOn: bool(),
+	/** The request, its title and its author, for the person to read. */
+	url: opt(Url),
+	title: opt(str({ max: 300 })),
+	author: opt(str({ max: 100 })),
+});
+export type From = Static<typeof From>;
+const Froms = arr(From, { max: 20 });
+
+/** As an agent asks for one: a request's link, or a clone and its branch. */
+export const AskedFrom = obj({
+	url: opt(Url),
+	source: opt(Path),
+	branch: opt(Branch),
+	carryOn: bool(),
+});
+export type AskedFrom = Static<typeof AskedFrom>;
+
 const PROPOSED = {
 	name: str({ min: 1, max: 200 }),
 	prompt: str({ min: 1, max: 20_000 }),
@@ -126,9 +173,11 @@ const PROPOSED = {
 	model: opt(ModelChoice),
 };
 /** A task an agent proposes: short enough that a person can read all of it. */
-export const Proposed = obj(PROPOSED);
-/** The same as a person is asked about it: whether it gets a user of its own isn't the agent's to say. */
-export const StartInput = obj({ ...PROPOSED, ownUser: opt(bool()) });
+export const Proposed = obj({ ...PROPOSED, from: opt(arr(AskedFrom, { max: 20 })) });
+/**
+ * The same as a person is asked about it, its branches found: whether it gets a user of its own isn't the agent's to say.
+ */
+export const StartInput = obj({ ...PROPOSED, from: opt(Froms), ownUser: opt(bool()) });
 export type StartInput = Static<typeof StartInput>;
 
 /** Past this many messages and notices without a person, a worker and its coordinator are paused. */
@@ -220,6 +269,24 @@ export type McpChoice = Static<typeof McpChoice>;
 
 const McpAsked = obj({ server: str(), name: str({ max: 200 }) });
 
+/** A pull or merge request, as a task can be started from it. */
+export const Request = obj({
+	url: str(),
+	/** `owner/repo#12` or `group/project!12`. */
+	label: str(),
+	title: str(),
+	author: str(),
+	/** The person's login on that forge. */
+	me: str(),
+	state: oneOf("open", "merged", "closed"),
+	branch: str(),
+	/** The clones of its project; `remote`: the one that has its branch, `""` where the clone lacks the fork's. */
+	clones: arr(obj({ source: str(), remote: str() })),
+	/** The project its branch is in: a fork's for one from a fork. */
+	head: str(),
+});
+export type Request = Static<typeof Request>;
+
 export const TasksApp = tasksPlugin.view("app");
 
 export const TasksKind = tasksPlugin.thing("tasks", {
@@ -242,6 +309,8 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				name: opt(str({ min: 1, max: 200 })),
 				prompt: str({ max: 100_000 }),
 				sources: arr(Path, { max: 20 }),
+				/** The repositories that start from a branch; their clones count as `sources`. */
+				from: opt(Froms),
 				model: opt(ModelChoice),
 				ownUser: opt(bool()),
 				titleModel: opt(ModelChoice),
@@ -250,6 +319,15 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		),
 		/** As `create`, for the calling agents, once a person said yes to `request`: the task is that person's. */
 		start: method(obj({ request: str(), task: StartInput }), obj({ session: SessionId })),
+		/** The branches on the remotes of the clone at `source`, fetched now, but for the default one. */
+		branches: method(obj({ source: Path }), arr(obj({ remote: str(), branch: str() }))),
+		/** The pull or merge request a link names, and the clones of its project. */
+		lookUp: method(obj({ url: Url }), Request),
+		/** For the calling agents: the branches they ask for, found, and the clones the task then has. */
+		resolveFrom: method(
+			obj({ sources: arr(Path, { max: 20 }), from: arr(AskedFrom, { max: 20 }) }),
+			obj({ sources: arr(Path, { max: 20 }), from: Froms }),
+		),
 		/** Whether this computer can give a task a user of its own. */
 		ownUsers: method(obj({}), bool()),
 		/** Whether a task the calling agents propose gets a user of its own; one that has one proposes only such. */
@@ -309,6 +387,8 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				"project",
 				"repos",
 				"create",
+				"branches",
+				"lookUp",
 				"report",
 				"finish",
 				"configure",
@@ -325,6 +405,7 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				"mine",
 				"add",
 				"start",
+				"resolveFrom",
 				"startsApart",
 				"toPush",
 				"push",
@@ -371,10 +452,10 @@ export const START_TOOL = agentTool(TasksKind.name, "start");
 
 /**
  * Start this task? Version 2 (0.6.0 changed it, 0.6.1 says so): the input's `model`. Version 3: its `ownUser`.
- * Version 4: no `sources`.
+ * Version 4: no `sources`. Version 5: `from`.
  */
 export const StartRequest = tasksPlugin.request("start", {
-	version: 4,
+	version: 5,
 	migrate: {
 		input: (old) => old as unknown as StartInput,
 		answer: (old) => old as unknown as { allow: boolean },
@@ -386,8 +467,14 @@ export const StartRequest = tasksPlugin.request("start", {
 	workerRaise: true,
 	notice: false,
 	title: messages.message("startTitle"),
-	describe: ({ name, sources, model }) =>
-		`Start the task ${JSON.stringify(name)} ${sources.length === 0 ? "with no repository" : `in ${sources.join(", ")}`}, on ${model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`}`,
+	describe: ({ name, sources, from = [], model }) => {
+		const where = sources.length === 0 ? "with no repository" : `in ${sources.join(", ")}`;
+		const branches = from.map(
+			({ branch, carryOn }) => `, ${carryOn ? "carrying on" : "reviewing"} the branch ${branch}`,
+		);
+		const on = model === undefined ? "your default model" : `${model.model} (thinking: ${model.thinking})`;
+		return `Start the task ${JSON.stringify(name)} ${where}${branches.join("")}, on ${on}`;
+	},
 	waiting: "Waiting for a person to allow the task",
 });
 

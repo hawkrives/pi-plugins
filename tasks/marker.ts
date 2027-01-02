@@ -7,7 +7,13 @@ import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 
 export const MARKER = ".pi-task.json";
 
-export type MarkedRepo = { readonly name: string; readonly source: string; readonly bookmark: string };
+export type MarkedRepo = {
+	readonly name: string;
+	readonly source: string;
+	readonly bookmark: string;
+	/** The branch it started from. */
+	readonly from?: { readonly branch: string; readonly remote: string; readonly url?: string };
+};
 export type Marked = {
 	readonly task: string;
 	readonly repos: readonly MarkedRepo[];
@@ -38,7 +44,15 @@ export function parseMarker(text: string): Marked | undefined {
 	const read: MarkedRepo[] = [];
 	for (const repo of repos as Partial<MarkedRepo>[]) {
 		if (typeof repo?.name !== "string" || !REPO_NAME.test(repo.name)) return undefined;
-		read.push({ name: repo.name, source: String(repo.source ?? ""), bookmark: String(repo.bookmark ?? "") });
+		const { branch, remote, url } = repo.from ?? {};
+		read.push({
+			name: repo.name,
+			source: String(repo.source ?? ""),
+			bookmark: String(repo.bookmark ?? ""),
+			...(typeof branch === "string" && typeof remote === "string"
+				? { from: { branch, remote, ...(typeof url === "string" ? { url } : {}) } }
+				: {}),
+		});
 	}
 	return {
 		task,

@@ -30,6 +30,7 @@ import {
 import { Vcs } from "@earendil-works/pi-roam/v1/vcs";
 import { leftBy, type PushRepo, PushRequest, TasksKind } from "../contract.ts";
 import { comesDown } from "../own-user.server.ts";
+import { branched, remoteBranches } from "./branches.ts";
 import { clone, sh } from "./clones.ts";
 import { installed } from "./installed.ts";
 import { conversationOf } from "./sessions.ts";
@@ -255,3 +256,59 @@ async function asked(ctx: Ctx<PiRoamPrincipal>) {
 		await watching.stop();
 	}
 }
+
+test("a task with its own user starts from branches", { timeout: 180_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-own-from-")));
+	const { restore } = await units(dir);
+	const t = await testServer({ plugins: await installed(dir, ["jj", "tasks"]) }, context);
+	try {
+		const api = branched(dir, "api", "git");
+		const web = branched(dir, "web", "git");
+		const ann = await owner(t, context);
+		const thing = await t.host.root(async (ctx) => {
+			const seeded = (await ctx.get(OneThing, { kind: TasksKind.name })).thing;
+			return until(seeded, (id) => id !== "", within("the tasks", ctx));
+		}, context);
+		const remoteBefore = remoteBranches(dir, "api") + remoteBranches(dir, "web");
+		await (await t.client(ann, context)).root(async (ctx) => {
+			const found = await ctx.get(TasksKind.contract, { workspace: PI_WORKSPACE, thing: thing as never });
+			const tasks = withTicks(found, "manage")!;
+			const root = join(dir, "tasks");
+			await tasks.configure({ roots: [join(dir, "clones")], folder: root, bookmark: "ann/{task}" }, ctx);
+			const from = [
+				{ source: api, branch: "feat", carryOn: true },
+				{ source: web, branch: "feat", carryOn: false },
+			];
+			const { session } = await tasks.create({ name: "Both", prompt: "", sources: [], from, ownUser: true }, ctx);
+			const [task] = await until(tasks.tasks, (now) => now.length === 1, within("the task", ctx));
+			for (const name of ["api", "web"]) {
+				const checkout = join(task!.folder, name);
+				assert.ok(existsSync(join(checkout, "feat")), name);
+				writeFileSync(join(checkout, "more"), name);
+				sh(checkout, "jj", "commit", "-m", `more ${name}`);
+			}
+			const carried = join(task!.folder, "api");
+			sh(carried, "jj", "bookmark", "set", "feat", "-r", "@-");
+			assert.equal(
+				sh(join(task!.folder, "web"), "jj", "bookmark", "list", "-T", 'if(!remote, name ++ " ")').trim(),
+				"",
+				"a review has no bookmark",
+			);
+
+			const left = await tasks.report({ session }, ctx);
+			assert.deepEqual(
+				left.repos.map(({ state }) => state),
+				["unpushed", "unpushed"],
+			);
+			await tasks.finish({ session, accepted: leftBy(left) }, ctx);
+			// What wasn't pushed is in the person's clones: on the branch carried on, and beside it for a review.
+			assert.match(sh(api, "jj", "log", "--no-graph", "-r", "feat", "-T", "description"), /more api/);
+			assert.match(sh(web, "jj", "log", "--no-graph", "-r", "pi-task/both", "-T", "description"), /more web/);
+			assert.equal(remoteBranches(dir, "api") + remoteBranches(dir, "web"), remoteBefore);
+		}, context);
+	} finally {
+		await t.close(context);
+		restore();
+		await rm(dir, { recursive: true, force: true });
+	}
+});

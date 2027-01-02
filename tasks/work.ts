@@ -5,6 +5,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import type { RepoState, TaskRepo } from "./contract.ts";
 import { ignoredIn, nestedIn, untrackedIn } from "./files.ts";
+import { checkedOut, type Start, startOn } from "./from.ts";
 import { jj, lines, refused, run } from "./run.ts";
 
 const FETCH_SECONDS = 300;
@@ -57,7 +58,13 @@ export async function ready(env: ExecutionEnv, source: string, context: Context)
 	}
 }
 
-/** Makes `repo`'s workspace in the task's folder on the default branch, with its bookmark; leaves nothing on failure. */
+/** A repository added to a task, as it is recorded, and what takes it away again if the task fails. */
+export type Added = { readonly repo: TaskRepo; undo(): Promise<void> };
+
+/**
+ * Makes `repo`'s workspace in the task's folder, on the default branch with a new bookmark, or on the branch it starts
+ * from (`from.ts`); leaves nothing on failure.
+ */
 export async function addRepo(
 	env: ExecutionEnv,
 	folder: string,
@@ -65,14 +72,18 @@ export async function addRepo(
 	repo: TaskRepo,
 	context: Context,
 	base = "trunk()",
-): Promise<void> {
-	const { source, name, bookmark } = repo;
+): Promise<Added> {
+	const { source, name, bookmark, from } = repo;
+	const checkout =
+		bookmark === "" || from === undefined ? undefined : await checkedOut(env, source, bookmark, context);
 	await ready(env, source, context);
 	const workspaces = lines(await jj(env, source, ["workspace", "list", "-T", 'name ++ "\\n"'], context));
 	if (workspaces.includes(workspace)) {
 		throw refused(`${source} already has a jj workspace named ${workspace}`);
 	}
-	if ((await log(env, source, bookmarkAt(bookmark), context)).length > 0) {
+	let start: Start | undefined;
+	if (from !== undefined) start = await startOn(env, source, from, bookmark !== "", checkout, context);
+	else if ((await log(env, source, bookmarkAt(bookmark), context)).length > 0) {
 		throw refused(`${source} already has a bookmark named ${bookmark}`);
 	}
 	const git = (await there(env, `${source}/.git`, context)) ? ["--colocate"] : [];
@@ -80,15 +91,26 @@ export async function addRepo(
 		await jj(
 			env,
 			source,
-			["workspace", "add", ...git, "--name", workspace, "-r", base, `${folder}/${name}`],
+			["workspace", "add", ...git, "--name", workspace, "-r", start?.base ?? base, `${folder}/${name}`],
 			context,
 			FETCH_SECONDS,
 		);
-		await jj(env, source, ["bookmark", "create", bookmark, "-r", `${quoted(workspace)}@`], context);
+		if (start === undefined) {
+			await jj(env, source, ["bookmark", "create", bookmark, "-r", `${quoted(workspace)}@`], context);
+		} else await start.take();
 	} catch (error) {
+		await start?.back().catch(() => undefined);
 		await forget(env, folder, workspace, repo, context).catch(() => undefined);
 		throw error;
 	}
+	return {
+		repo: start?.made ? { ...repo, from: { ...from!, made: true } } : repo,
+		undo: async () => {
+			await forget(env, folder, workspace, repo, context);
+			if (start !== undefined) await start.back();
+			else await jj(env, source, ["bookmark", "delete", `exact:${quoted(bookmark)}`], context);
+		},
+	};
 }
 
 /** Takes `repo`'s workspace out of its clone and removes its files. Its commits stay in the clone. */
@@ -105,19 +127,7 @@ export async function forget(
 	if (await there(env, `${source}/.git`, context)) await run(env, source, ["git", "worktree", "prune"], context);
 }
 
-/** Undoes `addRepo`: the workspace, its files and its new bookmark. */
-export async function undoRepo(
-	env: ExecutionEnv,
-	folder: string,
-	workspace: string,
-	repo: TaskRepo,
-	context: Context,
-): Promise<void> {
-	await forget(env, folder, workspace, repo, context);
-	await jj(env, repo.source, ["bookmark", "delete", `exact:${quoted(repo.bookmark)}`], context);
-}
-
-/** Whether the clone at `source` has a workspace named `workspace` or a bookmark `bookmark` already. */
+/** Whether the clone at `source` has a workspace named `workspace` or a bookmark `bookmark` (`""`: none) already. */
 export async function namedIn(
 	env: ExecutionEnv,
 	source: string,
@@ -128,7 +138,8 @@ export async function namedIn(
 	// A clone no task used yet has neither.
 	if (!(await there(env, `${source}/.jj`, context))) return false;
 	const workspaces = lines(await jj(env, source, ["workspace", "list", "-T", 'name ++ "\\n"'], context));
-	return workspaces.includes(workspace) || (await log(env, source, bookmarkAt(bookmark), context)).length > 0;
+	if (workspaces.includes(workspace)) return true;
+	return bookmark !== "" && (await log(env, source, bookmarkAt(bookmark), context)).length > 0;
 }
 
 /**
@@ -156,11 +167,13 @@ export async function stateOf(
 	env: ExecutionEnv,
 	folder: string,
 	workspace: string,
-	{ name }: TaskRepo,
+	{ name, bookmark, from }: TaskRepo,
 	context: Context,
 	landed: readonly string[] = [],
-	/** The commits whose work counts; left out: the workspace's. */
-	head = `${quoted(workspace)}@`,
+	/** The commits whose work counts; left out: the workspace's, and those on a branch it carries on. */
+	head = from === undefined || bookmark === ""
+		? `${quoted(workspace)}@`
+		: `${quoted(workspace)}@ | ${bookmarkAt(bookmark)}`,
 	/** Learns what the remote has now. */
 	refresh: () => Promise<unknown> = () => jj(env, `${folder}/${name}`, ["git", "fetch"], context, FETCH_SECONDS),
 ): Promise<RepoState> {
@@ -186,7 +199,11 @@ export async function stateOf(
 	}
 }
 
-/** Removes `repo` from the task: its bookmark too once the default branch has all its work. */
+/**
+ * Removes `repo` from the task: its bookmark too once the default branch has all its work. A branch the task started
+ * from was there before it, so it is never deleted: a local bookmark the task made for it is forgotten, which leaves the
+ * remote's alone, once a remote has all its work.
+ */
 export async function finishRepo(
 	env: ExecutionEnv,
 	folder: string,
@@ -195,11 +212,14 @@ export async function finishRepo(
 	context: Context,
 	landed: readonly string[] = [],
 ): Promise<void> {
-	const { source, bookmark } = repo;
+	const { source, bookmark, from } = repo;
 	await forget(env, folder, workspace, repo, context);
+	if (from !== undefined && from.made !== true) return;
 	const known = await log(env, source, bookmarkAt(bookmark), context);
-	const left = await log(env, source, working(bookmarkAt(bookmark), withLanded("trunk()", landed)), context);
+	const safe = from === undefined ? "trunk()" : "remote_bookmarks()";
+	const left = await log(env, source, working(bookmarkAt(bookmark), withLanded(safe, landed)), context);
 	if (known.length > 0 && left.length === 0) {
-		await jj(env, source, ["bookmark", "delete", `exact:${quoted(bookmark)}`], context);
+		const gone = from === undefined ? "delete" : "forget";
+		await jj(env, source, ["bookmark", gone, `exact:${quoted(bookmark)}`], context);
 	}
 }

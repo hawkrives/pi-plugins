@@ -10,7 +10,8 @@ import { forgeOf } from "./device.ts";
  */
 export const landed: MergedWork = {
 	async heads(env, repo, context) {
-		const project = await projectOf(env, repo.source, context);
+		// A review has no branch whose requests could have taken its work.
+		const project = repo.bookmark === "" ? undefined : await projectOf(env, repo.source, context);
 		if (project === undefined) return [];
 		const forge = await forgeOf(env, project.host, context);
 		const run = runner(env, forge.kind, project.host, context);

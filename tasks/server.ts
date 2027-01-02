@@ -53,8 +53,10 @@ import { ANYWHERE, cloneAt, keep, makeCheckout, push, pushOf, tell } from "./car
 import { MergedWorkSources } from "./contract.server.ts";
 import {
 	AddRequest,
+	type AskedFrom,
 	type FinishReport,
 	FinishRequest,
+	type From,
 	leftBy,
 	McpRequest,
 	type NewPull,
@@ -70,20 +72,25 @@ import {
 	TasksKind,
 } from "./contract.ts";
 import { othersIn } from "./files.ts";
+import { branchesOf, checkName, usualRemote } from "./from.ts";
 import { MARKER, markerText } from "./marker.ts";
 import { fence, mcpServersAbove, serveOwnUsers, unfence } from "./own-user.server.ts";
 import { socketFolder } from "./own-user.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
+import { lookUp, resolveFrom } from "./request.ts";
 import { jj, refused, run } from "./run.ts";
-import { addRepo, committedHead, finishRepo, namedIn, stateOf, undoRepo } from "./work.ts";
+import { type Added, addRepo, committedHead, finishRepo, namedIn, ready, stateOf } from "./work.ts";
 import { workerMethods } from "./workers.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
-/** Version 2: a task may be a worker (`coordinator` and what goes with it). Version 3: it may have a `machine`. All optional. */
+/**
+ * Version 2: a task may be a worker (`coordinator` and what goes with it). Version 3: it may have a `machine`. Version 4:
+ * a repository may have started from a branch (`from`). All optional.
+ */
 const TasksValue = tasksPlugin.thingValue(TasksKind, "list", {
-	version: 3,
+	version: 4,
 	schema: arr(Task),
 	empty: [],
 	migrate: (old) => old as Task[],
@@ -196,18 +203,42 @@ export default defineFacet((host, self) => {
 				return caller.session;
 			};
 
-			/** The clones at `sources`, named beside `before`: each must be one the settings' roots hold. */
+			/** The clones the settings' roots hold. */
+			const clonesHere = async (env: ExecutionEnv, ctx: ServerCtx) => {
+				const { roots, folder } = settings.value.value;
+				return findRepos(env, roots, await fullPath(env, folder, ctx), ctx);
+			};
+			/** Refused where another task carries `branch` of the clone at `source` on already, or works on it as its own. */
+			const notTaken = (source: string, branch: string): void => {
+				const other = tasks.value.value.find((task) =>
+					task.repos.some((repo) => repo.source === source && repo.bookmark === branch),
+				);
+				if (other !== undefined) {
+					throw refused(
+						`The task ${JSON.stringify(other.name)} works on ${branch}: finish it first, or only review`,
+					);
+				}
+			};
+
+			/**
+			 * The clones at `sources`, named beside `before`: each must be one the settings' roots hold. Those `from` names
+			 * start from a branch there.
+			 */
 			const pick = async (
 				env: ExecutionEnv,
 				slug: string,
 				sources: readonly string[],
 				before: readonly TaskRepo[],
 				ctx: ServerCtx,
+				from: readonly From[] = [],
 			): Promise<TaskRepo[]> => {
-				const { roots, folder, bookmark } = settings.value.value;
-				const found = await findRepos(env, roots, await fullPath(env, folder, ctx), ctx);
+				const { bookmark } = settings.value.value;
+				const found = await clonesHere(env, ctx);
 				const picked: TaskRepo[] = [];
-				for (const source of new Set(sources)) {
+				const branched = from.map(({ source }) => source);
+				const twice = branched.find((source, at) => branched.indexOf(source) !== at);
+				if (twice !== undefined) throw refused(`${twice} can start from one branch only`);
+				for (const source of new Set([...sources, ...branched])) {
 					if (!found.some(({ path }) => path === source))
 						throw refused(`${source} is no repository tasks can use`);
 					const all = [...before, ...picked];
@@ -216,7 +247,21 @@ export default defineFacet((host, self) => {
 						source,
 						all.map((repo) => repo.name),
 					);
-					picked.push({ name, source, bookmark: bookmark.replaceAll("{task}", slug) });
+					const start = from.find((each) => each.source === source);
+					if (start === undefined) {
+						picked.push({ name, source, bookmark: bookmark.replaceAll("{task}", slug) });
+						continue;
+					}
+					const { branch, carryOn, url } = start;
+					if (carryOn) notTaken(source, branch);
+					const remote = start.remote ?? (await usualRemote(env, source, ctx));
+					for (const each of [branch, remote]) checkName(each);
+					picked.push({
+						name,
+						source,
+						bookmark: carryOn ? branch : "",
+						from: { branch, remote, ...(url === undefined ? {} : { url }) },
+					});
 				}
 				return picked;
 			};
@@ -228,32 +273,30 @@ export default defineFacet((host, self) => {
 				repos: readonly TaskRepo[],
 				ctx: ServerCtx,
 				bases: ReadonlyMap<string, string> = new Map(),
-			): Promise<void> => {
+			): Promise<Added[]> => {
 				const made = await Promise.allSettled(
 					repos.map((repo) => addRepo(env, folder, slug, repo, ctx, bases.get(repo.source))),
 				);
+				const added = made.flatMap((each) => (each.status === "fulfilled" ? [each.value] : []));
 				const failed = made.find((each) => each.status === "rejected");
-				const undo = async () => {
-					for (const [index, repo] of repos.entries()) {
-						if (made[index]?.status === "fulfilled") {
-							await undoRepo(env, folder, slug, repo, ctx).catch(() => undefined);
-						}
-					}
-				};
 				if (failed !== undefined) {
-					await undo();
+					await undoAll(added);
 					throw failed.reason;
 				}
 				const text = markerText({
 					task: name,
-					repos: [...before, ...repos],
+					repos: [...before, ...added.map(({ repo }) => repo)],
 					...(coordinator === undefined ? {} : { coordinator }),
 				});
 				const wrote = await env.writeFile(`${folder}/${MARKER}`, text, ctx);
 				if (!wrote.ok) {
-					await undo();
+					await undoAll(added);
 					throw refused(`${folder}/${MARKER}: ${wrote.error.message}`);
 				}
+				return added;
+			};
+			const undoAll = async (added: readonly Added[]): Promise<void> => {
+				for (const each of added) await each.undo().catch(() => undefined);
 			};
 			/** The Tasks project, made for `person` when there is none (or it was archived or deleted). */
 			const placeFor = async (
@@ -447,6 +490,7 @@ export default defineFacet((host, self) => {
 					numbered = false,
 					text,
 					sources,
+					from = [],
 					model,
 					ownUser = false,
 					worker,
@@ -457,6 +501,7 @@ export default defineFacet((host, self) => {
 					numbered?: boolean;
 					text: string;
 					sources: readonly string[];
+					from?: readonly From[] | undefined;
 					model: ModelChoice | undefined;
 					ownUser?: boolean;
 					/** An agent asked: its session, whose model the task takes where no default names one. */
@@ -478,7 +523,7 @@ export default defineFacet((host, self) => {
 					const folder = `${root}/${slug}`;
 					const taken = await env.exists(folder, ctx);
 					if (!taken.ok || taken.value) throw refused(`${folder} exists already: choose another name`);
-					const repos = await pick(env, slug, sources, [], ctx);
+					let repos = await pick(env, slug, sources, [], ctx, from);
 					const coordinator = worker === undefined ? {} : { coordinator: worker.of.session };
 					const bases = new Map<string, string>();
 					if (worker?.fromIt) {
@@ -490,8 +535,8 @@ export default defineFacet((host, self) => {
 							throw refused("None of its repositories is in this task: start from the default.");
 					}
 					if (ownUser) {
-						for (const { source, bookmark } of repos) {
-							if (await namedIn(env, source, slug, bookmark, ctx))
+						for (const { source, bookmark, from } of repos) {
+							if (await namedIn(env, source, slug, from === undefined ? bookmark : "", ctx))
 								throw refused(`${source} has a workspace or a bookmark for ${slug} already`);
 						}
 						if (tasks.value.value.some((task) => task.slug === slug))
@@ -500,8 +545,12 @@ export default defineFacet((host, self) => {
 					// A session starts in a folder on this device; one with its own user moves before its agent hears anything.
 					const made = await env.createDir(ownUser ? root : folder, { recursive: true }, ctx);
 					if (!made.ok) throw refused(`${folder}: ${made.error.message}`);
+					let added: readonly Added[] = [];
 					try {
-						if (!ownUser) await addAll(env, { slug, name, folder, ...coordinator }, [], repos, ctx, bases);
+						if (!ownUser) {
+							added = await addAll(env, { slug, name, folder, ...coordinator }, [], repos, ctx, bases);
+							repos = added.map(({ repo }) => repo);
+						}
 					} catch (error) {
 						await env.remove(folder, { recursive: true, force: true }, ctx);
 						throw error;
@@ -536,7 +585,7 @@ export default defineFacet((host, self) => {
 							if (session !== undefined) await forgetSession(session, ctx);
 							throw error;
 						}
-						for (const repo of repos) await undoRepo(env, folder, slug, repo, ctx).catch(() => undefined);
+						await undoAll(added);
 						await env.remove(folder, { recursive: true, force: true }, ctx);
 						throw error;
 					}
@@ -721,16 +770,36 @@ export default defineFacet((host, self) => {
 						}
 						return things.pi({}, root);
 					}, ctx),
-				create: async ({ name, prompt, sources, model, ownUser = false, titleModel }, { principal }) => {
+				branches: async ({ source }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const { env } = await deviceOf(root);
+						if (!(await clonesHere(env, root)).some(({ path }) => path === source)) {
+							throw refused(`${source} is no repository tasks can use`);
+						}
+						await ready(env, source, root);
+						return branchesOf(env, source, root);
+					}, ctx),
+				lookUp: async ({ url }, ctx) =>
+					runtime.value.host.root(async (root) => {
+						const { env } = await deviceOf(root);
+						return lookUp(env, await clonesHere(env, root), settings.value.value.roots, url, root);
+					}, ctx),
+				resolveFrom: async ({ sources, from }: { sources: readonly string[]; from: readonly AskedFrom[] }) =>
+					runtime.value.host.root(async (root) => {
+						const { env } = await deviceOf(root);
+						const clones = await clonesHere(env, root);
+						return resolveFrom(env, clones, settings.value.value.roots, sources, from, root);
+					}, BACKGROUND_CONTEXT),
+				create: async ({ name, prompt, sources, from, model, ownUser = false, titleModel }, { principal }) => {
 					// The signed-in person whose call this is.
 					if (principal?.kind !== "person") throw forbidden("tasks: only a person starts a task without asking");
 					const { person, name: called } = principal;
 					const author = { kind: "person", person, name: called } as const;
 					const numbered = name === undefined;
 					const given = name ?? (await titled(prompt, titleModel));
-					return startTask({ name: given, numbered, text: prompt, sources, model, ownUser }, person, author);
+					return startTask({ name: given, numbered, text: prompt, sources, from, model, ownUser }, person, author);
 				},
-				start: async ({ request, task: { name, prompt, sources, model, ownUser = false } }, asking) => {
+				start: async ({ request, task: { name, prompt, sources, from, model, ownUser = false } }, asking) => {
 					const session = ownSession();
 					// One that is cut off from this device can't start one that isn't.
 					const apart = tasks.value.value.find((task) => task.session === session)?.machine !== undefined;
@@ -743,7 +812,7 @@ export default defineFacet((host, self) => {
 					// The words are an agent's: the new agent reads them as such, and that a person let them through.
 					const text = `A person read this prompt and allowed this task to start with it.\n\n${prompt}`;
 					const author = { kind: "agent", session, name: asker } as const;
-					return startTask({ name, text, sources, model, ownUser, like: session }, person, author);
+					return startTask({ name, text, sources, from, model, ownUser, like: session }, person, author);
 				},
 
 				report: async ({ session }) =>
