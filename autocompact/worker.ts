@@ -1,9 +1,10 @@
-// The autocompact agent tools, workspace/global default syncing, and Claude Code compaction prompt hook.
+// The autocompact agent tools, workspace/global default syncing, and the summaries of compactions (`summary.ts`).
 
-import type { CompactionHooks, GenerationHooks } from "@earendil-works/pi-durable";
+import type { GenerationHooks } from "@earendil-works/pi-durable";
 import {
 	bool,
 	type Ctx,
+	contribute,
 	defineFacet,
 	forbidden,
 	int,
@@ -26,11 +27,14 @@ import {
 	answered,
 	defineTool,
 	inEffectAt,
+	type OpenHarness,
+	SessionHarness,
 	type SessionObjects,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AutocompactDefaultsKind } from "./contract.ts";
+import { autocompactPlugin } from "./plugin.ts";
 import {
 	type AutocompactDefaults,
 	applyCompactionChange,
@@ -39,7 +43,7 @@ import {
 	parseAutocompactArg,
 	resolveEffectivePolicy,
 } from "./policy.ts";
-import { buildClaudeCodeCompactPrompt, CLAUDE_CODE_COMPACT_SYSTEM_PROMPT, extractClaudeCodeSummary } from "./prompt.ts";
+import { summaryHooks } from "./summary.ts";
 
 type Here = SessionObjects["here"];
 type AgentObj = SessionObjects["agent"];
@@ -89,11 +93,18 @@ const SetOutput = obj({
 	source: str(),
 });
 
-export default defineFacet((_host, self) => {
+export default defineFacet((host, self) => {
+	let harness: OpenHarness | undefined;
+	contribute(host, autocompactPlugin.id("harness"), (part) => {
+		part.on(part.registry(SessionHarness), (snap) => {
+			harness = snap.kind === "value" ? snap.value : undefined;
+		});
+	});
+	const summaries = summaryHooks({ harness: () => (harness?.closing === false ? harness.durable : undefined) });
 	let sessionObjs: { readonly here: Here; readonly agent: AgentObj } | undefined;
 
 	// Sync workspace/global defaults onto a conversation if it has no explicit compaction setting yet,
-	// and use Claude Code's 9-section structured summarization prompt in `beforeCompact`.
+	// and write the summaries of its compactions.
 	thingHarness(self, AutocompactDefaultsKind, () => {
 		const seeded = new Set<string>();
 		const generationHandlers: Partial<GenerationHooks> = {
@@ -128,44 +139,8 @@ export default defineFacet((_host, self) => {
 				return undefined;
 			},
 		};
-		const compactionHandlers: Partial<CompactionHooks> = {
-			beforeCompact: async (compaction, api, context) => {
-				const agent = await api.agent(context);
-				const ref = agent.model;
-				if (ref === undefined) return undefined;
-				const model = api.models.getModel(ref.provider, ref.modelId);
-				if (model === undefined) return undefined;
-				const now = Date.now();
-				const prompt = buildClaudeCodeCompactPrompt(compaction.messages, compaction.instructions);
-				const result = await api.models
-					.completeSimple(
-						model,
-						{
-							messages: [
-								{ role: "system", content: CLAUDE_CODE_COMPACT_SYSTEM_PROMPT, timestamp: now },
-								{ role: "user", content: [{ type: "text", text: prompt }], timestamp: now },
-							],
-						},
-						{
-							cacheRetention: "none",
-							...(agent.thinkingLevel === "off" ? {} : { reasoning: agent.thinkingLevel }),
-						},
-					)
-					.catch(() => undefined);
-				if (result === undefined || result.stopReason !== "stop") return undefined;
-				const text = result.content
-					.flatMap((block) => (block.type === "text" ? [block.text] : []))
-					.join("\n")
-					.trim();
-				const summary = extractClaudeCodeSummary(text);
-				return summary === undefined ? undefined : { kind: "summary", summary };
-			},
-		};
 		return {
-			hooks: [
-				{ task: "pi.generation", handlers: generationHandlers },
-				{ task: "pi.compaction", handlers: compactionHandlers },
-			],
+			hooks: [{ task: "pi.generation", handlers: generationHandlers }, ...summaries],
 		};
 	});
 
