@@ -29,6 +29,7 @@ import {
 	testServer,
 	within,
 } from "@earendil-works/pi-roam/v1/testing";
+import { archive } from "../../shared/archive.ts";
 import { leftBy, TasksKind, UNSEEN_MAX } from "../contract.ts";
 import { clone, sh } from "./clones.ts";
 import { installed } from "./installed.ts";
@@ -228,6 +229,41 @@ test("a worker and its coordinator stop at the limit until a person writes", { t
 			await say(worker().session, "Go on.", ctx);
 			await shows(session, ctx, "ended its turn");
 			await until(tasks.tasks, () => worker().unseen === 1, within("counting again", ctx));
+		}, context);
+	} finally {
+		await t.close(context);
+		await rm(dir, { recursive: true, force: true });
+	}
+});
+
+test("a coordinator sees every worker when one's session was archived by hand", { timeout: 300_000 }, async () => {
+	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-tasks-archived-")));
+	const { t, ann, asServer, thing, model } = await served(dir);
+	try {
+		const api = clone(dir, "api");
+		await (await t.client(ann, context)).root(async (ctx) => {
+			const tasks = await manage(dir, thing, ctx);
+			const { session } = await tasks.create({ name: "Boss", prompt: "", sources: [api] }, ctx);
+			const done = await model("Done", ["Done."]);
+			const workers = ["kept", "gone"].map((name) => ({ name, sources: [api], prompt: "Work.", model: done }));
+			// It starts them, then looks until the one the test archives shows as such.
+			const run = code(
+				`await tools.natsume__tasks__tasks__start_workers(${JSON.stringify({ why: "Two.", workers })}); ` +
+					"for (;;) { const { workers } = await tools.natsume__tasks__tasks__workers({}); " +
+					"if (workers.some((w) => w.archived)) " +
+					"return workers.map((w) => [w.name, w.state, w.archived].join()).sort().join(';') }",
+			);
+			await say(session, "Start two.", ctx, await model("Boss", [run, "Noted."]));
+			await answer(ctx, (await asked(ctx, "natsume.tasks.start-workers")).request, true);
+			await until(
+				tasks.tasks,
+				(now) => now.filter((task) => task.unseen === 1).length === 2,
+				within("the workers' ends", ctx),
+			);
+			const gone = tasks.tasks.value!.find((task) => task.slug === "boss-gone")!;
+			await asServer((server) => archive(gone.session, server));
+
+			await shows(session, ctx, "boss-gone,idle,true;boss-kept,idle,false");
 		}, context);
 	} finally {
 		await t.close(context);

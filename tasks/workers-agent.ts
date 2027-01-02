@@ -30,11 +30,12 @@ export function workersTool(here: Here, work: Work) {
 	return defineTool({
 		name: "workers",
 		description:
-			"Your task's workers: `{ workers: [{ name, session, repos, state, paused, answer }] }`. You hear by yourself " +
+			"Your task's workers: `{ workers: [{ name, session, repos, state, paused, archived, answer }] }`. You hear by yourself " +
 			"when one ends its turn, fails or needs the person: don't poll this. Message one with " +
 			`${SEND_TOOL} at its \`session\`. A worker that started from your commits puts its work on its own bookmark, ` +
 			"which you see in the same repository (jj log): rebase it onto yours. Only the person finishes workers, and " +
-			"your task can't be finished while it has them.",
+			"your task can't be finished while it has them. An `archived` one's session was put away by hand, so it " +
+			"does nothing and the sidebar doesn't show it, but its task is still there: the person finishes it on the Tasks page.",
 		parameters: obj({}),
 		structuredOutputSchema: obj({ workers: arr(Worker) }),
 		replay: "safe",
