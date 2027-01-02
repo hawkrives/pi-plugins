@@ -42,45 +42,70 @@ export async function guide(env: Files, context: Context): Promise<string | unde
 
 function layout({ task, repos, coordinator, ownUser }: Marked, folder: string): string {
 	if (ownUser) return ownLayout(task, repos, folder);
+	const none = repos.length === 0;
+	const intro = `You work on the task ${JSON.stringify(task)}, in ${folder}.`;
 	return [
-		repos.length === 0
-			? `You work on the task ${JSON.stringify(task)}, in ${folder}. It has no repository yet.`
-			: `You work on the task ${JSON.stringify(task)}, in ${folder}. It holds a separate checkout (a jj workspace) of each repository:`,
+		none
+			? `${intro} It has no repository yet.`
+			: `${intro} It holds a separate checkout (a jj workspace) of each repository:`,
 		...repos.map(
 			({ name, source, bookmark }) => `- ${name}/ (of the person's clone ${source}; its bookmark: ${bookmark})`,
 		),
 		"",
-		"- Change files only in these checkouts, never in the person's clones.",
-		"- Run jj, git, gh and builds inside a repository's folder: the task's folder is no repository.",
-		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
-		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
-		`- To work on another repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
+		...(none
+			? [
+					"- Work in this folder. Finishing deletes its files, which the person is shown first.",
+					`- To work on a repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
+				]
+			: [
+					"- Change files only in these checkouts, never in the person's clones.",
+					"- Run jj, git, gh and builds inside a repository's folder: the task's folder is no repository.",
+					"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
+					"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
+					`- To work on another repository, call ${ADD_TOOL}, which asks a person. Don't clone it yourself.`,
+				]),
 		...(coordinator === undefined
 			? [`- To split the work: ${SUBAGENTS_OR_WORKERS} Propose workers with ${START_WORKERS_TOOL}.`]
 			: [
 					`- You are a worker: the agent of session ${coordinator} coordinates you. It hears by itself when your turn ` +
 						"ends, with your answer. Its messages come from it, not from the person. You can't have workers.",
 				]),
-		`- A person finishes the task, which removes this folder: on the Tasks page, or when they allow ${FINISH_TOOL}. Push what should be kept.`,
+		`- A person finishes the task, which removes this folder: on the Tasks page, or when they allow ${FINISH_TOOL}.${none ? "" : " Push what should be kept."}`,
 	].join("\n");
 }
 
 /** The layout of a task that has a user of its own: its checkouts are all it has of the person's. */
 function ownLayout(task: string, repos: Marked["repos"], folder: string): string {
+	const intro = `You work on the task ${JSON.stringify(task)}, in ${folder}, as a user made for this task alone.`;
+	const alone =
+		"- You have no sudo, no containers, and none of the person's files and logins. That is meant: don't look for a way around it. When the work needs one, say so.";
+	const mcp = `- You have none of the MCP servers Pi runs. When one would help, such as a memory, ${ASK_MCP_TOOL} asks the person for it; natsume__tasks__tasks__mcp_servers lists them.`;
+	const finish = `- A person finishes the task, which deletes this user and its files: on the Tasks page, or when they allow ${FINISH_TOOL}.`;
+	if (repos.length === 0) {
+		return [
+			`${intro} It has no repository yet.`,
+			"",
+			alone,
+			"- Work in this folder.",
+			mcp,
+			`- To work on a repository, call ${ADD_TOOL}, which asks a person.`,
+			finish,
+		].join("\n");
+	}
 	return [
-		`You work on the task ${JSON.stringify(task)}, in ${folder}, as a user made for this task alone. It holds a clone (jj and git) of each repository:`,
+		`${intro} It holds a clone (jj and git) of each repository:`,
 		...repos.map(
 			({ name, source, bookmark }) => `- ${name}/ (from the person's ${source}; its bookmark: ${bookmark})`,
 		),
 		"",
-		"- You have no sudo, no containers, and none of the person's files and logins. That is meant: don't look for a way around it. When the work needs one, say so.",
+		alone,
 		"- Run jj, git and builds inside a repository's folder: the task's folder is no repository.",
 		`- You can't push or fetch, nor use gh. ${PUSH_TOOL} pushes each repository's bookmark and opens pull requests, once the person allows it. ${REFRESH_TOOL} brings in the remote's default branch, and your pull request's checks and reviews.`,
-		`- You have none of the MCP servers Pi runs. When one would help, such as a memory, ${ASK_MCP_TOOL} asks the person for it; natsume__tasks__tasks__mcp_servers lists them.`,
+		mcp,
 		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
 		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
 		`- To work on another repository, call ${ADD_TOOL}, which asks a person.`,
-		`- A person finishes the task, which deletes this user and its files: on the Tasks page, or when they allow ${FINISH_TOOL}. Commits not pushed are kept in the person's clone; other files are gone.`,
+		`${finish} Commits not pushed are kept in the person's clone; other files are gone.`,
 	].join("\n");
 }
 

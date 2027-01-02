@@ -43,6 +43,14 @@ test("the guide of a task with no repository", async () => {
 		const text = (await guide(new NodeExecutionEnv({ cwd: dir }), context))!;
 		assert.match(text, /It has no repository yet\./);
 		assert.doesNotMatch(text, /each repository/i);
+		assert.match(text, /Work in this folder\. Finishing deletes its files, which the person is shown first\./);
+		assert.match(text, /natsume__tasks__tasks__add_repos/);
+		assert.doesNotMatch(text, /these checkouts|bookmark|inside a repository/i);
+
+		writeFileSync(join(dir, MARKER), markerText({ task: "x", repos: [], ownUser: true }));
+		const own = (await guide(new NodeExecutionEnv({ cwd: dir }), context))!;
+		assert.match(own, /It has no repository yet\./);
+		assert.doesNotMatch(own, /clone \(jj and git\) of each|bookmark/i);
 	} finally {
 		rmSync(dir, { recursive: true, force: true });
 	}

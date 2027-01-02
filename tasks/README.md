@@ -6,6 +6,9 @@ the device Pi runs on.
 
 - **Start**: New task in the sidebar, or the Tasks tile on Home (owners only). Write a prompt, and pick the
   model (your usual default is preselected) and the repositories. The session appears in a project named Tasks.
+- **No repository**: for research and the like, pick none: the button says so. The agent works in the task's folder and
+  can ask for a repository later. Finishing lists the files there before it deletes them. An agent can propose such a
+  task, or such a worker, and an idea with no repository starts one.
 - **Names**: a small model of the chosen model's provider reads the prompt and names the task: its newest Haiku, else
   its cheapest model. That is one more request to that provider, with up to 4000 characters of the prompt. A name in
   use gets a number. When the model can't be asked, the prompt's first words name the task; so it is on the first task
