@@ -96,6 +96,10 @@ export async function forgeOf(env: ExecutionEnv, host: string, context: Context)
 	);
 }
 
+/** The revset `base` and the commits of `heads`; one the repository doesn't have adds nothing. */
+export const withHeads = (base: string, heads: readonly string[]) =>
+	[base, ...heads.map((id) => `present(${id})`)].join(" | ");
+
 /** The commits of `revset` that hold work: not jj's empty, undescribed working copies. */
 export async function holdsWork(env: ExecutionEnv, dir: string, head: string, base: string, context: Context) {
 	const revset = `(::(${head}) ~ ::(${base})) ~ (empty() & description(exact:""))`;

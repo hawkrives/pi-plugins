@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.1]
+
+- MR watch's **Finish task** button opens the finish sheet, which then waits for your press even when nothing would be
+  lost.
+
 ## [0.12.0]
 
 - Workers stand under their coordinator in the sidebar, behind a fold. The Tasks project now comes before your other

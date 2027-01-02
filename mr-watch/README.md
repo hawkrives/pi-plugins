@@ -92,6 +92,21 @@ takes them.
 you opened means a command there reaches an agent; it goes when the MR ends, when nobody owns it, or when you turn
 commands off. Turning MR watch itself off leaves them, so turn commands off first.
 
+## Buttons above the message box
+
+With [Replies](../replies/README.md) on, a task's session can offer these. A cheap model picks from those that fit, so
+one doesn't show after every answer.
+
+| Button | Fits when | A press |
+|---|---|---|
+| **Open PR** / **Open MR** | A repository has work that isn't on its default branch and has no open request | Asks the agent to open one |
+| **View #12** / **View !12** | A request is open; one with failed CI or a conflict comes first | Opens its page |
+| **Finish task** | Everything has merged | Shows what finishing would leave behind, and waits for you |
+
+Replies' **Archive** stays off while the task has uncommitted or unpushed work, or an open request. The model is also
+told of failed CI, conflicts, open review threads, and merges. Only the Pi's owners get the buttons. A task with a user
+of its own has no Open button, and its unpushed work doesn't hold Archive off, as its checkouts can't be read.
+
 ## The pages
 
 **MR watch**, on Home and in the coding app's sidebar, lists every watched request once, open ones first, with each

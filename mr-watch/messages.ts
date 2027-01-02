@@ -31,6 +31,13 @@ export const messages = mrWatchPlugin.messages({
 			`${name} hears no more about it, and what still waits to be sent to it is dropped. It comes back only if an agent asks to watch it.`,
 		searchProblems: "Branches that can't be searched",
 		refusal: (words: string) => words,
+		pillOpenPr: "Open PR",
+		pillOpenMr: "Open MR",
+		pillView: (request: string) => `View ${request}`,
+		pillFinish: "Finish task",
+		askOpenPr: "Open a pull request for this task's work.",
+		askOpenMr: "Open a merge request for this task's work.",
+		askedOpen: "Asked",
 		settings: "MR watch settings",
 		commands: (prefix: string) => `Take my ${prefix} comments as instructions`,
 		commandsRisk: (prefix: string) =>

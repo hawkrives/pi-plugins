@@ -22,6 +22,7 @@ import type { RailAction } from "@earendil-works/pi-roam/v1/web/coding";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { LoadingStatus } from "../shared/page.tsx";
 import { type FinishReport, leftBy, loses, TasksHome, TasksKind } from "./contract.ts";
+import { type AskedFinish, AskedFinishSlot } from "./contract.web.ts";
 import { TasksIcon } from "./icon.tsx";
 import { Left } from "./left.tsx";
 import { messages } from "./messages.ts";
@@ -30,10 +31,7 @@ import { tasksPlugin } from "./plugin.ts";
 const READ = ["tasks"] as const;
 const HOME_READ = ["thing"] as const;
 
-/** The task a person asked to finish; a new object each time. */
-type Asked = { readonly session: SessionId; readonly name: string };
 const slots = plugin(tasksPlugin.name);
-const AskedSlot = slots.pageSlot<Asked | undefined>("finishing", { initial: undefined });
 /** The sessions that have a task, for the menu, which can't hold anything itself. None for anyone but an owner. */
 const SessionsSlot = slots.pageSlot<readonly string[]>("sessions", { initial: [] });
 
@@ -52,7 +50,7 @@ export const finishAction: RailAction = {
 	run: async (row, _ctx, links) => {
 		links.open({ kind: "workspace", workspace: row.workspace }, { kind: "app", app: CodingApp });
 		if (page !== undefined)
-			slotOf(page, AskedSlot).set({ session: row.workspace as string as SessionId, name: row.name });
+			slotOf(page, AskedFinishSlot).set({ session: row.workspace as string as SessionId, name: row.name });
 	},
 };
 
@@ -65,7 +63,7 @@ export function FinishHold() {
 	const home = useHeld(TasksHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.thing : "";
 	const tasks = useThing(TasksKind, PI_WORKSPACE, id === "" ? undefined : (id as IdOf<typeof TasksKind>), READ);
-	const [asked, setAsked] = usePageSlot(AskedSlot);
+	const [asked, setAsked] = usePageSlot(AskedFinishSlot);
 	const [, setSessions] = usePageSlot(SessionsSlot);
 	const now = tasks.kind === "ready" ? tasks.held.data.tasks : undefined;
 	useEffect(() => setSessions((now ?? []).map((task) => task.session)), [now, setSessions]);
@@ -74,11 +72,11 @@ export function FinishHold() {
 }
 
 function Finish({
-	asked: { session, name },
+	asked: { session, name, review },
 	held,
 	onEnd,
 }: {
-	readonly asked: Asked;
+	readonly asked: AskedFinish;
 	readonly held: ThingViewProps<typeof TasksKind, typeof READ>["held"];
 	readonly onEnd: () => void;
 }) {
@@ -111,7 +109,7 @@ function Finish({
 		if (manage === undefined || workers.length > 0) return;
 		const found = await check();
 		if (found === undefined) return;
-		if (loses(found)) setReport(found);
+		if (review || loses(found)) setReport(found);
 		else await finish(leftBy(found));
 	});
 	useEffect(() => {
