@@ -4,7 +4,8 @@ Watches the merge and pull requests of a [task](../tasks/README.md), on GitLab a
 when one needs it. It is a port of `mosa mr`, from a tool for the same in Rex.
 
 A task's need no registering: a request whose source branch is the task's bookmark, in a repository of the task, is
-watched. An agent can ask to watch [any other](#watching-by-hand). It needs `glab` or `gh` on the device Pi runs on, signed in to the host of the repository's `origin`. No other
+watched, and so is the request a task was [started from](../tasks/README.md#starting-from-a-pull-request-or-a-branch)
+(where another session owns that one, the task only hears when it ends). An agent can ask to watch [any other](#watching-by-hand). It needs `glab` or `gh` on the device Pi runs on, signed in to the host of the repository's `origin`. No other
 host is contacted.
 
 ## What sends a message

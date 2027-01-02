@@ -15,6 +15,8 @@ export type Repo = {
 	landed: string[];
 	/** The links of MRs that stopped being watched by hand, or were taken over: the search leaves them. */
 	dropped?: string[];
+	/** The request its task was started from has been watched. */
+	adopted?: boolean;
 };
 export type Seen = { session: SessionId; firstSeen: number; repos: Repo[]; ready: boolean; judgeAt: number };
 /** A message written and not yet known to have arrived. Its id lets the session take it once. */

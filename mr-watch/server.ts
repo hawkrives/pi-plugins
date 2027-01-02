@@ -167,6 +167,26 @@ function remember(memory: Memory, tasks: readonly Task[], now: number): Memory {
 	return { tasks: seen, watches, outboxes, marks: memory.marks ?? [] };
 }
 
+/**
+ * Watches the request each task was started from, once: the session owns it, or where another does, only hears it end.
+ */
+function adopt(memory: Memory, tasks: readonly Task[], now: number): void {
+	for (const seen of memory.tasks) {
+		const task = tasks.find((each) => each.session === seen.session)!;
+		for (const repo of seen.repos) {
+			const url = task.repos.find((each) => each.name === repo.name)!.from?.url;
+			const ref = url === undefined || repo.adopted ? undefined : parseMrUrl(url);
+			if (ref === undefined) continue;
+			repo.adopted = true;
+			if (memory.watches.some((watch) => watch.session === seen.session && watch.ref.url === ref.url)) continue;
+			const untilMerged = otherOwner(memory, ref.url, seen.session) !== undefined;
+			// A command on it counts from when the task was first seen.
+			const watch = { ...newWatch(seen.session, repo.name, ref, now), since: seen.firstSeen };
+			memory.watches.push(untilMerged ? { ...watch, untilMerged } : watch);
+		}
+	}
+}
+
 /** Searches the branches that are due for MRs, and starts watching the new ones. */
 async function search(
 	env: ExecutionEnv,
@@ -178,6 +198,7 @@ async function search(
 	const now = Date.now();
 	type Due = { seen: Seen; repo: Repo; branch: string; project: Project; forge: Forge };
 	const due: Due[] = [];
+	adopt(memory, tasks, now);
 	const searched = (repo: Repo, seen: Seen, error: string) => {
 		repo.failures = error === "" ? 0 : repo.failures + 1;
 		repo.problem = repo.failures >= 5 ? error : repo.failures === 0 ? "" : repo.problem;
@@ -192,6 +213,8 @@ async function search(
 			);
 			if (open || repo.nextSearch > now) continue;
 			const { source, bookmark } = task.repos.find((each) => each.name === repo.name)!;
+			// A review has no branch of its own to search for.
+			if (bookmark === "") continue;
 			try {
 				const project = await projectOf(env, source, ctx);
 				// A remote on no forge has no MRs to find.
@@ -546,7 +569,9 @@ async function judge(
 			for (const repo of seen.repos) {
 				const dir = `${task.folder}/${repo.name}`;
 				const head = `${JSON.stringify(task.slug)}@`;
-				const beyond = (heads: readonly string[]) => holdsWork(env, dir, head, withHeads("trunk()", heads), ctx);
+				const reviews = task.repos.some((each) => each.name === repo.name && each.bookmark === "");
+				const main = reviews ? "remote_bookmarks()" : "trunk()";
+				const beyond = (heads: readonly string[]) => holdsWork(env, dir, head, withHeads(main, heads), ctx);
 				let merge = await repoMerge(repo.landed, beyond);
 				// The merged head may have commits made on the forge, which the clone doesn't have yet.
 				if (merge === "not_merged" && repo.landed.length > 0) {
@@ -570,13 +595,15 @@ async function checkoutsOf(env: ExecutionEnv, memory: Memory, task: Task, ctx: S
 	if (task.machine !== undefined) return [];
 	const seen = memory.tasks.find((each) => each.session === task.session);
 	const checkouts: Checkout[] = [];
-	for (const { name, source } of task.repos) {
+	for (const { name, source, bookmark } of task.repos) {
 		const dir = `${task.folder}/${name}`;
 		const head = `${JSON.stringify(task.slug)}@`;
 		const heads = seen?.repos.find((each) => each.name === name)?.landed ?? [];
 		const uncommitted = await holdsWork(env, dir, head, `${head}-`, ctx);
 		const unpushed = await holdsWork(env, dir, head, withHeads("remote_bookmarks()", heads), ctx);
-		const beyondMain = await holdsWork(env, dir, head, withHeads("trunk()", heads), ctx);
+		// A review's branch is someone's already: only what was committed here could need a request.
+		const main = bookmark === "" ? "remote_bookmarks()" : "trunk()";
+		const beyondMain = await holdsWork(env, dir, head, withHeads(main, heads), ctx);
 		let forge: Checkout["forge"];
 		const project = beyondMain ? await projectOf(env, source, ctx) : undefined;
 		if (project !== undefined) {

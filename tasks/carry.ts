@@ -6,6 +6,7 @@ import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/server";
 import { revealed } from "../shared/revealed.ts";
 import type { PushRepo, TaskRepo } from "./contract.ts";
+import { checkedOut, defaultBranch } from "./from.ts";
 import { jj, lines, refused, run } from "./run.ts";
 import { ready, withLanded, working } from "./work.ts";
 
@@ -22,39 +23,7 @@ export type Clone = { readonly source: string; readonly git: string; readonly re
 export async function cloneAt(here: ExecutionEnv, source: string, context: Context): Promise<Clone> {
 	await ready(here, source, context);
 	const git = (await jj(here, source, ["git", "root"], context)).trim();
-	const at = await jj(
-		here,
-		source,
-		[
-			"log",
-			"--no-graph",
-			"-r",
-			"trunk()",
-			"-T",
-			'remote_bookmarks.map(|b| b.remote() ++ "\\t" ++ b.name()).join("\\n")',
-		],
-		context,
-	);
-	const named = lines(at).flatMap((line) => {
-		const [remote = "", name = ""] = line.split("\t");
-		return remote === "" || remote === "git" ? [] : [{ remote, name }];
-	});
-	// Other bookmarks may be on the same commit.
-	const said = await run(
-		here,
-		source,
-		["git", `--git-dir=${git}`, "symbolic-ref", "-q", "refs/remotes/origin/HEAD"],
-		context,
-		60,
-		[0, 1],
-	);
-	const head = said.trim().replace("refs/remotes/origin/", "");
-	const usual = [head, "main", "master", "trunk"];
-	const found =
-		usual.flatMap((name) => named.filter((each) => each.remote === "origin" && each.name === name))[0] ??
-		usual.flatMap((name) => named.filter((each) => each.name === name))[0] ??
-		named[0];
-	if (found === undefined) throw refused(`${source} has no default branch on a remote (jj's trunk())`);
+	const found = await defaultBranch(here, source, context);
 	return { source, git, remote: found.remote, trunk: found.name };
 }
 
@@ -156,14 +125,27 @@ export async function makeCheckout(
 	task: ExecutionEnv,
 	dir: string,
 	workspace: string,
-	{ source, bookmark }: TaskRepo,
+	{ source, bookmark, from }: TaskRepo,
 	context: Context,
 ): Promise<void> {
 	const clone = await cloneAt(here, source, context);
+	if (from !== undefined) {
+		// Its one remote is the clone's default one.
+		if (from.remote !== clone.remote) {
+			throw refused(
+				`${from.branch} is on ${from.remote}: a task with a user of its own takes only branches of ${clone.remote}`,
+			);
+		}
+		if (bookmark !== "" && from.branch === clone.trunk) {
+			throw refused(`${from.branch} is the default branch of ${source}: start from it instead of carrying it on`);
+		}
+		const fetch = ["git", "fetch", "--branch", `exact:${JSON.stringify(from.branch)}`];
+		await jj(here, source, fetch, context, SECONDS);
+	}
 	value(dir, await task.createDir(dir, { recursive: true }, context));
 	const git = (...args: string[]) => run(task, dir, ["git", ...args], context);
 	await git("init", "-q", "-b", "none");
-	await send(here, clone, task, dir, [clone.trunk], context);
+	await send(here, clone, task, dir, [clone.trunk, ...(from === undefined ? [] : [from.branch])], context);
 	const url = (await gitIn(here, clone, ["remote", "get-url", clone.remote], context)).trim();
 	// An address may carry a sign-in.
 	await git("remote", "add", clone.remote, url.replace(/^(https?:\/\/)[^/@]*@/, "$1"));
@@ -178,8 +160,15 @@ export async function makeCheckout(
 	await jj(task, dir, ["git", "init", "--colocate"], context);
 	await jj(task, dir, ["config", "set", "--repo", 'revset-aliases."trunk()"', JSON.stringify(trunk)], context);
 	await jj(task, dir, ["workspace", "rename", workspace], context);
-	await jj(task, dir, ["new", "trunk()"], context);
-	await jj(task, dir, ["bookmark", "create", bookmark, "-r", "@"], context);
+	if (from === undefined) {
+		await jj(task, dir, ["new", "trunk()"], context);
+		await jj(task, dir, ["bookmark", "create", bookmark, "-r", "@"], context);
+		return;
+	}
+	const branch = `${JSON.stringify(from.branch)}@${JSON.stringify(clone.remote)}`;
+	await jj(task, dir, ["new", branch], context);
+	// A review has no bookmark of its own.
+	if (bookmark !== "") await jj(task, dir, ["bookmark", "track", branch], context);
 }
 
 /** Where a task's commits are kept in the clone until they are pushed or kept: no branch, so jj doesn't show them. */
@@ -247,6 +236,8 @@ export async function pushOf(
 	context: Context,
 ): Promise<PushRepo | undefined> {
 	const { source, name, bookmark } = repo;
+	// A review pushes nothing.
+	if (bookmark === "") return undefined;
 	const dir = `${folder}/${name}`;
 	const clone = await cloneAt(here, source, context);
 	const said = await jj(
@@ -325,8 +316,16 @@ export async function tell(
 	bookmark: string,
 	context: Context,
 ): Promise<void> {
-	await send(here, clone, task, dir, [clone.trunk, bookmark], context);
+	await send(
+		here,
+		clone,
+		task,
+		dir,
+		[clone.trunk, bookmark].filter((name) => name !== ""),
+		context,
+	);
 	await jj(task, dir, ["git", "import"], context);
+	if (bookmark === "") return;
 	if ((await commitAt(task, dir, [], remoteRef(clone.remote, bookmark), context)) === undefined) return;
 	const name = `${JSON.stringify(bookmark)}@${JSON.stringify(clone.remote)}`;
 	await jj(task, dir, ["bookmark", "track", name], context);
@@ -341,7 +340,7 @@ export async function keep(
 	task: ExecutionEnv,
 	folder: string,
 	workspace: string,
-	{ source, name, bookmark }: TaskRepo,
+	{ source, name, bookmark: own }: TaskRepo,
 	landed: readonly string[],
 	context: Context,
 ): Promise<void> {
@@ -350,6 +349,8 @@ export async function keep(
 	const left = `heads(${working(ANYWHERE, withLanded("remote_bookmarks()", landed))})`;
 	const heads = lines(await jj(task, dir, ["log", "--no-graph", "-r", left, "-T", 'commit_id ++ "\\n"'], context));
 	const git = [`--git-dir=${clone.git}`];
+	// A review has no bookmark, and what was committed in it all the same needs one.
+	const bookmark = own === "" ? `pi-task/${workspace}` : own;
 	for (const commit of heads) {
 		await bring(here, clone, task, dir, commit, keptRef(workspace, name), context);
 		// A branch the person has by now is theirs, unless this only adds to it.
@@ -357,6 +358,11 @@ export async function keep(
 		for (let n = 2; ; n++) {
 			const at = await commitAt(here, source, git, branch, context);
 			if (at === undefined) break;
+			// Moving it would take the person's checkout off it.
+			if ((await checkedOut(here, source, branch.slice("refs/heads/".length), context)) !== undefined) {
+				branch = `refs/heads/${bookmark}-${n}`;
+				continue;
+			}
 			const base = await gitIn(here, clone, ["merge-base", at, commit], context, SECONDS, [0, 1]);
 			if (base.trim() === at) break;
 			branch = `refs/heads/${bookmark}-${n}`;

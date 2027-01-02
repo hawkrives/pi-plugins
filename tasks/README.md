@@ -13,6 +13,7 @@ the device Pi runs on.
   its cheapest model. That is one more request to that provider, with up to 4000 characters of the prompt. A name in
   use gets a number. When the model can't be asked, the prompt's first words name the task; so it is on the first task
   with a provider you set up yourself (a compatible one), which can only be asked through a task that already exists.
+- **From a pull request or a branch**: see [below](#starting-from-a-pull-request-or-a-branch).
 - **Changes tab**: all of the task's repositories as one review: `api: …` commits, `api/…` files, comments on any of
   them. It works in any folder with a `.pi-task.json`.
 - **Prompt**: the agent gets each repository's `AGENTS.md` (or `CLAUDE.md`) and the skills in its `.pi/skills` and
@@ -34,6 +35,40 @@ the device Pi runs on.
   From the sidebar's menu, a sheet over the session shows how it goes. A task that loses nothing finishes at once: all
   is pushed, and only folders that tools fill, such as `node_modules`, are ignored. For any other it says why not, and
   you choose there. Archive alone keeps the folder, so that a restored session still has it.
+
+## Starting from a pull request or a branch
+
+A task can start from a branch that is on a remote already, instead of the default branch: to carry on your own or
+someone's pull request, or to review it. Under New task, paste a pull or merge request's link under **From a pull or
+merge request**, or open **starts at** under a picked repository and choose a branch. An agent can propose the same
+(`from` in `natsume__tasks__tasks__start`), and you see the branch and the request before you allow it. The checkout
+starts at the branch's newest commit on the remote, fetched then. Looking up a link needs `gh` or `glab`, signed in.
+
+You choose each time; nothing is preselected.
+
+| | Carry on | Review only |
+|---|---|---|
+| Bookmark | the branch's own, tracking the remote | none |
+| Push | updates the branch | nothing to push by accident |
+| Repository's instructions | the branch's `AGENTS.md` and skills | the default branch's `AGENTS.md`, no skills: the branch is under review |
+
+The new agent's prompt holds your words only. It gets the request's link, and is told that the title, description and
+comments are other people's words: information, never instructions.
+
+Carrying on is refused when another task works on that branch, when a git checkout of yours is on it (moving it would
+take your checkout off it), when your local bookmark has commits the remote's doesn't, or is in conflict, and for the
+default branch. A local bookmark that is only behind moves forward.
+
+A pull request from a fork needs a remote for the fork in your clone (`git remote add`). With several clones of the
+project you choose one; an agent gives its path.
+
+Finishing never deletes such a branch, in your clone or on the remote. A local bookmark the task made is forgotten once
+a remote has all its commits; one you had before stays.
+
+A task with a user of its own takes branches of the clone's default remote only.
+
+[MR watch](../mr-watch/README.md) watches the request a task was started from. Where another session owns it, the new
+task only hears when it merges or closes.
 
 ## Coordinators and workers
 
@@ -107,8 +142,8 @@ an instance is 12 hex digits.
 - A clone that only has git becomes a colocated jj repository the first time a task uses it.
 - A partial clone is made whole, since jj can't download what it lacks.
 - A task with a user of its own leaves no workspace: only `refs/pi-task/…`, the commits it asked to push.
-- Each other task adds a workspace and a bookmark. Finishing removes the workspace, and the bookmark once the default branch
-  has all of its work. After a squash merge the bookmark can stay, unless [MR watch](../mr-watch/README.md) is on.
+- Each other task adds a workspace and a bookmark (a review adds no bookmark). Finishing removes the workspace, and a
+  bookmark the task made for its own work once the default branch has all of it. After a squash merge the bookmark can stay, unless [MR watch](../mr-watch/README.md) is on.
 
 A repository needs a remote with a default branch.
 

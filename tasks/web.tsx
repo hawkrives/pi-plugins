@@ -38,7 +38,7 @@ import {
 	useRef,
 	useState,
 } from "react";
-import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, Secondary } from "../shared/page.tsx";
+import { ClonePicker, LoadingStatus, NotReady, PageColumn, READING, SELECTABLE, Secondary } from "../shared/page.tsx";
 import { revealed } from "../shared/revealed.ts";
 import { titleModel } from "../shared/title.ts";
 import {
@@ -46,6 +46,7 @@ import {
 	type FinishReport,
 	FinishRequest,
 	type FoundRepo,
+	type From,
 	McpRequest,
 	type NewPull,
 	OwnUser,
@@ -68,6 +69,7 @@ import { Details, Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { TasksRail } from "./rail.tsx";
+import { type Asked, type Chosen, FromRequest, NO_REQUEST, requestStart, StartsAt } from "./starts.tsx";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
 
 const READ = ["tasks", "settings"] as const;
@@ -120,7 +122,7 @@ function StartForm({
 		<Stack align="stretch" data-tasks-start-request gap="medium">
 			<div>
 				<strong>{input.name}</strong>
-				<Clones sources={input.sources} />
+				<Clones from={input.from} sources={input.sources} />
 				<Model at={workspace} choice={input.model} />
 				<div data-tasks-runs-as={input.ownUser ? "own" : "you"}>
 					<Secondary>{t(input.ownUser ? "ownUser" : "asYou")}</Secondary>
@@ -248,14 +250,32 @@ function WorkersForm({
 	);
 }
 
-/** The clones a proposed task would have. */
-function Clones({ sources }: { readonly sources: readonly string[] }) {
+/** The clones a proposed task would have, and the branches some start from. */
+function Clones({ sources, from = [] }: { readonly sources: readonly string[]; readonly from?: From[] | undefined }) {
 	const { t } = useMessages(messages);
-	return (sources.length === 0 ? [t("noRepo")] : sources).map((source) => (
-		<div key={source}>
-			<Secondary>{source}</Secondary>
-		</div>
-	));
+	return (sources.length === 0 ? [t("noRepo")] : sources).map((source) => {
+		const start = from.find((each) => each.source === source);
+		return (
+			<div data-tasks-source key={source}>
+				<Secondary>{source}</Secondary>
+				{start === undefined ? null : (
+					<div data-selectable style={{ ...SELECTABLE, overflowWrap: "anywhere" }}>
+						<div>
+							{t(start.carryOn ? "carries" : "reviews", start.branch, start.remote ?? "origin")}
+							{start.carryOn && start.author !== undefined
+								? `. ${t("carryTheirs", revealed(start.author))}`
+								: ""}
+						</div>
+						{start.url === undefined ? null : (
+							<Secondary>
+								{start.url} {start.title === undefined ? "" : revealed(start.title)}
+							</Secondary>
+						)}
+					</div>
+				)}
+			</div>
+		);
+	});
 }
 
 /** The model a proposed task would run on. */
@@ -406,6 +426,9 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 	const [found, setFound] = useState<readonly FoundRepo[]>();
 	const [picked, setPicked] = useState<readonly string[]>([]);
 	const [prompt, setPrompt] = useState("");
+	const [asked, setAsked] = useState<Asked>(NO_REQUEST);
+	/** The picked clones that start from a branch, by their path. */
+	const [branches, setBranches] = useState<Readonly<Record<string, Chosen>>>({});
 	const [place, setPlace] = useState<WorkspaceId>();
 	const [model, setModel] = useState<ModelChoice>();
 	/** Whether it gets a user of its own, once chosen here. */
@@ -433,12 +456,26 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 		void look();
 	}, []);
 	if (manage === undefined) return null;
+	const request = requestStart(asked);
+	// A clone the request is for starts where the request says.
+	const others = picked.filter((source) => source !== request?.source);
+	const chosenBranches = others.flatMap((source) => {
+		const branch = branches[source];
+		return branch === undefined ? [] : [{ source, ...branch }];
+	});
+	const from: From[] = [
+		...(request ? [request] : []),
+		...chosenBranches.map(({ way, ...branch }) => ({ ...branch, carryOn: way === "carry" })),
+	];
+	/** Something was asked for and not said whole: a branch without what to do with it, or a link not looked up. */
+	const unsaid = request === undefined || chosenBranches.some(({ way }) => way === "");
+	const none = picked.length === 0 && asked.link.trim() === "";
 	const start = async () => {
 		const chosen = shownModel === null ? {} : { model: shownModel };
 		const small = titleModel(models, shownModel);
 		const titler = small === undefined ? {} : { titleModel: small };
 		const result = await starting.run((ctx) =>
-			manage.create({ prompt, sources: [...picked], ownUser, ...chosen, ...titler }, ctx),
+			manage.create({ prompt, sources: [...picked], from, ownUser, ...chosen, ...titler }, ctx),
 		);
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
@@ -467,6 +504,7 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 					/>
 				</RowList>
 			) : null}
+			<FromRequest asked={asked} held={held} onChange={setAsked} />
 			<ClonePicker
 				clearLabel={t("clearFilter")}
 				clones={found}
@@ -479,13 +517,29 @@ function NewTask({ held, possible }: { readonly held: HeldTasks; readonly possib
 				onChange={setPicked}
 				picked={picked}
 			/>
-			<Stack align="center" direction="row" gap="small" wrap="wrap">
-				<Button data-tasks-start disabled={prompt.trim() === ""} onClick={start} pending={starting.pending}>
-					{t(picked.length === 0 ? "startNone" : "start")}
-				</Button>
-				<LoadingStatus
-					label={starting.pending ? t(picked.length === 0 ? "startingNone" : "starting") : undefined}
+			{others.map((source) => (
+				<StartsAt
+					chosen={branches[source]}
+					held={held}
+					key={source}
+					name={found?.find((each) => each.path === source)?.name ?? source}
+					onChange={(next) => {
+						const { [source]: _old, ...rest } = branches;
+						setBranches(next === undefined ? rest : { ...rest, [source]: next });
+					}}
+					source={source}
 				/>
+			))}
+			<Stack align="center" direction="row" gap="small" wrap="wrap">
+				<Button
+					data-tasks-start
+					disabled={prompt.trim() === "" || unsaid}
+					onClick={start}
+					pending={starting.pending}
+				>
+					{t(none ? "startNone" : "start")}
+				</Button>
+				<LoadingStatus label={starting.pending ? t(none ? "startingNone" : "starting") : undefined} />
 			</Stack>
 			<ErrorLine text={starting.error} />
 		</Stack>
@@ -585,7 +639,11 @@ function TaskRow({
 						<TaskStateLabel state={state} />
 					</Stack>
 					<Secondary>
-						{task.repos.length === 0 ? t("noRepo") : task.repos.map((repo) => repo.name).join(", ")}
+						{task.repos.length === 0
+							? t("noRepo")
+							: task.repos
+									.map(({ name, from }) => (from === undefined ? name : `${name} (${from.branch})`))
+									.join(", ")}
 					</Secondary>
 					{task.machine === undefined ? null : (
 						<div data-tasks-apart>
@@ -663,7 +721,7 @@ function SettingsForm({ held, possible }: { readonly held: HeldTasks; readonly p
 		if (result.kind === "done") setEdit(undefined);
 	};
 	return (
-		<details>
+		<details data-tasks-settings>
 			<summary>{t("settings")}</summary>
 			<Stack align="stretch" gap="medium" style={{ paddingBlock: "var(--semantic-dimension-space-padding-medium)" }}>
 				<Labelled label={t("roots")}>

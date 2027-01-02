@@ -43,6 +43,7 @@ import {
 	type FinishReport,
 	FinishRequest,
 	FoundRepo,
+	type From,
 	leftBy,
 	McpChoice,
 	McpRequest,
@@ -245,7 +246,10 @@ function start(here: Here) {
 			"A person reads the name, the repositories and the whole `prompt` first, and it starts only if they allow it. " +
 			"Propose one when the person asked for it or the work is clearly separate from yours. `sources`: each a " +
 			"`path` from `repos`, or `[]` for work that needs no repository, such as research. Each checkout starts from " +
-			"the default branch on the remote, so work not pushed isn't in it. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
+			"the default branch on the remote, so work not pushed isn't in it. `from`: to start a repository from a " +
+			"branch instead, each `{ url, carryOn }` for a pull or merge request, or `{ source, branch, carryOn }`. " +
+			"`carryOn`: true to adopt the branch, its pushes updating it; false only to review it, with no bookmark. " +
+			"Ask the person which when they haven't said. The new agent knows nothing of this conversation: put all it needs in `prompt`. `model`: only to choose " +
 			"one, its ids from pi__providers__model_provider; left out, the person's usual default. Whether it gets a user " +
 			"of its own is the person's setting. Answers `{ session }`.",
 		parameters: Proposed,
@@ -254,7 +258,9 @@ function start(here: Here) {
 			const asked = await api.memo<Asked>(ASKED, context);
 			if (asked === undefined) throw forbidden("tasks: a person has to allow this task first");
 			// What the person was shown, with what the gate added.
-			const shown = { ...task, ...(JSON.parse(asked.input) as StartInput) };
+			// Its branches as they were found, not as the agent asked.
+			const { from: _asked, ...proposed } = task;
+			const shown = { ...proposed, ...(JSON.parse(asked.input) as StartInput) };
 			return answered(
 				await chord(
 					async (ctx) => (await work(here, ctx)).start({ request: asked.request, task: shown }, ctx),
@@ -321,10 +327,11 @@ type Look = {
 	readonly ownUser?: boolean;
 	readonly push?: PushRepo[];
 	readonly mcp?: Static<typeof McpRequest.input>;
+	readonly found?: { readonly sources: string[]; readonly from: From[] };
 };
 
 /** What a person is asked before call `name` with `given` runs; none: it runs at once. */
-function question(name: string, given: Readonly<Record<string, unknown>>, { report, ownUser, push, mcp }: Look) {
+function question(name: string, given: Readonly<Record<string, unknown>>, { report, ownUser, push, mcp, found }: Look) {
 	if (name === ASK_MCP_TOOL && mcp !== undefined) {
 		return {
 			input: mcp,
@@ -357,7 +364,8 @@ function question(name: string, given: Readonly<Record<string, unknown>>, { repo
 		const input = {
 			name: given.name,
 			prompt: given.prompt,
-			sources: given.sources,
+			sources: found?.sources ?? given.sources,
+			...(found === undefined ? {} : { from: found.from }),
 			...(given.model === undefined ? {} : { model: given.model }),
 			...(ownUser === true ? { ownUser } : {}),
 		} as Static<typeof StartRequest.input>;
@@ -402,7 +410,11 @@ async function looked(
 	return chord(async (ctx) => {
 		const tasks = await work(here, ctx);
 		if (name === FINISH_TOOL) return { report: await tasks.mineLeft({}, ctx) };
-		if (name === START_TOOL) return { ownUser: await tasks.startsApart({}, ctx) };
+		if (name === START_TOOL) {
+			const { sources, from = [] } = given as Static<typeof Proposed>;
+			const found = from.length === 0 ? undefined : await tasks.resolveFrom({ sources, from }, ctx);
+			return { ownUser: await tasks.startsApart({}, ctx), ...(found === undefined ? {} : { found }) };
+		}
 		if (name === ASK_MCP_TOOL) return { mcp: await tasks.findMcp({ name: String(given.server) }, ctx) };
 		const { repos = [], pulls = [] } = given as Static<typeof PUSH>;
 		const push = await tasks.toPush({ repos }, ctx);
