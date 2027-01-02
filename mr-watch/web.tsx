@@ -17,6 +17,7 @@ import {
 	type ThingViewProps,
 	TitleRow,
 	useAction,
+	useComponent,
 	useHeld,
 	useLinks,
 	useMessages,
@@ -26,6 +27,7 @@ import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { SessionParts, type SidePartProps, sidePart } from "@earendil-works/pi-roam/v1/web/transcript";
 import { type ReactNode, type RefObject, useLayoutEffect, useRef, useState } from "react";
+import { RequestLink } from "../pulls/contract.web.ts";
 import { offered } from "../replies/contract.web.ts";
 import { LoadingStatus, NotReady, PageColumn, Secondary } from "../shared/page.tsx";
 import { TaskParts } from "../tasks/contract.web.ts";
@@ -72,6 +74,17 @@ export function useWatched(): Watched {
 	return watch.kind === "ready" ? { kind: "ready", held: watch.held } : { kind: "waiting" };
 }
 
+/** Opens the request: beside the session when Pull requests is on, else on its forge. */
+function RequestName({ row: { url, label } }: { readonly row: Row }) {
+	const Beside = useComponent(RequestLink);
+	if (Beside !== undefined) return <Beside url={url}>{label}</Beside>;
+	return (
+		<Link href={url} rel="noreferrer" target="_blank">
+			{label}
+		</Link>
+	);
+}
+
 /**
  * One watched MR: its repository in the task, when it was found there, and where it stands. `heard` says how its
  * session hears of it; without it, only a wait for its end is said.
@@ -91,9 +104,7 @@ function MergeRequest({ row, heard }: { readonly row: Row; readonly heard?: read
 		<div data-selectable>
 			<Secondary>
 				{row.repo === "" ? null : `${row.repo}: `}
-				<Link href={row.url} rel="noreferrer" target="_blank">
-					{row.label}
-				</Link>
+				<RequestName row={row} />
 				{` · ${said.filter((each) => each !== "").join(", ")}`}
 			</Secondary>
 			<ErrorLine text={row.problem === "" ? undefined : t("cannotRead", row.problem)} />

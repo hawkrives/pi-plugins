@@ -6,8 +6,10 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
-import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal } from "@earendil-works/pi-roam/v1";
-import { owner, person, type TestServer, testServer } from "@earendil-works/pi-roam/v1/testing";
+import { type Ctx, BACKGROUND_CONTEXT as context, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
+import { ThisDevice } from "@earendil-works/pi-roam/v1/environments";
+import { OneThing } from "@earendil-works/pi-roam/v1/server";
+import { owner, person, type TestServer, testServer, within } from "@earendil-works/pi-roam/v1/testing";
 import { sh } from "../../tasks/test/clones.ts";
 import { installed } from "../../tasks/test/installed.ts";
 import { PullReader } from "../contract.ts";
@@ -90,7 +92,12 @@ test("finds the repositories of a folder, and of the folders in it", async () =>
 	clone("web", "https://gitlab.com/g/s/web.git");
 	clone("elsewhere", "git@git.example.com:o/r.git");
 	mkdirSync(join(dir, "work/notes"));
-	const find = (folder: string) => ask((reader, ctx) => reader.repositories({ folder }, ctx));
+	const device = await server.host.root(async (root) => {
+		const { thing } = await root.get(OneThing, { kind: ThisDevice.name });
+		return until(thing, (id) => id !== "", within("this device", root));
+	}, context);
+	const find = (folder: string, machine: string = device) =>
+		ask((reader, ctx) => reader.repositories({ machine, folder }, ctx));
 	const expected = [
 		{ name: "api", forge: "github", host: "github.com", project: "o/api" },
 		{ name: "web", forge: "gitlab", host: "gitlab.com", project: "g/s/web" },
@@ -99,4 +106,5 @@ test("finds the repositories of a folder, and of the folders in it", async () =>
 	assert.deepEqual(await find(join(dir, "work")), expected);
 	assert.deepEqual(await find(join(dir, "work/notes")), []);
 	assert.deepEqual(await find(join(dir, "gone")), []);
+	assert.deepEqual(await find(api, "another"), []);
 });

@@ -14,6 +14,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`mr-watch/`](mr-watch/README.md): tells a task's agent when its merge or pull requests need it, on GitLab and GitHub.
 - [`one-line-composer/`](one-line-composer/README.md): a message box one line high, with + and Send at its edges.
 - [`plan-review/`](plan-review/README.md): an agent hands you a plan; you comment on its parts and send one verdict back.
+- [`pulls/`](pulls/README.md): read a pull request, merge request, or issue beside a session: comments, diff, checks, and logs.
 - [`session-reader/`](session-reader/README.md): an agent reads another session's transcript, once you allow it.
 - [`replies/`](replies/README.md): suggested replies and actions above the message box. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 - [`tasks/`](tasks/README.md): one session across several repositories, reviewed together.

@@ -69,17 +69,18 @@ export default defineFacet((host) => {
 		(_params, _principal, _admitted, self) => {
 			const machines = self.registry(MachineConnections);
 			const runtime = self.registry(ServerRuntime);
-			const device = (ctx: ServerCtx): Promise<ExecutionEnv> =>
+			/** This device's id, and how programs are run on it. */
+			const device = (ctx: ServerCtx): Promise<{ machine: MachineId; env: ExecutionEnv }> =>
 				runtime.value.host.root(async (root) => {
 					const things = await root.get(Things, {});
 					const machine = (await root.get(OneThing, { kind: ThisDevice.name })).thing.value as MachineId;
 					const reached = await reachMachine(things, machines.value, await things.pi({}, root), machine, root);
 					if (reached === undefined) throw new Error("this device can't be reached");
-					return reached.env;
+					return { machine, env: reached.env };
 				}, ctx);
 			/** How `host`'s forge is asked; refused when nobody is signed in to it. */
 			const reads = async (name: string, ctx: ServerCtx): Promise<Reads> => {
-				const env = await device(ctx);
+				const { env } = await device(ctx);
 				const forge = await kindOf(env, name, ctx);
 				return (forge === "github" ? GITHUB : GITLAB)(runner(env, forge, name, ctx), name);
 			};
@@ -89,7 +90,11 @@ export default defineFacet((host) => {
 				return ref;
 			};
 			return {
-				repositories: ({ folder }, ctx) => told(async () => repositoriesIn(await device(ctx), folder, ctx), ctx),
+				repositories: ({ machine, folder }, ctx) =>
+					told(async () => {
+						const here = await device(ctx);
+						return here.machine === machine ? repositoriesIn(here.env, folder, ctx) : [];
+					}, ctx),
 				read: ({ url }, ctx) =>
 					told(async (): Promise<Item> => {
 						const ref = refOf(url);

@@ -51,7 +51,7 @@ test("shows merge requests and who hears of them", { skip, timeout: 180_000 }, a
 	const dir = realpathSync(await mkdtemp(join(tmpdir(), "pi-mr-watch-page-")));
 	const forge = fakeForge(dir);
 	process.env.PI_MR_WATCH_TIME_SCALE = "0.02";
-	const plugins = [...(await installed(dir, ["jj", "tasks", "mr-watch"])), TEST_MODEL_PROVIDER];
+	const plugins = [...(await installed(dir, ["jj", "tasks", "mr-watch", "pulls"])), TEST_MODEL_PROVIDER];
 	const page = await openPage({ plugins, as: owner, viewport: VIEW }, context);
 	const { browser, server } = page;
 	try {
@@ -137,6 +137,12 @@ test("shows merge requests and who hears of them", { skip, timeout: 180_000 }, a
 		await browser.click(`${inPane("o/api#7")} [data-mr-watch-mute]`);
 		await browser.wait(`!document.querySelector('${inPane("o/api#7")}').innerText.includes("muted")`);
 		await looks(page, "/tmp/pi-mr-watch", "pane", VIEW);
+		// With the reader on, a request opens beside the session.
+		const pane = await browser.evaluate<string>("location.pathname + location.search");
+		await browser.click(`${inPane("o/api#7")} a`);
+		await browser.wait('location.href.includes("natsume.pulls.pane") && location.href.includes("o/api/pull/7")');
+		await page.open(pane);
+		await browser.wait(`document.querySelector('${inPane("o/api#7")}') !== null`);
 		for (const label of ["o/api#9", "o/api#1"]) {
 			await browser.click(`${inPane(label)} [data-mr-watch-stop]`);
 			await browser.wait('document.querySelector("[data-mr-watch-ask]") !== null');

@@ -15,8 +15,8 @@ export async function installed(dir: string, names: readonly string[]): Promise<
 		Object.entries(manifest.exports).filter(([key]) => names.includes(key.split("/")[1]!)),
 	);
 	await mkdir(to, { recursive: true });
-	// MR watch tells Replies through the registries Replies declares, whether or not it is on.
-	const built = names.includes("mr-watch") && !names.includes("replies") ? ["replies"] : [];
+	// MR watch takes names from these, whether or not they are on.
+	const built = names.includes("mr-watch") ? ["replies", "pulls"].filter((name) => !names.includes(name)) : [];
 	for (const name of [...names, ...built, "shared"])
 		await cp(join(REPOSITORY, name), join(to, name), { recursive: true });
 	await writeFile(join(to, "package.json"), JSON.stringify(manifest));

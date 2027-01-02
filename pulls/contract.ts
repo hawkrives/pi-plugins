@@ -104,8 +104,11 @@ export const PullReader = pullsPlugin.remote("reader", {
 	admission: obj({}),
 	state: {},
 	methods: {
-		/** The repositories in `folder` of this device: its own, or those of the folders in it. */
-		repositories: method(obj({ folder: str({ min: 1, max: 4096 }) }), arr(Repository)),
+		/**
+		 * The repositories at a location: the folder's own, or those of the folders in it. None on another machine than
+		 * this device.
+		 */
+		repositories: method(obj({ machine: str(), folder: str({ min: 1, max: 4096 }) }), arr(Repository)),
 		read: method(obj({ url: Url }), Item),
 		files: method(obj({ url: Url }), Files),
 		/** The end of the log of the job at `url`, as a check names it. */
