@@ -2,6 +2,7 @@
 
 ### Added
 
+- On a desktop each app in the title bar has its name under its icon, in a taller bar.
 - Another plugin can have a small sign after a session's name in the sidebar, such as that its work is out.
 - For other plugins: a session's creature, the amber card for a question outside a chat, and rows of Home that are at work.
 - A web address in a message you send is a link.

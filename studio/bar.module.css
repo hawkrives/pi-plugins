@@ -27,11 +27,14 @@
 
 .app {
 	display: grid;
-	place-items: center;
-	inline-size: 32px;
-	block-size: 28px;
+	place-content: center;
+	justify-items: center;
+	gap: 4px;
+	inline-size: 68px;
+	block-size: 48px;
 	border-radius: var(--studio-corner);
 	color: var(--semantic-color-icon-secondary);
+	text-decoration: none;
 	transition: color var(--studio-quick);
 }
 
@@ -54,11 +57,14 @@
 .global {
 	position: relative;
 	display: grid;
-	place-items: center;
-	inline-size: 32px;
-	block-size: 28px;
+	place-content: center;
+	justify-items: center;
+	gap: 4px;
+	inline-size: 68px;
+	block-size: 48px;
 	border-radius: var(--studio-corner);
 	color: var(--semantic-color-icon-secondary);
+	text-decoration: none;
 	transition: color var(--studio-quick);
 }
 
@@ -76,10 +82,21 @@
 	outline-offset: -2px;
 }
 
+/* A long name is cut: every app is as wide, which the card under the one shown relies on. */
+.label {
+	box-sizing: border-box;
+	max-inline-size: 100%;
+	overflow: hidden;
+	padding-inline: 2px;
+	font: 500 var(--studio-small) / 14px var(--semantic-font-family-ui);
+	text-overflow: ellipsis;
+	white-space: nowrap;
+}
+
 .dot {
 	position: absolute;
 	inset-block-start: 5px;
-	inset-inline-end: 7px;
+	inset-inline-end: calc(50% - 9px);
 	inline-size: 7px;
 	block-size: 7px;
 	border-radius: 50%;

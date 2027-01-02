@@ -151,6 +151,9 @@ function AppTabs() {
 					title={title}
 				>
 					<Icon />
+					<span className={styles.label} data-studio-app-name="">
+						{title}
+					</span>
 				</a>
 			))}
 			{globals.map(({ id, title, label, waiting, Icon, path, now }) => (
@@ -165,6 +168,9 @@ function AppTabs() {
 				>
 					<Icon />
 					{waiting > 0 ? <span aria-hidden="true" className={styles.dot} data-studio-waiting={waiting} /> : null}
+					<span className={styles.label} data-studio-app-name="">
+						{title}
+					</span>
 				</a>
 			))}
 		</nav>

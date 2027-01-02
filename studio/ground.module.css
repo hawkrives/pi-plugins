@@ -28,10 +28,10 @@
 	background: transparent;
 }
 
-/* One height for it everywhere, so what stands in it never jumps from app to app. A host's own height still counts. */
+/* One height for it everywhere, with room for a name under each app's icon, so what stands in it never jumps from app to app. A host's own height still counts. */
 :root [data-frame] > header[data-top-bar="desktop"] {
-	block-size: var(--titlebar-area-height, 40px);
-	min-block-size: 40px;
+	block-size: var(--titlebar-area-height, 64px);
+	min-block-size: 64px;
 }
 
 /* Any app or view but the coding app, which lays its panes out itself. */
