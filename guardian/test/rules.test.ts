@@ -2,6 +2,7 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { START_TOOL } from "../../autoresearch/contract.ts";
 import { actionFor, callText, type Rule } from "../rules.ts";
 
 const rule = (action: Rule["action"], tool = "", pattern = ""): Rule => ({ id: action + tool, tool, pattern, action });
@@ -12,6 +13,7 @@ test("a rule for shell commands is about every tool that runs or feeds a shell, 
 	assert.equal(actionFor(rules, bash("ls")), "ask");
 	assert.equal(actionFor(rules, { name: "pi__terminals__tools__open", arguments: { command: "ls" } }), "ask");
 	assert.equal(actionFor(rules, { name: "pi__terminals__tools__send", arguments: { keys: ["l", "s"] } }), "ask");
+	assert.equal(actionFor(rules, { name: START_TOOL, arguments: { goal: "x", script: "ls" } }), "ask");
 	assert.equal(actionFor(rules, { name: "read", arguments: { path: "ls" } }), undefined);
 });
 

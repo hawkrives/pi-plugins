@@ -1,0 +1,66 @@
+// The texts people read. What the agents read is in `words.ts`.
+
+import { autoresearchPlugin } from "./plugin.ts";
+
+export const messages = autoresearchPlugin.messages({
+	en: {
+		title: "Autoresearch",
+		toolsNote:
+			"Ask an agent to improve something a script can measure. It tries changes one by one, and keeps what is better.",
+		toolsHidden: "Disabled here: agents here and below can't run experiments.",
+		toolStart: "Start an experiment",
+		toolRun: "Measure a change, and keep or undo it",
+		toolStatus: "Look at an experiment",
+		toolFinish: "Finish an experiment",
+
+		loading: "Loading the experiments…",
+		none: "No experiments yet. Ask this session's agent to improve something a script can measure, such as “make the tests faster, try up to 20 changes”.",
+		choose: "Experiments",
+		running: "Running",
+		paused: "Paused",
+		finished: "Finished",
+		replaces: "New baseline: the agent changed the script, the metric or the goal.",
+		limit: "It has had all its runs.",
+		streak: (count: number) => `The last ${count} runs weren't kept.`,
+		quiet: "The agent ended two turns without a run.",
+		person: (name: string) => (name === "" ? "Paused in this pane." : `Paused by ${name}.`),
+		stopped: "The agent was stopped. A change it was measuring is still in the files.",
+		failed: (words: string) => (words === "" ? "The agent's turn failed." : `The agent's turn failed: ${words}`),
+		replaced: "The experiment after it took its place.",
+		pause: "Pause",
+		resume: "Resume",
+		more: (count: number) => `Allow ${count} more runs`,
+		pauseHint: "A run under way is still measured. Stop in the chat ends it at once.",
+
+		baseline: "Baseline",
+		best: "Best",
+		runs: "Runs",
+		runsOf: (done: number, most: number) => `${done} of ${most}`,
+		noise: "Gain against noise",
+		noiseIs: (times: string) => `${times}×`,
+		noiseNote: "How many times the usual difference between two runs the gain is. Below 2, it may be chance.",
+		lower: (metric: string) => `${metric}, lower is better`,
+		higher: (metric: string) => `${metric}, higher is better`,
+		chart: (metric: string, count: number, baseline: string, best: string) =>
+			`${metric} over ${count} runs: from ${baseline} to ${best} at best`,
+		keyKept: "Kept",
+		keyDiscarded: "Not kept",
+		keyFailed: "Failed",
+
+		runsHeading: "Runs, newest first",
+		run: (number: number) => `Run ${number}`,
+		resultBaseline: "Baseline",
+		resultKept: "Kept",
+		resultDiscarded: "Not kept",
+		resultFailed: "Failed",
+		details: "Details",
+		why: "Why",
+		learned: "Learned",
+		problem: "Problem",
+		commit: "Commit",
+		recorded: "Recorded in",
+		script: "Script",
+		folder: "Folder",
+		branch: "Branch",
+	},
+});

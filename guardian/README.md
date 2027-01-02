@@ -11,8 +11,8 @@ It is a rewrite of Guardian by Howaboua (MIT, see `LICENSE`), whose rules and pr
 
 A rule names a tool, a pattern if you like, and what to do.
 
-- **Applies to**: shell commands (also those sent to a terminal), or a tool by its name, where `*` stands for anything:
-  `mcp__linear__*`.
+- **Applies to**: shell commands (also those sent to a terminal, and the script of an experiment), or a tool by its name,
+  where `*` stands for anything: `mcp__linear__*`.
 - **Only when it matches**: a regular expression, tested on the command or on the tool's input as JSON. Empty matches
   every call.
 - **Then**: block it, ask you, or let a model check it. When several rules match, the strictest counts: block, then

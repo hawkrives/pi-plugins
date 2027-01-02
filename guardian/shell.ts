@@ -7,6 +7,7 @@ export const SHELL: Readonly<Record<string, string>> = {
 	powershell: "command",
 	pi__terminals__tools__open: "command",
 	pi__terminals__tools__send: "keys",
+	natsume__autoresearch__tools__start: "script",
 };
 
 export const runsShell = (tool: string) => Object.hasOwn(SHELL, tool);
