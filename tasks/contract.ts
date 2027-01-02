@@ -212,6 +212,12 @@ export const RemoteState = obj({
 });
 export type RemoteState = Static<typeof RemoteState>;
 
+/** An MCP server Pi runs, and whether a task with a user of its own may use it. */
+export const McpChoice = obj({ name: str(), allowed: bool() });
+export type McpChoice = Static<typeof McpChoice>;
+
+const McpAsked = obj({ server: str(), name: str({ max: 200 }) });
+
 export const TasksApp = tasksPlugin.view("app");
 
 export const TasksKind = tasksPlugin.thing("tasks", {
@@ -250,6 +256,12 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		toPush: method(obj({ repos: arr(str(), { max: 20 }) }), arr(PushRepo)),
 		/** Pushes, as the person who said yes to `request`, what they were shown, and opens `pulls`. */
 		push: method(obj({ request: str(), repos: arr(PushRepo), pulls: NewPulls }), arr(RemoteState)),
+		/** The MCP servers Pi runs, for the calling agents' task, which has a user of its own. */
+		mcpServers: method(obj({}), arr(McpChoice)),
+		/** The one named `name` of those the task can't use yet; refused where there is none. */
+		findMcp: method(obj({ name: str() }), McpAsked),
+		/** Shows the task's session the server a person said yes to in `request`. */
+		allowMcp: method(obj({ request: str(), server: str() })),
 		/** Brings what the remotes have now to the calling agents' task, which can't reach them. */
 		refresh: method(obj({}), arr(RemoteState)),
 		/** The Tasks project, whose Session defaults new tasks take; Pi before the first task. */
@@ -315,6 +327,9 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 				"toPush",
 				"push",
 				"refresh",
+				"mcpServers",
+				"findMcp",
+				"allowMcp",
 				"mineLeft",
 				"finishMine",
 				"startWorkers",
@@ -387,6 +402,24 @@ export const PushRequest = tasksPlugin.request("push", {
 	title: messages.message("pushTitle"),
 	describe: ({ repos }) => `Push ${repos.map(({ name, bookmark }) => `${name} (${bookmark})`).join(", ")}`,
 	waiting: "Waiting for a person to allow the push",
+});
+
+/** The tool's installed name that asks for one of those servers. */
+export const ASK_MCP_TOOL = agentTool(TasksKind.name, "ask-mcp-server");
+
+/** Let this task, which has a user of its own, use this MCP server? */
+export const McpRequest = tasksPlugin.request("mcp-server", {
+	version: 1,
+	input: McpAsked,
+	answer: obj({ allow: bool() }),
+	answeredBy: { atLeast: admin },
+	raisedBy: "agents",
+	workerRaise: true,
+	notice: false,
+	title: messages.message("mcpTitle"),
+	describe: ({ name }) =>
+		`Let this task use all the tools of the MCP server ${JSON.stringify(name)}, which Pi runs as you`,
+	waiting: "Waiting for a person to allow the MCP server",
 });
 
 /** The workers tool's installed name. */

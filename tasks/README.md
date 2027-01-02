@@ -68,6 +68,11 @@ the usual choice in Settings. Both show only where the machine is set up for it 
 - **What it hasn't**: your files and logins, sudo, rootless containers, This device, agent to agent, MCP servers that Pi
   runs, and the tools of plugins this one doesn't know. To give a session one of those, enable it in the session's
   Settings. An agent can ask you for Admin there: with it, it can enable anything, so say no.
+- **MCP servers**: its agent can ask for one that Pi runs (`natsume__tasks__tasks__mcp_servers`, then
+  `natsume__tasks__tasks__ask_mcp_server`). Say yes and that session has all the server's tools, and no other server.
+  The server runs in Pi, as you, so its keys never reach the task's user; what its tools answer does. To take it back,
+  disable it in the session's Settings. A server only in an `mcp.json` file of the agents' can't be asked for: add it
+  in Settings, or in Pi's own `mcp.json`.
 - **Pushing**: it can't. `natsume__tasks__tasks__push` asks you every time, and shows the commits, the files, what a
   rewritten branch replaces, and whether GitHub Actions workflows change. Pi then pushes from your clone, as you, and
   opens the pull request. All of that is read from your clone, where the commits are brought first, not from the agent.

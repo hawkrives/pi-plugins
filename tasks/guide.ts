@@ -3,7 +3,7 @@
 
 import type { Context } from "@earendil-works/pi-roam/v1";
 import type { ExecutionEnv } from "@earendil-works/pi-roam/v1/worker";
-import { ADD_TOOL, FINISH_TOOL, PUSH_TOOL, REFRESH_TOOL, START_WORKERS_TOOL } from "./contract.ts";
+import { ADD_TOOL, ASK_MCP_TOOL, FINISH_TOOL, PUSH_TOOL, REFRESH_TOOL, START_WORKERS_TOOL } from "./contract.ts";
 import { type Marked, readMarker } from "./marker.ts";
 import { SUBAGENTS_OR_WORKERS } from "./subagents.ts";
 
@@ -76,6 +76,7 @@ function ownLayout(task: string, repos: Marked["repos"], folder: string): string
 		"- You have no sudo, no containers, and none of the person's files and logins. That is meant: don't look for a way around it. When the work needs one, say so.",
 		"- Run jj, git and builds inside a repository's folder: the task's folder is no repository.",
 		`- You can't push or fetch, nor use gh. ${PUSH_TOOL} pushes each repository's bookmark and opens pull requests, once the person allows it. ${REFRESH_TOOL} brings in the remote's default branch, and your pull request's checks and reviews.`,
+		`- You have none of the MCP servers Pi runs. When one would help, such as a memory, ${ASK_MCP_TOOL} asks the person for it; natsume__tasks__tasks__mcp_servers lists them.`,
 		"- A bookmark doesn't follow new commits: move it with `jj bookmark set <bookmark> -r <commit>` before you push it.",
 		"- Changes to several repositories need a pull request in each: say in each which others it goes with.",
 		`- To work on another repository, call ${ADD_TOOL}, which asks a person.`,

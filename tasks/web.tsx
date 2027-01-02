@@ -46,6 +46,7 @@ import {
 	type FinishReport,
 	FinishRequest,
 	type FoundRepo,
+	McpRequest,
 	type NewPull,
 	OwnUser,
 	type PushRepo,
@@ -97,6 +98,7 @@ export default defineFacet((host, self) => {
 	self.contribute(CodingRailActions, [finishAction]);
 	pageHold(self, FinishHold);
 	requestForm(self, AddRequest);
+	requestForm(self, McpRequest);
 	requestForm(self, StartRequest, StartForm);
 	requestForm(self, PushRequest, PushForm);
 	requestForm(self, StartWorkersRequest, WorkersForm);
