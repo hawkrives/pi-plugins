@@ -90,6 +90,21 @@ export default defineFacet((host, self) => {
 				if (principal?.kind !== "person") throw forbidden("ideas: only a person does this");
 				return principal;
 			};
+			/** Releases the claims of sessions that are archived or removed. */
+			const prune = async (): Promise<void> => {
+				const claimants = await store.claimants({}, BACKGROUND_CONTEXT);
+				if (claimants.length === 0) return;
+				const sessions = await runtime.value.host.root(async (root) => {
+					const things = await root.get(Things, {});
+					const gone: string[] = [];
+					for (const session of claimants) {
+						const [row] = await things.archivedOf({ workspaces: [session as SessionId] }, root);
+						if (row === undefined || row.archived) gone.push(session);
+					}
+					return gone;
+				}, BACKGROUND_CONTEXT);
+				if (sessions.length > 0) await store.lapse({ sessions }, BACKGROUND_CONTEXT);
+			};
 			/**
 			 * The `tasks` plugin as the caller may use it: with their own rights, never the server's. A person reaches it
 			 * at Pi, a session's agents at their session.
@@ -196,6 +211,23 @@ export default defineFacet((host, self) => {
 				drop: ({ idea }, ctx) => store.end({ idea, as: "dropped" }, ctx),
 				markDone: ({ idea }, ctx) => store.end({ idea, as: "done" }, ctx),
 				restore: (args, ctx) => store.restore(args, ctx),
+				claim: async ({ idea }, ctx) => {
+					const session = ownSession();
+					await prune();
+					const name = await sessionName(session, ctx);
+					// Its task is being made: the claim would be lost, and two would work on it.
+					if (starting.has(idea)) throw refused("This idea is starting already.");
+					return store.claim({ idea, session, name }, BACKGROUND_CONTEXT);
+				},
+				unclaim: ({ idea }, ctx) => {
+					if (caller.kind !== "agent") person(ctx);
+					const session = caller.kind === "agent" ? caller.session : "";
+					return store.unclaim({ idea, session }, BACKGROUND_CONTEXT);
+				},
+				prune: async () => {
+					await prune();
+					return null;
+				},
 				accept: (args, ctx) => store.accept(args, ctx),
 				decline: (args, ctx) => store.decline(args, ctx),
 				answer: (args, ctx) => store.answer(args, ctx),
@@ -208,9 +240,13 @@ export default defineFacet((host, self) => {
 					// Still as this person, but to its end: a phone that locks while the task is made must not leave the idea
 					// on the list, with its task there already.
 					const make = async (held: ServerCtx) => {
+						await prune();
 						const [found] = await store.read({ idea }, BACKGROUND_CONTEXT);
 						if (found?.state !== "open") throw refused("This idea isn't open any more.");
 						if (found.revision !== revision) throw refused("This idea changed since you opened it.");
+						if (found.claim !== "") {
+							throw refused(`${found.claimedBy} claimed this idea: release it before you start it.`);
+						}
 						const tasks = await tasksFor("manage", held);
 						const { title: name, sources } = found;
 						const { session } = await tasks.create({ name, prompt: promptOf(found), sources }, held);
@@ -266,15 +302,18 @@ export default defineFacet((host, self) => {
 					ownSession();
 					const wanted = await clonesOf(repos, ctx);
 					if (wanted === undefined) throw refused("Say which repos: this session isn't in a task.");
+					await prune();
 					const fits = (sources: readonly string[]) =>
 						wanted.length === 0 ? sources.length === 0 : sources.some((source) => wanted.includes(source));
 					return (await store.known({}, BACKGROUND_CONTEXT))
 						.filter(({ sources }) => fits(sources))
-						.map(({ idea, title, sources, state }) => ({
+						.map(({ idea, title, sources, state, claim, claimedBy }) => ({
 							idea,
 							title: revealed(title),
 							repos: sources,
 							state: state === "dropped" ? ("dropped" as const) : ("open" as const),
+							claim,
+							claimedBy: revealed(claimedBy),
 						}));
 				},
 				record: async ({ title, prompt, repos }, ctx) => {
@@ -286,11 +325,14 @@ export default defineFacet((host, self) => {
 				},
 				read: async ({ idea }) => {
 					const session = ownSession();
+					await prune();
 					const [found] = await store.read({ idea }, BACKGROUND_CONTEXT);
 					if (found === undefined) throw refused("This idea is gone.");
-					const { title, text, sources, state, revision } = found;
+					const { title, text, sources, state, revision, claim } = found;
 					const asks = found.session !== session || (await store.edited({ idea }, BACKGROUND_CONTEXT));
-					return { idea, title: revealed(title), prompt: revealed(text), repos: sources, state, revision, asks };
+					const claimedBy = revealed(found.claimedBy);
+					const prompt = revealed(text);
+					return { idea, title: revealed(title), prompt, repos: sources, state, revision, asks, claim, claimedBy };
 				},
 				preview: async (args, ctx) => {
 					const { asks, before, after } = await reviseAs(args, { allowed: false, dry: true }, ctx);

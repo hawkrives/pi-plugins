@@ -13,6 +13,11 @@ A list of proposed work. Agents add to it without asking; only you start an idea
 - **Start** shows the whole prompt first, with hidden characters as codes, and starts only what you saw: an idea that
   changed meanwhile is shown again. For an agent's idea the prompt says so, and asks the new agent to check that it still
   applies. The idea leaves the list once its task exists.
+- **Claimed**: an agent you ask to work on an idea claims it for its session. The list and the idea say which session,
+  with a way to open it and **Release**. No other session can claim it, and you can't start it until you release it. The
+  claim ends when the idea is done, dropped or merged, and when its session is archived or removed. A claim needs no
+  yes from you: it starts nothing, and you see it. Nothing but the tool's description keeps an agent from claiming an
+  idea nobody asked it to.
 - **Mark as done** is for what the code has already; **Drop** says no. Agents can't record a dropped title again, and can
   record a done one, in case the problem comes back. A dropped idea can be marked as done later, and you can restore
   either.
@@ -25,8 +30,8 @@ A list of proposed work. Agents add to it without asking; only you start an idea
 - **Questions**, also from Dreaming, are about ideas that are still rough. Answer any of them, in your own words or by an
   option. Your answers come back as a suggestion, with the idea's new text, or as one more round of questions. **Leave it
   rough** asks nothing more until the idea changes.
-- **Agents** have five tools: `natsume__ideas__ideas__list` (open and dropped titles), `record`, `get` (one idea's
-  text), `edit` and `drop`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas.
+- **Agents** have seven tools: `natsume__ideas__ideas__list` (open and dropped titles, and who claimed them), `record`,
+  `get` (one idea's text), `claim`, `release` (their own claim), `edit` and `drop`. A title that an open or dropped idea has is refused, and one session can have 15 open ideas.
   No tool starts one.
 - **An agent's drop** always waits for you, also for an idea it recorded itself. You see whether they would be dropped or
   marked as done, why, and the title and prompt of each idea (at most 20 at once). All of them end, or none: if one

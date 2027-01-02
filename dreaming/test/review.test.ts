@@ -33,6 +33,8 @@ const idea = (name: string, more: Partial<Idea> = {}): Idea => ({
 	task: "",
 	into: "",
 	rewritten: false,
+	claim: "",
+	claimedBy: "",
 	...more,
 });
 /** Answers the shortlist, each check and each comparison in turn; `asked` keeps the inputs. */

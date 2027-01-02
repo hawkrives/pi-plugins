@@ -71,9 +71,20 @@ export const RowsV2 = evolveTable(RowsV1, (t) =>
 );
 
 /** Version 3: what an idea was merged into, and whether a model wrote its text anew. */
-const Rows = evolveTable(RowsV2, (t) => t.add("into", str({ default: "" })).add("rewritten", bool({ default: false })));
+const RowsV3 = evolveTable(RowsV2, (t) =>
+	t.add("into", str({ default: "" })).add("rewritten", bool({ default: false })),
+);
 
-type Row = RowOf<typeof columns> & { readonly edited: boolean; readonly into: string; readonly rewritten: boolean };
+/** Version 4: the session that claimed the idea, and its name then. */
+const Rows = evolveTable(RowsV3, (t) => t.add("claim", str({ default: "" })).add("claimedBy", str({ default: "" })));
+
+type Row = RowOf<typeof columns> & {
+	readonly edited: boolean;
+	readonly into: string;
+	readonly rewritten: boolean;
+	readonly claim: string;
+	readonly claimedBy: string;
+};
 
 /** What waits for a person, and what they turned down. Both go when one of their ideas changes. */
 const Suggestions = ideasPlugin.table("suggestions", {
@@ -152,6 +163,14 @@ export const IdeasStore = ideasPlugin.local("store", {
 		/** Ends an open idea; as done, a dropped one too. Any other stays as it is. */
 		end: method(obj({ idea: IdeaId, as: EndedAs })),
 		restore: method(obj({ idea: IdeaId })),
+		/** Claims an open idea for `session`, named `name`; refused while another session has it. */
+		claim: method(obj({ idea: IdeaId, session: str(), name: str() })),
+		/** Ends the claim on an idea; `session`: only its own, and `""`: any. */
+		unclaim: method(obj({ idea: IdeaId, session: str() })),
+		/** The sessions that claim an open idea. */
+		claimants: method(obj({}), arr(str())),
+		/** Ends every claim of `sessions`. */
+		lapse: method(obj({ sessions: arr(str()) })),
 		/** Ends them all, or none when one is no longer open at its `revision`. */
 		endAll: method(obj({ as: EndedAs, ideas: arr(obj({ idea: IdeaId, revision: int() })) })),
 		/** The open ideas, and those started at or after `since`. */
@@ -201,7 +220,9 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		};
 		/** Writes a change of an idea. What was suggested of it no longer fits. */
 		const change = async (tx: Tx, row: Row, next: Partial<Omit<Row, "idea" | "revision">>, worked = false) => {
-			tx.update(rows, { idea: row.idea }, { ...next, revision: row.revision + 1 });
+			// A claim ends with the idea: it is only for work that is still to do.
+			const ends = next.state !== undefined ? { claim: "", claimedBy: "" } : {};
+			tx.update(rows, { idea: row.idea }, { ...next, ...ends, revision: row.revision + 1 });
 			for (const { suggestion, ideas } of await allSuggestions(tx)) {
 				if (ideas.includes(row.idea)) tx.delete(suggestions, { suggestion });
 			}
@@ -340,6 +361,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						"task",
 						"into",
 						"rewritten",
+						"claim",
+						"claimedBy",
 					],
 				},
 				{
@@ -399,6 +422,8 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						edited: false,
 						into: "",
 						rewritten: false,
+						claim: "",
+						claimedBy: "",
 					});
 					return { idea: id };
 				}, ctx),
@@ -445,6 +470,38 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row.state === "open") return null;
 					await free(tx, row.key, id);
 					await change(tx, row, { state: "open", endedAt: 0, task: "", into: "" });
+					return null;
+				}, ctx),
+			// A claim says who works on the idea, not what the idea is: its revision and what is suggested stay.
+			claim: ({ idea: id, session, name }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await rowOf(tx, id);
+					if (row.state !== "open") throw refused("Only an open idea can be claimed.");
+					if (row.claim !== "" && row.claim !== session) {
+						throw refused(`${row.claimedBy} has claimed this idea already.`);
+					}
+					tx.update(rows, { idea: id }, { claim: session, claimedBy: name });
+					return null;
+				}, ctx),
+			unclaim: ({ idea: id, session }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await rowOf(tx, id);
+					if (session !== "" && row.claim !== "" && row.claim !== session) {
+						throw refused(`${row.claimedBy} has claimed this idea, so only it or a person releases it.`);
+					}
+					tx.update(rows, { idea: id }, { claim: "", claimedBy: "" });
+					return null;
+				}, ctx),
+			claimants: (_args, ctx) =>
+				self.tx(async (tx) => {
+					const open = await all(tx, inState("open"));
+					return [...new Set(open.flatMap(({ claim }) => (claim === "" ? [] : [claim])))];
+				}, ctx),
+			lapse: ({ sessions }, ctx) =>
+				self.tx(async (tx) => {
+					for (const row of await all(tx, inState("open"))) {
+						if (sessions.includes(row.claim)) tx.update(rows, { idea: row.idea }, { claim: "", claimedBy: "" });
+					}
 					return null;
 				}, ctx),
 			endAll: ({ as, ideas }, ctx) =>

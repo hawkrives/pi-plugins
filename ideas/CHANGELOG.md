@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.0]
+
+- An agent asked to work on an idea claims it (`claim`, `release`). The page and the agents' `list` and `get` say which
+  session has it. One session holds an idea at a time, and you can't start it until you release it.
+
 ## [0.7.0]
 
 - Questions about ideas that are still rough, which Dreaming asks. Answer what you like, and the next night suggests a

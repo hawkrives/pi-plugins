@@ -21,6 +21,8 @@ const idea = (name: string, more: Partial<Idea> = {}): Idea => ({
 	task: "",
 	into: "",
 	rewritten: false,
+	claim: "",
+	claimedBy: "",
 	...more,
 });
 const asked = (name: string, state: AskedIdea["state"], round = 1): AskedIdea => ({

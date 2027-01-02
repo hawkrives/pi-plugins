@@ -63,10 +63,21 @@ export const Idea = obj({
 	into: str(),
 	/** Whether a model wrote its text anew, which a person accepted. */
 	rewritten: bool(),
+	/** The session whose agent is working on it; `""`: none. Only an open idea is claimed. */
+	claim: str(),
+	/** That session's name as it was then. */
+	claimedBy: str(),
 });
 export type Idea = Static<typeof Idea>;
 
-export const Listed = obj({ idea: IdeaId, title: str(), repos: arr(str()), state: oneOf("open", "dropped") });
+export const Listed = obj({
+	idea: IdeaId,
+	title: str(),
+	repos: arr(str()),
+	state: oneOf("open", "dropped"),
+	claim: str(),
+	claimedBy: str(),
+});
 export type Listed = Static<typeof Listed>;
 
 /** One idea as an agent reads it: `asks`, an edit of it by this agent waits for a person. */
@@ -78,6 +89,8 @@ export const Read = obj({
 	state: oneOf("open", "dropped", "done", "merged", "started"),
 	revision: int(),
 	asks: bool(),
+	claim: str(),
+	claimedBy: str(),
 });
 export type Read = Static<typeof Read>;
 
@@ -177,6 +190,12 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		/** Ends an open or dropped idea as done. */
 		markDone: method(obj({ idea: IdeaId })),
 		restore: method(obj({ idea: IdeaId })),
+		/** For the calling agents: claims an open idea for their session, which no other then may. */
+		claim: method(obj({ idea: IdeaId })),
+		/** Ends a claim: a session's agents their own, a person any. */
+		unclaim: method(obj({ idea: IdeaId })),
+		/** Releases the claims of sessions that are archived or removed. */
+		prune: method(obj({})),
 		/** Does what the suggestion says; `title` and `text`: the idea that stays, as the person left it. */
 		accept: method(obj({ suggestion: IdeaId, title: str(), text: str() })),
 		/** Turns the suggestion down: the ideas stay as they are. */
@@ -233,6 +252,8 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 				"drop",
 				"markDone",
 				"restore",
+				"unclaim",
+				"prune",
 				"start",
 				"chat",
 				"endChat",
@@ -248,7 +269,18 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		work: {
 			label: messages.message("tickWork"),
 			for: "agents",
-			gives: ["list", "record", "read", "preview", "revise", "previewDrop", "dropAllowed", "chatting"],
+			gives: [
+				"list",
+				"record",
+				"read",
+				"preview",
+				"revise",
+				"previewDrop",
+				"dropAllowed",
+				"chatting",
+				"claim",
+				"unclaim",
+			],
 			atLeast: viewer,
 		},
 	},
