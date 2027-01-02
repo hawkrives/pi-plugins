@@ -9,14 +9,12 @@ import {
 	ActionRow,
 	AddIcon,
 	AddThing,
-	ArchiveIcon,
 	Menu,
 	MoreHorizIcon,
 	navigate,
 	Recommended,
 	RowList,
 	RowSheet,
-	useAction,
 	useKindIcon,
 	useMessages,
 	useMessageText,
@@ -27,7 +25,7 @@ import {
 	useRegistry,
 } from "@earendil-works/pi-roam/v1/web";
 import type { RailModel, RailRow } from "@earendil-works/pi-roam/v1/web/coding";
-import { type ComponentProps, type ComponentType, Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { type ComponentProps, type ComponentType, Fragment, useMemo, useRef, useState } from "react";
 import { useGivenToName } from "./acts.tsx";
 import { type Kept, menusOf, useKept } from "./acts-kept.tsx";
 import { NEW, startPath } from "./addresses.ts";
@@ -131,8 +129,6 @@ function InsideOf({ state }: RailModel): NonNullable<RowLook["line"]> {
 	return Inside;
 }
 
-/** The menus as they are now, by the list they are of: a row's end keeps its component. */
-const menus = new WeakMap<RailModel["state"], RailModel["menus"]>();
 const ends = new WeakMap<RailModel["state"], NonNullable<RowLook["line"]>>();
 
 /** Whether nothing goes on in a session: only then how its work stands is worth a sign. */
@@ -142,63 +138,21 @@ const isQuiet = (row: RailRow) =>
 	row.presence.attention !== "needs-you" &&
 	!["working", "failed"].includes(moodOf(row.presence));
 
-/** A session row's end: Pi's own (`Own`, its time), and to be put away in its place under the pointer. */
-function EndOf(model: RailModel, Own: RowLook["line"]): NonNullable<RowLook["line"]> {
-	const { state } = model;
-	menus.set(state, model.menus);
+/** A session row's end: its signs, then Pi's own (`Own`, its time). */
+function EndOf({ state }: RailModel, Own: RowLook["line"]): NonNullable<RowLook["line"]> {
 	let End = ends.get(state);
 	if (End === undefined) {
 		End = function End({ row }) {
-			const narrow = useNarrowViewport();
-			const now = menus.get(state);
 			return (
 				<>
 					{isQuiet(row) ? <SessionSigns session={row.workspace} /> : null}
 					{Own === undefined ? null : <Own row={row} />}
-					{/* A phone has no right click, so its rows keep their menu's button. */}
-					{narrow || now === undefined ? null : <PutAway menus={now} row={row} />}
 				</>
 			);
 		};
 		ends.set(state, End);
 	}
 	return End;
-}
-
-const ARCHIVE = "pi.coding.archive";
-const LOADING = { kind: "loading" } as const;
-
-/** Archive, at once: Pi's own of the row's menu, which a right click still has whole. It comes back from the Archive. */
-function PutAway({ row, menus }: { readonly row: RailRow; readonly menus: RailModel["menus"] }) {
-	const { t } = useMessages(piMessages);
-	const action = useAction();
-	const [asked, setAsked] = useState(false);
-	const levels = menus.levelsOf(row);
-	const parent = menus.source.useFacts(levels.parent);
-	// What the row itself allows is read once it is asked for.
-	const own = menus.source.useFacts(asked ? levels.own : undefined);
-	const menu = asked ? menus.menu(row, { own, parent, sessions: LOADING }) : LOADING;
-	const answer = menu.kind === "ready" ? menu.end.find((item) => item.id === ARCHIVE) : undefined;
-	useEffect(() => {
-		if (menu.kind === "loading") return;
-		setAsked(false);
-		if (answer?.kind === "run") action.run((ctx) => answer.run(ctx));
-	});
-	if (parent.kind !== "ready" || parent.value.may.move === undefined) return null;
-	return (
-		<IconButton
-			aria-label={`${t("archive")}: ${row.name}`}
-			className={styles.away}
-			data-studio-archive=""
-			density="compact"
-			disabled={asked || action.pending}
-			hierarchy="tertiary"
-			onClick={() => setAsked(true)}
-			title={action.error ?? t("archive")}
-		>
-			<ArchiveIcon />
-		</IconButton>
-	);
 }
 
 /** The creatures awake in a folded place. */
