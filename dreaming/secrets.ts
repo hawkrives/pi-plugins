@@ -34,7 +34,8 @@ const PRIVATE_KEY = new RegExp(
 	[
 		"-----BEGIN [A-Z ]*PRIVATE KEY(?: BLOCK)?-----",
 		String.raw`(?:(?:[\s\S]*?)-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----|(?:\\n|[A-Za-z0-9+/=\s>:,-]){40,})`,
-		"|[A-Za-z0-9+/=]{40,}[^-]*-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----",
+		// Only from where a run starts: from each of its characters, a long one would take minutes.
+		"|(?<![A-Za-z0-9+/=])[A-Za-z0-9+/=]{40}[^-]*-----END [A-Z ]*PRIVATE KEY(?: BLOCK)?-----",
 	].join(""),
 	"g",
 );
