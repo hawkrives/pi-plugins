@@ -7,3 +7,7 @@ Commit copied from, or last merged: `cf72aec6037ef58738230a91f36887cd4fff2c70`
 
 To take in upstream changes, apply the difference between that commit and upstream's `main` for `packages/studio` and
 `test/apart.ts`, keep our changes, and update the commit above.
+
+Left out, as they load or compare with plugins this repository does not have: every test in `test/` but `agenda`,
+`apart`, `creature`, `names`, `quiet`, `settings-back`, and `thin`, with their helpers and `test/walk/`; and the check
+in `test/apart.ts` that compares files between plugins. Home and the chat are left without tests.
