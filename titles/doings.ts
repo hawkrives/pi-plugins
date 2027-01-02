@@ -24,11 +24,11 @@ import {
 } from "@earendil-works/pi-roam/v1/worker";
 import { type InterfaceHeld, SessionHarness } from "@earendil-works/pi-roam/v1/worker/harness";
 import { ModelProviderCode } from "@earendil-works/pi-roam/v1/worker/providers";
-import { cheapModel } from "./cheap.ts";
+import { cheapModel } from "../shared/cheap.ts";
+import { textOf } from "../shared/turns.ts";
 import { Doings, type RunAsked } from "./contract.ts";
 import { titlesPlugin } from "./plugin.ts";
 import { asked, INSTRUCTIONS, linesIn, runReader } from "./runs.ts";
-import { textOf } from "./turns.ts";
 
 const TIMEOUT = 45_000;
 /** Some 5,000 tokens in and 60 out. */

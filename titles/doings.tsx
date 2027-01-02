@@ -6,8 +6,8 @@ import type { ConversationKey } from "@earendil-works/pi-roam/v1/harness";
 import { useHeld } from "@earendil-works/pi-roam/v1/web";
 import { usePreference } from "@earendil-works/pi-roam/v1/web/preferences";
 import { useEffect, useState } from "react";
+import { DetailLevel } from "../shared/detail.ts";
 import { Doings, RUNS_MAX, type RunAsked } from "./contract.ts";
-import { DetailLevel } from "./detail.ts";
 import "./doings.module.css";
 
 const TRANSCRIPT = "[data-transcript]";

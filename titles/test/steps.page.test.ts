@@ -1,9 +1,10 @@
 // What a run did, as a person meets it in a chat, on a desktop and a phone.
 // Skipped without PI_ROAM_BROWSER_TESTS=1 and CHROMIUM_BIN; TITLES_SHOTS=<folder> keeps screenshots.
 import assert from "node:assert/strict";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { it } from "node:test";
-import { fileURLToPath } from "node:url";
 import { BACKGROUND_CONTEXT as context, type WorkspaceId } from "@earendil-works/pi-roam/v1";
 import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
@@ -16,16 +17,15 @@ import {
 	TEST_MODEL_PROVIDER,
 	testModelProvider,
 } from "@earendil-works/pi-roam/v1/testing";
+import { installed } from "../../tasks/test/installed.ts";
 
-const ROOT = fileURLToPath(new URL("../", import.meta.url));
 const says = (text: string) => `document.body.textContent.includes(${JSON.stringify(text)})`;
 const LINE = `getComputedStyle(document.querySelector("[data-titles-doing] [class*=ticker-module_viewport]") ?? document.body, "::before").content`;
 
 it("says in a chat what a run of steps did, also after the page is opened again", { skip: BROWSER_SKIP }, async () => {
-	const page = await openPage(
-		{ plugins: [ROOT, TEST_MODEL_PROVIDER], as: owner, viewport: DESKTOP, colorScheme: "dark" },
-		context,
-	);
+	const dir = await mkdtemp(join(tmpdir(), "pi-titles-steps-"));
+	const plugins = [...(await installed(dir, ["titles"])), TEST_MODEL_PROVIDER];
+	const page = await openPage({ plugins, as: owner, viewport: DESKTOP, colorScheme: "dark" }, context);
 	const { browser, server } = page;
 	const shot = async (name: string) => {
 		if (process.env.TITLES_SHOTS === undefined) return;
@@ -93,5 +93,6 @@ it("says in a chat what a run of steps did, also after the page is opened again"
 		assert.deepEqual(server.errors, []);
 	} finally {
 		await page.close(context);
+		await rm(dir, { recursive: true, force: true });
 	}
 });

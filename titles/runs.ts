@@ -1,7 +1,7 @@
 // A run of the agent's work (its thoughts and calls between two texts) as a small request quotes it, what the model is
 // asked, and what its answer gives. Pure, so tests read it without a session.
 import type { EntryRecord } from "@earendil-works/pi-roam/v1/worker";
-import { textOf } from "./turns.ts";
+import { textOf } from "../shared/turns.ts";
 
 const THOUGHT_MAX = 700;
 const CALL_MAX = 400;
