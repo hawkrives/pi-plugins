@@ -10,6 +10,7 @@ import {
 	type FacetHost,
 	type KindName,
 	type PiRoamPrincipal,
+	type ThingId,
 	ThingsList,
 	until,
 	Workspace,
@@ -17,6 +18,7 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { Machine } from "@earendil-works/pi-roam/v1/environments";
+import { McpServerKind } from "@earendil-works/pi-roam/v1/mcp";
 import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import {
 	Connection,
@@ -120,6 +122,19 @@ export function comesDown(kind: string, face: string): boolean {
 	if (face === ModelProvider.name) return true;
 	const plugin = kind.slice(0, kind.lastIndexOf("."));
 	return OURS.includes(plugin) || (plugin.startsWith("pi.") && !NOT.includes(plugin));
+}
+
+/** The MCP servers Pi runs that come down to `workspace`, a session, hidden ones too, nearest first. */
+export async function mcpServersAbove(workspace: WorkspaceId, ctx: Ctx<PiRoamPrincipal>) {
+	const held = await ctx.get(ThingsList, { workspace, kind: McpServerKind.name, from: "above" });
+	return (await until(held.list, () => true, ctx)).rows;
+}
+
+/** Lets `workspace`, a session cut off from this device, have `thing` after all. */
+export async function unfence(workspace: WorkspaceId, thing: ThingId, ctx: Ctx<PiRoamPrincipal>): Promise<void> {
+	const hide = withTicks(await ctx.get(Workspace, { workspace }), "hide");
+	if (hide === undefined) throw refused("the session can't be given the server");
+	await hide.hideThing({ thing, shown: true }, ctx);
 }
 
 /** Cuts `workspace`, a session, off from what comes down to it, but `comesDown`; what is made above later, too. */

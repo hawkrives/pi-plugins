@@ -56,6 +56,7 @@ import {
 	type FinishReport,
 	FinishRequest,
 	leftBy,
+	McpRequest,
 	type NewPull,
 	OwnUser,
 	PushRequest,
@@ -70,7 +71,7 @@ import {
 } from "./contract.ts";
 import { othersIn } from "./files.ts";
 import { MARKER, markerText } from "./marker.ts";
-import { fence, serveOwnUsers } from "./own-user.server.ts";
+import { fence, mcpServersAbove, serveOwnUsers, unfence } from "./own-user.server.ts";
 import { socketFolder } from "./own-user.ts";
 import { tasksPlugin } from "./plugin.ts";
 import { findRepos, folderName, fullPath, slugOf } from "./repos.ts";
@@ -124,7 +125,7 @@ export default defineFacet((host, self) => {
 		self,
 		taskBackend(() => backends()),
 	);
-	serveRequestTypes(self, [AddRequest, FinishRequest, PushRequest, StartRequest, StartWorkersRequest]);
+	serveRequestTypes(self, [AddRequest, FinishRequest, McpRequest, PushRequest, StartRequest, StartWorkersRequest]);
 	serveOwnUsers(host);
 	host.serve(MergedWorkSources, { compose: (table) => table.flatMap(({ value }) => value) });
 
@@ -159,10 +160,15 @@ export default defineFacet((host, self) => {
 				return at.env;
 			};
 			/** The calling agents' task, which has a user of its own. */
-			const ownUserTask = (): Task => {
+			const ownUserTask = (instead = "use git or gh itself"): Task => {
 				const task = taskOf(ownSession());
-				if (task.machine === undefined) throw refused("this task works as the person: use git or gh itself");
+				if (task.machine === undefined) throw refused(`this task works as the person: ${instead}`);
 				return task;
+			};
+			/** The MCP servers Pi runs, as the calling agents' task may ask for them. */
+			const mcpOf = async () => {
+				const workspace = ownUserTask("its MCP servers are yours already").session as string as WorkspaceId;
+				return runtime.value.host.root((ctx) => mcpServersAbove(workspace, ctx), BACKGROUND_CONTEXT);
 			};
 			/** What has landed of `repo` by ways jj can't see; a source that fails adds nothing. */
 			const landedOf = async (env: ExecutionEnv, repo: TaskRepo, ctx: ServerCtx): Promise<string[]> => {
@@ -687,6 +693,23 @@ export default defineFacet((host, self) => {
 						}
 						return done;
 					});
+				},
+				mcpServers: async () => (await mcpOf()).map(({ name, hidden }) => ({ name, allowed: !hidden })),
+				findMcp: async ({ name }) => {
+					const servers = await mcpOf();
+					const found = servers.find((each) => each.name === name);
+					if (found === undefined) {
+						const names = servers.map((each) => each.name).join(", ") || "none";
+						throw refused(`there is no MCP server named ${name}. There are: ${names}`);
+					}
+					if (!found.hidden) throw refused(`this task may use ${name} already`);
+					return { server: found.thing as string, name };
+				},
+				allowMcp: async ({ request, server }, asking) => {
+					const workspace = ownUserTask().session as string as WorkspaceId;
+					await allowed(McpRequest, request as RequestId, asking);
+					await runtime.value.host.root((ctx) => unfence(workspace, server as ThingId, ctx), BACKGROUND_CONTEXT);
+					return null;
 				},
 				place: async (_args, ctx) =>
 					runtime.value.host.root(async (root) => {

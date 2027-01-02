@@ -91,5 +91,6 @@ export const messages = tasksPlugin.messages({
 		allow: "Start task",
 		decline: "Don't start",
 		requestTitle: "Add repositories to this task",
+		mcpTitle: "Use an MCP server",
 	},
 });

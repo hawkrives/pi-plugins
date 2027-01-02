@@ -38,11 +38,14 @@ import {
 import {
 	ADD_TOOL,
 	AddRequest,
+	ASK_MCP_TOOL,
 	FINISH_TOOL,
 	type FinishReport,
 	FinishRequest,
 	FoundRepo,
 	leftBy,
+	McpChoice,
+	McpRequest,
 	NewPull,
 	Proposed,
 	PUSH_TOOL,
@@ -104,6 +107,8 @@ export default defineFacet((host, self) => {
 				finish(here),
 				push(here),
 				refresh(here),
+				mcpServers(here),
+				askMcpServer(here),
 				startWorkers(here),
 				workersTool(here, work),
 			];
@@ -197,6 +202,39 @@ function refresh(here: Here) {
 	});
 }
 
+function mcpServers(here: Here) {
+	return defineTool({
+		name: "mcp-servers",
+		description:
+			"Only for a task with a user of its own: the MCP servers Pi runs, such as a memory or a tracker, and whether " +
+			"your task may use each: `{ servers: [{ name, allowed }] }`. Ask for one with `ask-mcp-server`.",
+		parameters: obj({}),
+		structuredOutputSchema: obj({ servers: arr(McpChoice) }),
+		replay: "safe",
+		execute: async (_args, _api, context) =>
+			answered({ servers: await chord(async (ctx) => (await work(here, ctx)).mcpServers({}, ctx), context) }),
+	});
+}
+
+function askMcpServer(here: Here) {
+	return defineTool({
+		name: "ask-mcp-server",
+		description:
+			"Only for a task with a user of its own: asks a person to let your task use an MCP server Pi runs. `server`: " +
+			"its `name` from `mcp-servers`. Once allowed, its tools are yours from your next step.",
+		parameters: obj({ server: str({ min: 1, max: 200 }) }),
+		structuredOutputSchema: obj({}),
+		execute: async (_args, api, context) => {
+			const asked = await api.memo<Asked>(ASKED, context);
+			if (asked === undefined) throw forbidden("tasks: a person has to allow this server first");
+			const { server } = JSON.parse(asked.input) as Static<typeof McpRequest.input>;
+			const { request } = asked;
+			await chord(async (ctx) => (await work(here, ctx)).allowMcp({ request, server }, ctx), context);
+			return answered({});
+		},
+	});
+}
+
 const PUSH = obj({ repos: opt(arr(str(), { max: 20 })), pulls: opt(arr(NewPull, { max: 20 })) });
 
 function start(here: Here) {
@@ -278,10 +316,22 @@ function finish(here: Here) {
 }
 
 /** What the server says of a call before a person is asked about it: read once per call. */
-type Look = { readonly report?: FinishReport; readonly ownUser?: boolean; readonly push?: PushRepo[] };
+type Look = {
+	readonly report?: FinishReport;
+	readonly ownUser?: boolean;
+	readonly push?: PushRepo[];
+	readonly mcp?: Static<typeof McpRequest.input>;
+};
 
 /** What a person is asked before call `name` with `given` runs; none: it runs at once. */
-function question(name: string, given: Readonly<Record<string, unknown>>, { report, ownUser, push }: Look) {
+function question(name: string, given: Readonly<Record<string, unknown>>, { report, ownUser, push, mcp }: Look) {
+	if (name === ASK_MCP_TOOL && mcp !== undefined) {
+		return {
+			input: mcp,
+			raise: (context: Context) =>
+				raiseAsAgents(McpRequest, { input: mcp, why: "The agent wants to use it." }, context),
+		};
+	}
 	if (name === PUSH_TOOL && push !== undefined) {
 		const { pulls = [] } = given as Static<typeof PUSH>;
 		const input = { repos: push, pulls };
@@ -353,6 +403,7 @@ async function looked(
 		const tasks = await work(here, ctx);
 		if (name === FINISH_TOOL) return { report: await tasks.mineLeft({}, ctx) };
 		if (name === START_TOOL) return { ownUser: await tasks.startsApart({}, ctx) };
+		if (name === ASK_MCP_TOOL) return { mcp: await tasks.findMcp({ name: String(given.server) }, ctx) };
 		const { repos = [], pulls = [] } = given as Static<typeof PUSH>;
 		const push = await tasks.toPush({ repos }, ctx);
 		if (push.length === 0) throw new Error("The remote has all of it: nothing to push.");
@@ -367,7 +418,7 @@ const askFirst = (place: () => Here | undefined) =>
 	hook(ToolTask, {
 		beforeTool: async (call, api, context: Context) => {
 			let look: Look = {};
-			if (call.name === FINISH_TOOL || call.name === START_TOOL || call.name === PUSH_TOOL) {
+			if ([FINISH_TOOL, START_TOOL, PUSH_TOOL, ASK_MCP_TOOL].includes(call.name)) {
 				const before = call.name === FINISH_TOOL ? await api.memo<FinishReport>(REPORT, context) : undefined;
 				let known = before === undefined ? await api.memo<Look>(LOOK, context) : { report: before };
 				const here = place();
