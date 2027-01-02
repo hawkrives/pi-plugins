@@ -57,7 +57,13 @@ export function cloneOf(dir: string, project: string): string {
 	return path;
 }
 
-export type Machine = Awaited<ReturnType<typeof reached>> & { readonly server: TestServer; readonly dir: string };
+type Person = Awaited<ReturnType<typeof owner>>;
+export type Machine = Awaited<ReturnType<typeof reached>> & {
+	readonly server: TestServer;
+	readonly dir: string;
+	/** Who is signed in. */
+	readonly person: Person;
+};
 
 /** Runs `work` with main and the other machine, each with a person signed in; neither is paired yet. */
 export async function twoPis(
@@ -71,11 +77,11 @@ export async function twoPis(
 		const plugins = [...(await installed(own, ["jj", "tasks", "ideas"])), TEST_MODEL_PROVIDER];
 		const server = await testServer({ plugins }, context);
 		opened.push(server);
-		return { server, dir: own };
+		return { server, dir: own, person: await owner(server, context) };
 	};
 	try {
 		const [main, mac] = [await open("main"), await open("mac")];
-		const as = async ({ server }: typeof main) => server.client(await owner(server, context), context);
+		const as = ({ server, person }: typeof main) => server.client(person, context);
 		await (await as(main)).root(async (atMain) => {
 			await (await as(mac)).root(async (atMac) => {
 				await work(

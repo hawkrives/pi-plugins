@@ -14,6 +14,7 @@ import { opened, skip, VIEW } from "../../tasks/test/page.ts";
 import { cloneOf, reached } from "./pair.ts";
 
 process.env.PI_IDEAS_SYNC_MS = "3600000";
+process.env.PI_IDEAS_SOON_MS = "3600000";
 
 test(
 	"a person pairs two Pis, sees what goes, and chooses between two versions",

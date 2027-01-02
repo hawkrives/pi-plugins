@@ -42,7 +42,7 @@ const TAKE_PATH = ideasPlugin.route("take");
 const BODY_MAX = 8 * 1024 * 1024;
 const TIMEOUT = 20_000;
 /** How long after a change here it is sent, so that several go together. */
-const SOON = 2000;
+const soonAfter = () => Number(process.env.PI_IDEAS_SOON_MS ?? 2000);
 const every = () => Number(process.env.PI_IDEAS_SYNC_MS ?? 60_000);
 
 /** One row, `id` `""`. */
@@ -308,7 +308,7 @@ export function serveSync(host: FacetHost<PiRoamPrincipal>, starting: ReadonlySe
 		let timer: ReturnType<typeof setTimeout> | undefined;
 		const soon = () => {
 			clearTimeout(timer);
-			timer = setTimeout(() => void sync().catch(() => undefined), Math.min(SOON, every()));
+			timer = setTimeout(() => void sync().catch(() => undefined), soonAfter());
 			timer.unref();
 		};
 

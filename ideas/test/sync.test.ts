@@ -2,13 +2,22 @@
 
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { type Ctx, type PiRoamPrincipal, until } from "@earendil-works/pi-roam/v1";
-import { within } from "@earendil-works/pi-roam/v1/testing";
+import {
+	type Ctx,
+	BACKGROUND_CONTEXT as context,
+	type PiRoamPrincipal,
+	until,
+	withTicks,
+} from "@earendil-works/pi-roam/v1";
+import { Things } from "@earendil-works/pi-roam/v1/server";
+import { callAnswer, ids, testModelProvider, within } from "@earendil-works/pi-roam/v1/testing";
+import { conversationOf } from "../../tasks/test/sessions.ts";
 import type { Idea } from "../contract.ts";
 import { cloneOf, type Ideas, type Machine, twoPis } from "./pair.ts";
 
 // Only what a test asks for syncs: what it finds is never the loop's doing.
 process.env.PI_IDEAS_SYNC_MS = "3600000";
+process.env.PI_IDEAS_SOON_MS = "3600000";
 
 const ANN = "github.com/ann";
 
@@ -162,6 +171,58 @@ test("two versions wait for a choice at either Pi, and can't start", { timeout: 
 		await mac.ideas.syncNow({}, ctx.mac);
 		await until(mac.ideas.conflicts, (rows) => rows.length === 0, within("no choice", ctx.mac));
 		await until(main.ideas.conflicts, (rows) => rows.length === 0, within("no choice", ctx.main));
+
+		// A change on the Mac goes by itself.
+		process.env.PI_IDEAS_SOON_MS = "10";
+		try {
+			await mac.ideas.add({ title: "By itself", text: "Do it.", sources: [here] }, ctx.mac);
+			await shown(main.ideas, "By itself", ctx.main);
+		} finally {
+			process.env.PI_IDEAS_SOON_MS = "3600000";
+		}
+	});
+});
+
+test("an agent's claim is asked of main, or said to be unconfirmed", { timeout: 90_000 }, async () => {
+	await twoPis(async (main, mac, ctx) => {
+		const api = cloneOf(mac.dir, "github.com/ann/api");
+		await share(mac.ideas, [ANN], ctx.mac);
+		await share(main.ideas, [ANN], ctx.main);
+		const { token } = await main.ideas.letIn({}, ctx.main);
+		await mac.ideas.connect({ address: address(main), token }, ctx.mac);
+		for (const title of ["First", "Second"]) {
+			await mac.ideas.add({ title, text: "Do it.", sources: [api] }, ctx.mac);
+		}
+		const claim = (title: string) =>
+			callAnswer("codemode", {
+				code: `const { ideas } = await tools.natsume__ideas__ideas__list({});
+					const { idea } = ideas.find((each) => each.title === "${title}");
+					const { unconfirmed } = await tools.natsume__ideas__ideas__claim({ idea });
+					return "${title} unconfirmed: " + unconfirmed;`,
+			});
+		const pi = await mac.server.host.root(async (root) => (await root.get(Things, {})).pi({}, root), context);
+		const script = [claim("First"), "Step 0.", claim("Second"), "Step 1."];
+		const provider = await testModelProvider(mac.server, { workspace: pi, by: mac.person, script }, context);
+		const model = { provider, model: ids.model("faux-1"), thinking: "off" } as const;
+		const { session } = await mac.tasks.create({ name: "Boss", prompt: "", sources: [api] }, ctx.mac);
+		const feed = withTicks(await conversationOf(session, ctx.mac, model), "send")!;
+		const transcript = withTicks(await conversationOf(session, ctx.mac), "read")!;
+		const take = async (n: number) => {
+			await feed.submit({ parts: ["Go."], whenBusy: "followUp", requestId: `turn-${n}` }, ctx.mac);
+			const done = (view: unknown) => JSON.stringify(view ?? "").includes(`"Step ${n}."`);
+			return JSON.stringify(await until(transcript.view, done, within(`step ${n}`, ctx.mac)));
+		};
+		assert.match(await take(0), /First unconfirmed: false/);
+		// Main has it at once, and what is claimed there can't start there.
+		const there = await shown(main.ideas, "First", ctx.main, ({ claim }) => claim === session);
+		assert.deepEqual([there.claimedBy, there.claimAway], ["Boss", true]);
+		// Opening main's page doesn't take it for a session that is gone.
+		await main.ideas.prune({}, ctx.main);
+		await mac.ideas.syncNow({}, ctx.mac);
+		await shown(mac.ideas, "First", ctx.mac, ({ claim, claimAway }) => claim === session && !claimAway);
+
+		await main.ideas.disconnect({}, ctx.main);
+		assert.match(await take(1), /Second unconfirmed: true/);
 	});
 });
 
