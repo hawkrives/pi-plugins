@@ -30,7 +30,7 @@ import {
 	SessionDebug,
 	type StepsPage,
 	type Usage,
-} from "../../../node_modules/@earendil-works/pi-roam/plugins/debug/own.ts";
+} from "../../node_modules/@earendil-works/pi-roam/plugins/debug/own.ts";
 import { MyChoice, Replies } from "../contract.ts";
 import { repliesPlugin } from "../plugin.ts";
 
