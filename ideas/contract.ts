@@ -67,6 +67,12 @@ export const Idea = obj({
 	claim: str(),
 	/** That session's name as it was then. */
 	claimedBy: str(),
+	/** Whether the session that recorded it is on the other machine; its task's; the one that claimed it. */
+	away: bool(),
+	taskAway: bool(),
+	claimAway: bool(),
+	/** Whether it goes to the other machine although it is for no repository. */
+	ticked: bool(),
 });
 export type Idea = Static<typeof Idea>;
 
@@ -97,6 +103,35 @@ export type Read = Static<typeof Read>;
 /** What an idea says. */
 export const Content = obj({ title: str(), text: str(), sources: arr(str()) });
 export type Content = Static<typeof Content>;
+
+/** An idea that changed on both machines: what the other one has. Its repositories go by their projects' names. */
+const Theirs = obj({ title: str(), text: str(), repos: arr(str()) });
+export const Conflict = obj({ idea: IdeaId, theirs: Theirs });
+export type Conflict = Static<typeof Conflict>;
+
+/** How this Pi syncs with the other one. */
+export const SyncStatus = obj({
+	/** `main` is asked, and `other` asks. */
+	side: oneOf("none", "main", "other"),
+	/** Whose repositories' ideas go, as `<host>/<owner>`. */
+	owners: arr(str()),
+	/** Main's, at the other machine. */
+	address: str(),
+	/** The other machine's name; `""` until they spoke. */
+	peer: str(),
+	lastAt: int(),
+	/** Why the last sync failed; `""`: it didn't. */
+	problem: str(),
+	/** How many ideas main didn't take: its own list has no such owner. */
+	refused: int(),
+});
+export type SyncStatus = Static<typeof SyncStatus>;
+
+/** An idea that would go to the other machine, as a person is asked about it. */
+export const Would = obj({ idea: IdeaId, title: str(), sources: arr(str()), by: str() });
+export type Would = Static<typeof Would>;
+
+const Owners = arr(str({ min: 1, max: 300 }), { max: 50 });
 
 /** What backs a suggestion: the part of an idea that is done, and the line of a clone's main branch that says so. */
 export const Evidence = obj({ part: str(), source: str(), path: str(), quote: str() });
@@ -183,6 +218,9 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		suggestions: arr(Suggestion),
 		/** The questions that wait for answers, the latest first. */
 		questions: arr(AskedOf),
+		sync: SyncStatus,
+		/** The ideas that changed on both machines. */
+		conflicts: arr(Conflict),
 	},
 	methods: {
 		add: method(obj(Draft), obj({ idea: IdeaId })),
@@ -205,8 +243,28 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 		answer: method(obj({ idea: IdeaId, answers: arr(str({ max: ANSWER_MAX }), { max: 10 }) })),
 		/** Asks nothing more about the idea until it changes. */
 		leaveRough: method(obj({ idea: IdeaId })),
-		/** Starts the idea's task, for the person who calls: only while it is still at `revision`. */
-		start: method(obj({ idea: IdeaId, revision: int() }), obj({ session: SessionId })),
+		/**
+		 * Starts the idea's task, for the person who calls: only while it is still at `revision`. `anyway`: also when the
+		 * other machine, which may have started it, can't be reached.
+		 */
+		start: method(obj({ idea: IdeaId, revision: int(), anyway: opt(bool()) }), obj({ session: SessionId })),
+		/** The ideas that would go to the other machine with `owners` listed, and the owners as they are kept. */
+		wouldShare: method(obj({ owners: Owners }), obj({ owners: arr(str()), ideas: arr(Would) })),
+		/** Lists `owners`, unless an idea would go that isn't in `seen`. */
+		share: method(obj({ owners: Owners, seen: arr(IdeaId, { max: 5000 }) })),
+		/** Lets another Pi sync with this one; the token it needs, told this once. */
+		letIn: method(obj({}), obj({ token: str() })),
+		/** Syncs with the Pi at `address`. */
+		connect: method(obj({ address: str({ max: 500 }), token: str({ max: 200 }) })),
+		/** Ends the sync. Both keep what they have. */
+		disconnect: method(obj({})),
+		syncNow: method(obj({})),
+		/** Whether an idea for no repository goes to the other machine. */
+		tick: method(obj({ idea: IdeaId, on: bool() })),
+		/** Writes what a person chose between two versions: this one at `revision`, and `theirs`. */
+		settle: method(obj({ idea: IdeaId, revision: int(), ...Draft, theirs: Theirs })),
+		/** For the calling agents: whether the other machine has yet to hear of their claim. */
+		unconfirmed: method(obj({ idea: IdeaId }), bool()),
 		/** Makes a session whose agent asks the caller about an idea and files it. The page sends its first message. */
 		chat: method(obj({ model: opt(ModelChoice) }), obj({ session: SessionId })),
 		/** Takes a chat off the list and archives its session. */
@@ -264,6 +322,16 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 				"questions",
 				"answer",
 				"leaveRough",
+				"sync",
+				"conflicts",
+				"wouldShare",
+				"share",
+				"letIn",
+				"connect",
+				"disconnect",
+				"syncNow",
+				"tick",
+				"settle",
 			],
 			atLeast: admin,
 		},
@@ -281,6 +349,7 @@ export const IdeasKind = ideasPlugin.thing("ideas", {
 				"chatting",
 				"claim",
 				"unclaim",
+				"unconfirmed",
 			],
 			atLeast: viewer,
 		},

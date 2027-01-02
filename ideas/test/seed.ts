@@ -5,6 +5,7 @@ import type { Seed, World } from "../../scripts/upgrade/world.ts";
 import { IdeasReview } from "../contract.server.ts";
 import { IdeasKind } from "../contract.ts";
 import { IdeasStore } from "../store.ts";
+import { IdeasSync } from "../sync.ts";
 
 /** Adds an idea named `title`, after finding the ideas `before`. */
 async function add(w: World, before: readonly string[], title: string): Promise<void> {
@@ -58,7 +59,60 @@ async function add(w: World, before: readonly string[], title: string): Promise<
 	});
 }
 
+/** Syncs as main, with a machine that has an idea of its own, and then as one that connects elsewhere. */
+async function sync(w: World, others: number): Promise<void> {
+	await w.vault();
+	await w.server.host.root(async (ctx) => {
+		const [sync, store] = [await ctx.get(IdeasSync, {}), await ctx.get(IdeasStore, {})];
+		const ticked = async () => (await store.known({}, ctx)).filter((idea) => idea.ticked).length;
+		assert.equal(await ticked(), others);
+		const { ideas } = await sync.would({ owners: ["github.com/ann"] }, ctx);
+		await sync.share({ owners: ["github.com/ann"], seen: ideas.map(({ idea }) => idea) }, ctx);
+		await sync.letIn({}, ctx);
+		const idea = {
+			idea: `other-${others}`,
+			title: `Other ${others}`,
+			text: "Do it.",
+			repos: [],
+			session: "",
+			by: "Ann",
+			recordedOn: "other" as const,
+			createdAt: 1,
+			state: "open" as const,
+			endedAt: 0,
+			task: "",
+			taskOn: "main" as const,
+			into: "",
+			rewritten: false,
+			edited: false,
+			claim: "",
+			claimedBy: "",
+			claimOn: "main" as const,
+		};
+		const asked = { since: 0, run: "", changes: [idea], leaving: [], conflicts: [] };
+		const { answered } = await sync.answer({ protocol: 1, name: "Other", asked }, ctx);
+		assert.deepEqual(answered.refused, []);
+		assert.equal(await ticked(), others + 1);
+		// Put away, so that what the next one counts as open is as before.
+		await store.end({ idea: idea.idea, as: "dropped" }, ctx);
+		await sync.connect({ address: "http://127.0.0.1:9", token: `ideas-${"x".repeat(43)}` }, ctx);
+	}, BACKGROUND_CONTEXT);
+}
+
 export default {
-	write: (w) => add(w, [], "First"),
-	check: (w) => add(w, ["First"], "Second"),
+	write: async (w) => {
+		await add(w, [], "First");
+		await sync(w, 0);
+	},
+	check: async (w) => {
+		await add(w, ["First"], "Second");
+		await sync(w, (await synced(w)) ? 1 : 0);
+	},
 } satisfies Seed;
+
+/** Whether `write` synced: it does since version 0.10.0. */
+const synced = (w: World) =>
+	w.server.host.root(
+		async (ctx) => (await (await ctx.get(IdeasStore, {})).known({}, ctx)).some(({ ticked }) => ticked),
+		BACKGROUND_CONTEXT,
+	);

@@ -36,7 +36,9 @@ import { IdeasReview } from "./contract.server.ts";
 import { DropRequest, EditRequest, IdeasHome, IdeasKind } from "./contract.ts";
 import { promptOf, revealed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
+import { isProject } from "./shared.ts";
 import { IdeasStore, refused, serveStore } from "./store.ts";
+import { IdeasSync, serveSync } from "./sync.ts";
 
 type ServerCtx = Ctx<PiRoamPrincipal>;
 
@@ -50,6 +52,9 @@ type Asked = {
 
 /** The sessions in which a person is telling an agent an idea, newest first. */
 const ChatsValue = ideasPlugin.thingValue(IdeasKind, "chats", { version: 1, schema: arr(SessionId), empty: [] });
+
+/** Names a start that the other machine holds an idea for. It is no session's id. */
+const START = "start:";
 
 export default defineFacet((host, self) => {
 	serveStore(host);
@@ -69,17 +74,28 @@ export default defineFacet((host, self) => {
 	const used = new Set<RequestId>();
 	/** The ideas whose task is being made: a second Start must not make another. */
 	const starting = new Set<string>();
+	/** The claims that the other machine hasn't heard of: it couldn't be reached. */
+	const unheard = new Set<string>();
+	serveSync(host, starting);
 
 	thingServer(host, IdeasKind, {
 		values: [ChatsValue],
 		implement: ({ thing, caller, self }) => {
 			const chats = ChatsValue.at(self, thing);
 			const store = self.get(IdeasStore, {});
+			const sync = self.get(IdeasSync, {});
+			/** `work`, which changes an idea: the other machine hears of it soon. */
+			const told = async <T>(work: Promise<T>): Promise<T> => {
+				const done = await work;
+				await sync.soon({}, BACKGROUND_CONTEXT);
+				return done;
+			};
 			const runtime = self.registry(ServerRuntime);
 			const open = () => self.liveQuery(store.rows.open, {}, { first: 500 });
 			const ended = () => self.liveQuery(store.rows.ended, {}, { first: 100 });
 			const waiting = () => self.liveQuery(store.suggestions.waiting, {}, { first: 100 });
 			const asked = () => self.liveQuery(store.questions.waiting, {}, { first: 100 });
+			const conflicts = () => self.liveQuery(store.conflicts.waiting, {}, { first: 200 });
 
 			const ownSession = (): SessionId => {
 				if (caller.kind !== "agent") throw forbidden("ideas: only a session's agents list and record this way");
@@ -98,12 +114,17 @@ export default defineFacet((host, self) => {
 					const things = await root.get(Things, {});
 					const gone: string[] = [];
 					for (const session of claimants) {
+						// A start that ended without its task, as when Pi stopped in the middle.
+						if (session.startsWith(START)) {
+							if (!starting.has(session.slice(START.length))) gone.push(session);
+							continue;
+						}
 						const [row] = await things.archivedOf({ workspaces: [session as SessionId] }, root);
 						if (row === undefined || row.archived) gone.push(session);
 					}
 					return gone;
 				}, BACKGROUND_CONTEXT);
-				if (sessions.length > 0) await store.lapse({ sessions }, BACKGROUND_CONTEXT);
+				if (sessions.length > 0) await told(store.lapse({ sessions }, BACKGROUND_CONTEXT));
 			};
 			/**
 			 * The `tasks` plugin as the caller may use it: with their own rights, never the server's. A person reaches it
@@ -121,11 +142,13 @@ export default defineFacet((host, self) => {
 			};
 			/**
 			 * The clones an agent means by `named`, each a clone's path or name, or its own task's checkout of one. Left
-			 * out: its task's, and `undefined` when it has no task.
+			 * out: its task's, and `undefined` when it has no task. `own`: what the idea has already, which may not be cloned
+			 * here.
 			 */
 			const clonesOf = async (
 				named: readonly string[] | undefined,
 				ctx: ServerCtx,
+				own: readonly string[] = [],
 			): Promise<string[] | undefined> => {
 				if (named?.length === 0) return [];
 				const tasks = await tasksFor("work", ctx);
@@ -133,10 +156,11 @@ export default defineFacet((host, self) => {
 				if (named === undefined) return task?.repos.map((repo) => repo.source);
 				const found = await tasks.repos({}, ctx);
 				return named.map((each) => {
-					const own = task?.repos.find((repo) =>
+					if (own.includes(each)) return each;
+					const checkout = task?.repos.find((repo) =>
 						[repo.source, repo.name, `${task.folder}/${repo.name}`].includes(each),
 					);
-					if (own !== undefined) return own.source;
+					if (checkout !== undefined) return checkout.source;
 					const byPath = found.find(({ path }) => path === each);
 					const byName = found.filter(({ name }) => name === each);
 					if (byPath !== undefined) return byPath.path;
@@ -148,8 +172,13 @@ export default defineFacet((host, self) => {
 					);
 				});
 			};
-			/** Refuses clones a person names that `tasks` doesn't know. */
-			const checkClones = async (sources: readonly string[], ctx: ServerCtx): Promise<void> => {
+			/** Refuses clones a person names that `tasks` doesn't know. `own`: what the idea has already. */
+			const checkClones = async (
+				named: readonly string[],
+				ctx: ServerCtx,
+				own: readonly string[] = [],
+			): Promise<void> => {
+				const sources = named.filter((source) => !(isProject(source) && own.includes(source)));
 				if (sources.length === 0) return;
 				const found = await (await tasksFor("manage", ctx)).repos({}, ctx);
 				const missing = sources.find((source) => !found.some(({ path }) => path === source));
@@ -182,13 +211,15 @@ export default defineFacet((host, self) => {
 				ctx: ServerCtx,
 			) => {
 				const session = ownSession();
-				const sources = repos === undefined ? undefined : await clonesOf(repos, ctx);
+				const now = repos === undefined ? [] : await store.read({ idea: args.idea }, ctx);
+				const sources = repos === undefined ? undefined : await clonesOf(repos, ctx, now[0]?.sources);
 				const change = {
 					...args,
 					...(prompt === undefined ? {} : { text: prompt }),
 					...(sources === undefined ? {} : { sources }),
 				};
-				return store.revise({ ...change, session, allowed, dry }, ctx);
+				const revised = store.revise({ ...change, session, allowed, dry }, ctx);
+				return dry ? revised : told(revised);
 			};
 
 			return {
@@ -197,43 +228,89 @@ export default defineFacet((host, self) => {
 				chats: () => chats.value,
 				suggestions: () => self.derive([waiting()], ([{ rows }]) => [...rows]),
 				questions: () => self.derive([asked()], ([{ rows }]) => [...rows]),
+				sync: () => sync.status,
+				conflicts: () => self.derive([conflicts()], ([{ rows }]) => [...rows]),
 
 				add: async (draft, ctx) => {
 					const { name } = person(ctx);
 					await checkClones(draft.sources, ctx);
-					return store.add({ draft, session: "", by: name }, ctx);
+					return told(store.add({ draft, session: "", by: name }, ctx));
 				},
 				edit: async ({ idea, revision, ...draft }, ctx) => {
 					person(ctx);
-					await checkClones(draft.sources, ctx);
-					return store.edit({ idea, revision, draft }, ctx);
+					const [now] = await store.read({ idea }, ctx);
+					await checkClones(draft.sources, ctx, now?.sources);
+					return told(store.edit({ idea, revision, draft }, ctx));
 				},
-				drop: ({ idea }, ctx) => store.end({ idea, as: "dropped" }, ctx),
-				markDone: ({ idea }, ctx) => store.end({ idea, as: "done" }, ctx),
-				restore: (args, ctx) => store.restore(args, ctx),
+				drop: ({ idea }, ctx) => told(store.end({ idea, as: "dropped" }, ctx)),
+				markDone: ({ idea }, ctx) => told(store.end({ idea, as: "done" }, ctx)),
+				restore: (args, ctx) => told(store.restore(args, ctx)),
 				claim: async ({ idea }, ctx) => {
 					const session = ownSession();
 					await prune();
 					const name = await sessionName(session, ctx);
 					// Its task is being made: the claim would be lost, and two would work on it.
 					if (starting.has(idea)) throw refused("This idea is starting already.");
-					return store.claim({ idea, session, name }, BACKGROUND_CONTEXT);
+					const asked = await sync.take({ idea, session, name, release: false }, BACKGROUND_CONTEXT);
+					await told(store.claim({ idea, session, name }, BACKGROUND_CONTEXT));
+					if (asked === "unanswered") unheard.add(idea);
+					else unheard.delete(idea);
+					return null;
 				},
 				unclaim: ({ idea }, ctx) => {
 					if (caller.kind !== "agent") person(ctx);
 					const session = caller.kind === "agent" ? caller.session : "";
-					return store.unclaim({ idea, session }, BACKGROUND_CONTEXT);
+					return told(store.unclaim({ idea, session }, BACKGROUND_CONTEXT));
 				},
 				prune: async () => {
 					await prune();
 					return null;
 				},
-				accept: (args, ctx) => store.accept(args, ctx),
+				accept: (args, ctx) => told(store.accept(args, ctx)),
 				decline: (args, ctx) => store.decline(args, ctx),
 				answer: (args, ctx) => store.answer(args, ctx),
 				leaveRough: (args, ctx) => store.leaveRough(args, ctx),
 
-				start: async ({ idea, revision }, ctx) => {
+				wouldShare: (args, ctx) => {
+					person(ctx);
+					return sync.would(args, BACKGROUND_CONTEXT);
+				},
+				share: (args, ctx) => {
+					person(ctx);
+					return sync.share(args, BACKGROUND_CONTEXT);
+				},
+				letIn: (_args, ctx) => {
+					person(ctx);
+					return sync.letIn({}, BACKGROUND_CONTEXT);
+				},
+				connect: (args, ctx) => {
+					person(ctx);
+					return sync.connect(args, BACKGROUND_CONTEXT);
+				},
+				disconnect: (_args, ctx) => {
+					person(ctx);
+					return sync.disconnect({}, BACKGROUND_CONTEXT);
+				},
+				syncNow: () => sync.now({}, BACKGROUND_CONTEXT),
+				tick: (args, ctx) => {
+					person(ctx);
+					return told(store.tick(args, ctx));
+				},
+				settle: async ({ idea, revision, title, text, sources, theirs }, ctx) => {
+					person(ctx);
+					const named = [...new Set(await sync.here({ repos: sources }, BACKGROUND_CONTEXT))];
+					const [now] = await store.read({ idea }, ctx);
+					await checkClones(named, ctx, [...(now?.sources ?? []), ...theirs.repos]);
+					const side = sync.status.value.side === "main" ? "main" : "other";
+					const draft = { title, text, sources: named };
+					return told(store.settle({ side, idea, revision, draft, theirs }, ctx));
+				},
+				unconfirmed: async ({ idea }) => {
+					ownSession();
+					return unheard.has(idea);
+				},
+
+				start: async ({ idea, revision, anyway = false }, ctx) => {
 					const principal = person(ctx);
 					if (starting.has(idea)) throw refused("This idea is starting already.");
 					starting.add(idea);
@@ -247,11 +324,33 @@ export default defineFacet((host, self) => {
 						if (found.claim !== "") {
 							throw refused(`${found.claimedBy} claimed this idea: release it before you start it.`);
 						}
-						const tasks = await tasksFor("manage", held);
 						const { title: name, sources } = found;
-						const { session } = await tasks.create({ name, prompt: promptOf(found), sources }, held);
-						await store.started({ idea, revision, task: session }, BACKGROUND_CONTEXT);
-						return { session };
+						const away = sources.find(isProject);
+						if (away !== undefined) throw refused(`${away} isn't cloned on this machine.`);
+						const tasks = await tasksFor("manage", held);
+						const lent = { idea, session: `${START}${idea}`, name: "A task that is starting" };
+						const asked = await sync.take({ ...lent, release: false }, BACKGROUND_CONTEXT);
+						if (asked === "unanswered" && !anyway) {
+							throw refused("The other machine gave no answer, and may have started this idea.");
+						}
+						try {
+							// What the other machine said meanwhile is what the person has to have read.
+							const [now] = await store.read({ idea }, BACKGROUND_CONTEXT);
+							if (now?.state !== "open" || now.revision !== revision) {
+								throw refused("This idea changed since you opened it.");
+							}
+							if (await store.conflicted({ idea }, BACKGROUND_CONTEXT)) {
+								throw refused("This idea has two versions: choose one first.");
+							}
+							const { session } = await tasks.create({ name, prompt: promptOf(found), sources }, held);
+							await told(store.started({ idea, revision, task: session }, BACKGROUND_CONTEXT));
+							return { session };
+						} catch (error) {
+							if (asked === "lent") {
+								await sync.take({ ...lent, release: true }, BACKGROUND_CONTEXT).catch(() => undefined);
+							}
+							throw error;
+						}
 					};
 					return runtime.value.host
 						.root(make, BACKGROUND_CONTEXT, { principal })
@@ -320,7 +419,7 @@ export default defineFacet((host, self) => {
 					const session = ownSession();
 					const sources = (await clonesOf(repos, ctx)) ?? [];
 					const by = await sessionName(session, ctx);
-					const { idea } = await store.add({ draft: { title, text: prompt, sources }, session, by }, ctx);
+					const { idea } = await told(store.add({ draft: { title, text: prompt, sources }, session, by }, ctx));
 					return { idea, title: title.trim() };
 				},
 				read: async ({ idea }) => {
@@ -361,7 +460,7 @@ export default defineFacet((host, self) => {
 				},
 				dropAllowed: async ({ request, as, ideas }, ctx) => {
 					await checkAllowed(request as RequestId, DropRequest.name, ctx);
-					await store.endAll({ as, ideas }, BACKGROUND_CONTEXT);
+					await told(store.endAll({ as, ideas }, BACKGROUND_CONTEXT));
 					return null;
 				},
 			};

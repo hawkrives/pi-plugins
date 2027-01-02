@@ -76,6 +76,8 @@ test("an idea changed before version 2 counts as edited by a person", async () =
 			assert.deepEqual([read!.into, read!.rewritten], ["", false]);
 			// Version 4: nobody had claimed it.
 			assert.deepEqual([read!.claim, read!.claimedBy], ["", ""]);
+			// Version 5: all of it was of this machine, and nobody had said that it goes to another.
+			assert.deepEqual([read!.away, read!.taskAway, read!.claimAway, read!.ticked], [false, false, false, false]);
 		});
 	} finally {
 		await rm(dir, { recursive: true, force: true });

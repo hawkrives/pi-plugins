@@ -7,6 +7,7 @@ import { CodingApp } from "@earendil-works/pi-roam/v1/coding";
 import {
 	type AppProps,
 	appView,
+	CheckRow,
 	ErrorLine,
 	homePath,
 	navigate,
@@ -52,9 +53,11 @@ import { ARM_AFTER, place, problem, promptOf, revealed, trimmed } from "./own.ts
 import { ideasPlugin } from "./plugin.ts";
 import { Questions } from "./questions.tsx";
 import { type At, ideasRoute, LIST } from "./route.ts";
+import { isProject } from "./shared.ts";
 import { Suggestions } from "./suggestions.tsx";
+import { Conflicts, NO_DRAFT, SyncLine, SyncSettings, usePeer, useSyncNow } from "./sync.tsx";
 
-const READ = ["open", "ended", "chats", "suggestions", "questions"] as const;
+const READ = ["open", "ended", "chats", "suggestions", "questions", "sync", "conflicts"] as const;
 const TASKS_READ = [] as const;
 const HOME_READ = ["thing"] as const;
 const CHAT_READ = ["info"] as const;
@@ -264,7 +267,10 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 	/** Kept here, not in the sheet: a window that changes its width draws the sheet anew. */
 	const [added, setAdded] = useState(BLANK);
 	const [edited, setEdited] = useState(BLANK);
+	const [syncing, setSyncing] = useState(NO_DRAFT);
 	const heading = useRef<HTMLDivElement>(null);
+	useSyncNow(held);
+	const peer = usePeer(held);
 	const { open, ended, chats } = held.data;
 	// A claim ends with its session: those that ended since someone last looked go now.
 	usePrune(held, true);
@@ -277,7 +283,7 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 	const recent = open.filter((idea) => now - idea.createdAt <= OLD_AFTER);
 	const idea = shown === "new" ? undefined : [...open, ...ended].find((each) => each.idea === shown.idea);
 	const rows = (ideas: readonly Idea[]) => (
-		<Grouped ideas={ideas} onShow={(each) => show({ idea: each.idea, editing: false })} />
+		<Grouped ideas={ideas} peer={peer} onShow={(each) => show({ idea: each.idea, editing: false })} />
 	);
 	const at = route.value;
 	const before = useRef(at.kind);
@@ -357,13 +363,19 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 			<div ref={heading} tabIndex={-1}>
 				<TitleRow
 					actions={
-						<Button data-ideas-add onClick={() => route.go({ kind: "new" })}>
-							{t("add")}
-						</Button>
+						<Stack direction="row" gap="small">
+							<Button data-ideas-sync hierarchy="tertiary" onClick={() => sheet.open("sync")}>
+								{t("sync")}
+							</Button>
+							<Button data-ideas-add onClick={() => route.go({ kind: "new" })}>
+								{t("add")}
+							</Button>
+						</Stack>
 					}
 					level={1}
 					name={t("title")}
 				/>
+				<SyncLine held={held} />
 			</div>
 			{chats.length === 0 ? null : (
 				<Stack align="stretch" data-ideas-chats gap="xSmall">
@@ -375,6 +387,7 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 					</RowList>
 				</Stack>
 			)}
+			<Conflicts heading={heading} held={held} />
 			<Suggestions heading={heading} held={held} />
 			<Questions heading={heading} held={held} />
 			{open.length === 0 ? <Secondary>{t("none")}</Secondary> : null}
@@ -390,12 +403,29 @@ function Ideas({ held, tasks, route }: { readonly held: Held; readonly tasks: Ta
 					<summary>{t("ended", ended.length)}</summary>
 					<RowList>
 						{ended.map((each) => (
-							<Row idea={each} key={each.idea} onShow={() => show({ idea: each.idea, editing: false })} />
+							<Row
+								idea={each}
+								key={each.idea}
+								peer={peer}
+								onShow={() => show({ idea: each.idea, editing: false })}
+							/>
 						))}
 					</RowList>
 				</details>
 			)}
 			{ideaSheet}
+			{sheet.isOpen("sync") ? (
+				<SheetFrame
+					onClose={() => {
+						// The token is told once.
+						setSyncing((now) => ({ ...now, made: "", would: undefined }));
+						sheet.close();
+					}}
+					title={t("syncTitle")}
+				>
+					<SyncSettings draft={syncing} held={held} onDraft={setSyncing} />
+				</SheetFrame>
+			) : null}
 		</PageColumn>
 	);
 }
@@ -412,7 +442,15 @@ function ChatRow({ session, onShow }: { readonly session: SessionId; readonly on
 const day = (at: number, locale: string | undefined) => new Date(at).toLocaleDateString(locale);
 
 /** Ideas under the clone each is for, by path, then those for several and for none; newest first within one. */
-function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly onShow: (idea: Idea) => void }) {
+function Grouped({
+	ideas,
+	peer,
+	onShow,
+}: {
+	readonly ideas: readonly Idea[];
+	readonly peer: string;
+	readonly onShow: (idea: Idea) => void;
+}) {
 	const { t } = useMessages(messages);
 	const groups = new Map<string, Idea[]>();
 	const rank = ({ sources }: Idea) => (sources.length === 1 ? 0 : sources.length > 1 ? 1 : 2);
@@ -432,7 +470,7 @@ function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly 
 					</Heading>
 					<RowList>
 						{each.map((idea) => (
-							<Row idea={idea} key={idea.idea} onShow={() => onShow(idea)} />
+							<Row idea={idea} key={idea.idea} onShow={() => onShow(idea)} peer={peer} />
 						))}
 					</RowList>
 				</Stack>
@@ -441,10 +479,11 @@ function Grouped({ ideas, onShow }: { readonly ideas: readonly Idea[]; readonly 
 	);
 }
 
-function Row({ idea, onShow }: { readonly idea: Idea; readonly onShow: () => void }) {
+function Row({ idea, peer, onShow }: { readonly idea: Idea; readonly peer: string; readonly onShow: () => void }) {
 	const { t, locale } = useMessages(messages);
-	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
-	const claim = idea.claim === "" ? "" : ` · ${t("claimed", revealed(idea.claimedBy))}`;
+	const on = (away: boolean) => (away ? ` ${t("onPeer", peer)}` : "");
+	const who = `${t(idea.session === "" ? "you" : "agent", revealed(idea.by))}${on(idea.away)}`;
+	const claim = idea.claim === "" ? "" : ` · ${t("claimed", revealed(idea.claimedBy))}${on(idea.claimAway)}`;
 	const state = idea.state === "open" ? claim : ` · ${t(idea.state)}`;
 	return (
 		<ValueRow
@@ -480,17 +519,20 @@ function One({
 	const [seen, setSeen] = useState(idea.revision);
 	const [armed, setArmed] = useState(false);
 	const [starting, setStarting] = useState(false);
+	/** Whether the last Start was refused. */
+	const [failed, setFailed] = useState(false);
 	useEffect(() => {
 		const timer = setTimeout(() => setArmed(true), ARM_AFTER);
 		return () => clearTimeout(timer);
 	}, []);
 	const changed = idea.revision !== seen;
-	const start = async () => {
+	const start = async (anyway: boolean) => {
 		// The first tap on a changed idea only says that the new one has been read.
 		if (changed) return setSeen(idea.revision);
 		setStarting(true);
-		const result = await action.run((ctx) => manage!.start({ idea: idea.idea, revision: seen }, ctx));
+		const result = await action.run((ctx) => manage!.start({ idea: idea.idea, revision: seen, anyway }, ctx));
 		setStarting(false);
+		setFailed(result.kind !== "done");
 		if (result.kind === "done") links.open({ kind: "workspace", workspace: result.value.session }, IN_CODING);
 	};
 	const drop = async () => {
@@ -517,7 +559,14 @@ function One({
 	}, [released, idea.claim]);
 	const prompt = promptOf(idea);
 	const shown = revealed(prompt);
-	const who = t(idea.session === "" ? "you" : "agent", revealed(idea.by));
+	const peer = usePeer(held);
+	const where = idea.away ? ` ${t("onPeer", peer)}` : "";
+	const who = `${t(idea.session === "" ? "you" : "agent", revealed(idea.by))}${where}`;
+	const { side, problem: unsynced } = held.data.sync;
+	const cloned = !idea.sources.some(isProject);
+	const clash = held.data.conflicts.some((each) => each.idea === idea.idea);
+	/** The other machine gave no answer, and the person was told. */
+	const alone = failed && unsynced !== "" && side === "other";
 	return (
 		<Stack align="stretch" data-ideas-one gap="medium">
 			<div>
@@ -537,11 +586,44 @@ function One({
 			{shown === prompt ? null : <Secondary>{t("escaped")}</Secondary>}
 			{changed ? <ErrorLine text={t("changed")} /> : null}
 			{idea.claim === "" ? null : <Claim held={held} idea={idea} onRelease={release} pending={action.pending} />}
+			{idea.state !== "open" ? null : clash ? (
+				<Secondary>{t("chooseFirst")}</Secondary>
+			) : cloned ? null : (
+				<Secondary>{t("notCloned")}</Secondary>
+			)}
+			{idea.sources.length > 0 || side === "none" || manage === undefined ? null : (
+				<RowList>
+					<CheckRow
+						checked={idea.ticked}
+						data={{ "data-ideas-tick": "" }}
+						description={t("tickHint")}
+						disabled={action.pending}
+						label={t("tick")}
+						onChange={(on) => void action.run((ctx) => manage.tick({ idea: idea.idea, on }, ctx))}
+					/>
+				</RowList>
+			)}
 			{manage === undefined ? null : idea.state === "open" ? (
 				<Stack direction="row" gap="small" wrap="wrap">
-					{idea.claim === "" ? (
-						<Button data-ideas-start disabled={!armed} onClick={start} pending={action.pending} ref={startButton}>
+					{idea.claim === "" && cloned && !clash ? (
+						<Button
+							data-ideas-start
+							disabled={!armed}
+							onClick={() => start(false)}
+							pending={action.pending}
+							ref={startButton}
+						>
 							{t("start")}
+						</Button>
+					) : null}
+					{idea.claim === "" && cloned && !clash && alone ? (
+						<Button
+							data-ideas-start-anyway
+							disabled={action.pending}
+							hierarchy="secondary"
+							onClick={() => start(true)}
+						>
+							{t("startAnyway")}
 						</Button>
 					) : null}
 					<Button data-ideas-edit disabled={action.pending} hierarchy="secondary" onClick={onEdit}>
@@ -564,7 +646,7 @@ function One({
 							{t("markDone")}
 						</Button>
 					) : null}
-					{idea.task === "" ? null : (
+					{idea.task === "" || idea.taskAway ? null : (
 						<Button
 							hierarchy="tertiary"
 							onClick={() => links.open({ kind: "workspace", workspace: idea.task as never }, IN_CODING)}
@@ -610,13 +692,16 @@ function Claim({
 	const claimant = useWorkspace(session, CHAT_READ);
 	// An archived or removed session can't be read; the server says whether that is why.
 	const unread = claimant.kind === "unavailable" || claimant.kind === "failed";
-	usePrune(held, unread);
+	const peer = usePeer(held);
+	usePrune(held, unread && !idea.claimAway);
 	return (
 		<Stack align="stretch" data-ideas-claim gap="small">
-			<Secondary>{t("claimed", revealed(idea.claimedBy))}</Secondary>
+			<Secondary>
+				{`${t("claimed", revealed(idea.claimedBy))}${idea.claimAway ? ` ${t("onPeer", peer)}` : ""}`}
+			</Secondary>
 			<Secondary>{t("claimedHint")}</Secondary>
 			<Stack direction="row" gap="small" wrap="wrap">
-				{unread ? null : (
+				{unread || idea.claimAway ? null : (
 					<Button
 						data-ideas-open-claim
 						hierarchy="secondary"

@@ -40,6 +40,37 @@ A list of proposed work. Agents add to it without asking; only you start an idea
   edited. A session changes the ideas it recorded without asking, until you edit one. Any other edit waits for you, and
   shows each changed part as it is and as it would be. Ideas changed before version 0.2.0 count as edited by you.
 
+## Sync with another machine
+
+Two Pis can share their ideas, each with a copy of its own, so that the page works while the other one is away. **Sync**
+on the Ideas page sets it up:
+
+1. On the Pi that the other can reach, **Make a token**. This one holds the reference copy.
+2. On the other, **Connect** with that Pi's address (https) and the token. Only this one makes connections: as it starts,
+   shortly after a change, when you open the page, and every minute.
+3. On both, list the **owners that sync**, such as `github.com/name`. You see which ideas go before any does.
+
+- **What goes**: an idea whose every repository belongs to a listed owner, by its clone's `origin` remote. Each Pi keeps
+  to its own list, in what it sends and in what it takes. An idea for no repository stays, unless you tick **Sync this
+  idea**. Suggestions, questions and open chats stay where they are.
+- **What is not checked**: the text. An agent that quotes one owner's code in an idea for another's repository sends it
+  there. The name of the session that recorded or claimed an idea goes along too.
+- **Repositories** go by their project's name, never by a path. An idea whose repository isn't cloned here can be read
+  and edited, and not started.
+- **Both changed it**: changes to different parts are joined. When both changed the title, the text or the repositories,
+  each machine keeps its own, and **Changed on both machines** asks you to choose, on either one. Started wins over
+  ended, and ended over open; else the reference copy's state and claim stay.
+- **Start and claim** ask the Pi with the reference copy first. Without an answer, Start offers **Start anyway**, and an
+  agent is told that its claim isn't confirmed. Both machines may then work on one idea.
+- **Moved to another owner**, an idea leaves the other machine, unless it was changed there since. An owner you take off
+  the list takes nothing away: both keep what they have, and it stops syncing.
+- **The token** lets the other Pi read and change the ideas that sync, and nothing else. It is shown once. This Pi keeps
+  only its hash, and the other one keeps it encrypted with its vault's key. **New token** ends the old one.
+
+Both Pis need the same version of this protocol: when they don't, the page says to update them.
+
+## Limits
+
 It is a check on what agents do through their tools, not a lock: an agent with a shell on the machine Pi runs on has
 whatever that shell gives it.
 

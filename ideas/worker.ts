@@ -3,6 +3,7 @@
 
 import {
 	arr,
+	bool,
 	type Context,
 	type Ctx,
 	defineFacet,
@@ -169,13 +170,18 @@ function claim(here: Here) {
 		description:
 			"Claims an open idea for this session, when the person asks you to work on it: it shows as yours, no other " +
 			"session can claim it, and it isn't started as a task. Not for an idea nobody asked you to work on. It is " +
-			"refused while another session has it. It ends when the idea is done or dropped, or this session is archived.",
+			"refused while another session has it. It ends when the idea is done or dropped, or this session is archived. " +
+			"`unconfirmed`: the person's other machine gave no answer, and may be working on it too: tell the person.",
 		parameters: obj({ idea: IdeaId }),
-		structuredOutputSchema: obj({ idea: IdeaId }),
+		structuredOutputSchema: obj({ idea: IdeaId, unconfirmed: bool() }),
 		replay: "safe",
 		execute: async (args, _api, context) => {
-			await chord(async (ctx) => (await work(here, ctx)).claim(args, ctx), context);
-			return answered(args);
+			const unconfirmed = await chord(async (ctx) => {
+				const granted = await work(here, ctx);
+				await granted.claim(args, ctx);
+				return granted.unconfirmed(args, ctx);
+			}, context);
+			return answered({ ...args, unconfirmed });
 		},
 	});
 }

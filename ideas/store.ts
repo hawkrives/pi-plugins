@@ -19,6 +19,7 @@ import {
 	queries,
 	query,
 	type RowOf,
+	type Static,
 	str,
 	type Tx,
 	uuidv7,
@@ -26,6 +27,7 @@ import {
 import { AskedIdea, Question, ROUNDS, Suggested, Taken } from "./contract.server.ts";
 import {
 	AskedOf,
+	Conflict,
 	Content,
 	EndedAs,
 	Evidence,
@@ -37,6 +39,22 @@ import {
 } from "./contract.ts";
 import { problem, revealed, titleKey, trimmed } from "./own.ts";
 import { ideasPlugin } from "./plugin.ts";
+import { Side, Words } from "./shared.ts";
+import {
+	type Access,
+	Answered,
+	Asked,
+	answer,
+	ask,
+	lend,
+	Synced,
+	type SyncedRow,
+	settle,
+	sharedNow,
+	Terms,
+	Told,
+	take,
+} from "./synced.ts";
 
 /** A refusal whose words people and agents read. */
 export function refused(words: string) {
@@ -76,14 +94,32 @@ const RowsV3 = evolveTable(RowsV2, (t) =>
 );
 
 /** Version 4: the session that claimed the idea, and its name then. */
-const Rows = evolveTable(RowsV3, (t) => t.add("claim", str({ default: "" })).add("claimedBy", str({ default: "" })));
+export const RowsV4 = evolveTable(RowsV3, (t) =>
+	t.add("claim", str({ default: "" })).add("claimedBy", str({ default: "" })),
+);
 
-type Row = RowOf<typeof columns> & {
+/**
+ * Version 5: whether the session that recorded it, its task's and the one that claimed it are on the other machine, and
+ * whether a person said that it goes there although it is for no repository.
+ */
+const Rows = evolveTable(RowsV4, (t) =>
+	t
+		.add("away", bool({ default: false }))
+		.add("taskAway", bool({ default: false }))
+		.add("claimAway", bool({ default: false }))
+		.add("ticked", bool({ default: false })),
+);
+
+export type Row = RowOf<typeof columns> & {
 	readonly edited: boolean;
 	readonly into: string;
 	readonly rewritten: boolean;
 	readonly claim: string;
 	readonly claimedBy: string;
+	readonly away: boolean;
+	readonly taskAway: boolean;
+	readonly claimAway: boolean;
+	readonly ticked: boolean;
 };
 
 /** What waits for a person, and what they turned down. Both go when one of their ideas changes. */
@@ -167,7 +203,7 @@ export const IdeasStore = ideasPlugin.local("store", {
 		claim: method(obj({ idea: IdeaId, session: str(), name: str() })),
 		/** Ends the claim on an idea; `session`: only its own, and `""`: any. */
 		unclaim: method(obj({ idea: IdeaId, session: str() })),
-		/** The sessions that claim an open idea. */
+		/** This machine's sessions that claim an open idea. */
 		claimants: method(obj({}), arr(str())),
 		/** Ends every claim of `sessions`. */
 		lapse: method(obj({ sessions: arr(str()) })),
@@ -184,6 +220,28 @@ export const IdeasStore = ideasPlugin.local("store", {
 		decline: method(obj({ suggestion: IdeaId })),
 		/** Takes the idea off the list as started, unless it is no longer open at `revision`. */
 		started: method(obj({ idea: IdeaId, revision: int(), task: str() })),
+		/** Whether the idea goes to the other machine although it is for no repository. */
+		tick: method(obj({ idea: IdeaId, on: bool() })),
+		/** Every path of a clone that an idea names. */
+		sources: method(obj({}), arr(str())),
+		/** The ideas that go to the other machine on these terms. */
+		shared: method(obj({ terms: Terms }), arr(Idea)),
+		/** At main: the other machine's changes for this one's. `run` names main's count. */
+		answerOther: method(obj({ terms: Terms, run: str(), asked: Asked }), Answered),
+		/** At the other machine: what main has to be told, but for the ideas it refused already. */
+		askMain: method(obj({ terms: Terms, skip: arr(str()) }), Told),
+		/** At the other machine: takes main's answer, after telling it that `told` leave. */
+		takeAnswer: method(obj({ terms: Terms, answered: Answered, told: arr(str()) })),
+		/** At main: claims an idea for the other machine's `session`; why not, or `""`. */
+		lend: method(
+			obj({ terms: Terms, idea: IdeaId, since: int(), session: str(), name: str(), starting: bool() }),
+			str(),
+		),
+		conflicts: queries(Conflict, { waiting: obj({}) }),
+		/** Whether a person has yet to choose between two versions of it. */
+		conflicted: method(obj({ idea: IdeaId }), bool()),
+		/** Writes what a person chose between two versions: at `revision` here, and `theirs` there. */
+		settle: method(obj({ side: Side, idea: IdeaId, revision: int(), draft: Content, theirs: Words })),
 	},
 });
 
@@ -193,6 +251,11 @@ function idea({ key: _key, edited: _edited, state, sources, ...row }: Row): Idea
 }
 
 const inState = (state: Idea["state"]) => query(Rows).where((row) => eq(row.state, state));
+
+const termsOf = ({ side, ...terms }: Static<typeof Terms>): Parameters<typeof sharedNow>[1] => ({
+	...terms,
+	side: side === "main" ? "main" : "other",
+});
 
 /** The draft as it is kept; refused when it can't be an idea. */
 function checked(draft: Content) {
@@ -208,6 +271,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		const rows = self.table(Rows);
 		const suggestions = self.table(Suggestions);
 		const questions = self.table(Questions);
+		const synced = self.table(Synced);
 		const allQuestions = async (tx: Tx) => {
 			const found = [];
 			for await (const row of tx.rows(questions, query(Questions))) found.push(row);
@@ -221,7 +285,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 		/** Writes a change of an idea. What was suggested of it no longer fits. */
 		const change = async (tx: Tx, row: Row, next: Partial<Omit<Row, "idea" | "revision">>, worked = false) => {
 			// A claim ends with the idea: it is only for work that is still to do.
-			const ends = next.state !== undefined ? { claim: "", claimedBy: "" } : {};
+			const ends = next.state !== undefined ? { claim: "", claimedBy: "", claimAway: false } : {};
 			tx.update(rows, { idea: row.idea }, { ...next, ...ends, revision: row.revision + 1 });
 			for (const { suggestion, ideas } of await allSuggestions(tx)) {
 				if (ideas.includes(row.idea)) tx.delete(suggestions, { suggestion });
@@ -229,6 +293,36 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 			// Answers that were worked in are why it changes: it isn't asked about again.
 			const asked = await tx.get(questions, { idea: row.idea });
 			if (asked !== undefined && !(worked && asked.state === "settled")) tx.delete(questions, { idea: row.idea });
+		};
+		const gone = async (tx: Tx, id: string) => {
+			tx.delete(rows, { idea: id });
+			tx.delete(questions, { idea: id });
+			for (const { suggestion, ideas } of await allSuggestions(tx)) {
+				if (ideas.includes(id)) tx.delete(suggestions, { suggestion });
+			}
+		};
+		/** What an exchange with the other machine reads and writes in one commit. */
+		const access = async (tx: Tx): Promise<Access> => {
+			const known: SyncedRow[] = [];
+			for await (const row of tx.rows(synced, query(Synced))) known.push(row);
+			return {
+				rows: await all(tx, query(Rows)),
+				synced: known,
+				add: (row) => tx.put(rows, { ...row, sources: [...row.sources] }),
+				change: (row, next) => change(tx, row, next),
+				touch: (id, { sources, ...next }) =>
+					tx.update(rows, { idea: id }, { ...next, ...(sources === undefined ? {} : { sources: [...sources] }) }),
+				remove: (id) => gone(tx, id),
+				note: ({ agreed, sent, theirs, settled, ...row }) =>
+					tx.put(synced, {
+						...row,
+						agreed: [...agreed],
+						sent: [...sent],
+						theirs: [...theirs],
+						settled: [...settled],
+					}),
+				forget: (id) => tx.delete(synced, { idea: id }),
+			};
 		};
 		const all = async (tx: Tx, where: ReturnType<typeof inState>) => {
 			const found: Row[] = [];
@@ -363,6 +457,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						"rewritten",
 						"claim",
 						"claimedBy",
+						"away",
+						"taskAway",
+						"claimAway",
+						"ticked",
 					],
 				},
 				{
@@ -424,6 +522,10 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 						rewritten: false,
 						claim: "",
 						claimedBy: "",
+						away: false,
+						taskAway: false,
+						claimAway: false,
+						ticked: false,
 					});
 					return { idea: id };
 				}, ctx),
@@ -469,7 +571,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					const row = await rowOf(tx, id);
 					if (row.state === "open") return null;
 					await free(tx, row.key, id);
-					await change(tx, row, { state: "open", endedAt: 0, task: "", into: "" });
+					await change(tx, row, { state: "open", endedAt: 0, task: "", taskAway: false, into: "" });
 					return null;
 				}, ctx),
 			// A claim says who works on the idea, not what the idea is: its revision and what is suggested stay.
@@ -480,7 +582,7 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (row.claim !== "" && row.claim !== session) {
 						throw refused(`${row.claimedBy} has claimed this idea already.`);
 					}
-					tx.update(rows, { idea: id }, { claim: session, claimedBy: name });
+					tx.update(rows, { idea: id }, { claim: session, claimedBy: name, claimAway: false });
 					return null;
 				}, ctx),
 			unclaim: ({ idea: id, session }, ctx) =>
@@ -489,18 +591,19 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 					if (session !== "" && row.claim !== "" && row.claim !== session) {
 						throw refused(`${row.claimedBy} has claimed this idea, so only it or a person releases it.`);
 					}
-					tx.update(rows, { idea: id }, { claim: "", claimedBy: "" });
+					tx.update(rows, { idea: id }, { claim: "", claimedBy: "", claimAway: false });
 					return null;
 				}, ctx),
 			claimants: (_args, ctx) =>
 				self.tx(async (tx) => {
 					const open = await all(tx, inState("open"));
-					return [...new Set(open.flatMap(({ claim }) => (claim === "" ? [] : [claim])))];
+					return [...new Set(open.flatMap(({ claim, claimAway }) => (claim === "" || claimAway ? [] : [claim])))];
 				}, ctx),
 			lapse: ({ sessions }, ctx) =>
 				self.tx(async (tx) => {
 					for (const row of await all(tx, inState("open"))) {
-						if (sessions.includes(row.claim)) tx.update(rows, { idea: row.idea }, { claim: "", claimedBy: "" });
+						if (!row.claimAway && sessions.includes(row.claim))
+							tx.update(rows, { idea: row.idea }, { claim: "", claimedBy: "" });
 					}
 					return null;
 				}, ctx),
@@ -648,7 +751,48 @@ export function serveStore(host: FacetHost<PiRoamPrincipal>): void {
 				self.tx(async (tx) => {
 					const row = await tx.get(rows, { idea: id });
 					if (row?.state !== "open" || row.revision !== revision) return null;
-					await change(tx, row, { state: "started", endedAt: epochNow(), task });
+					await change(tx, row, { state: "started", endedAt: epochNow(), task, taskAway: false });
+					return null;
+				}, ctx),
+			tick: ({ idea: id, on }, ctx) =>
+				self.tx(async (tx) => {
+					await rowOf(tx, id);
+					tx.update(rows, { idea: id }, { ticked: on });
+					return null;
+				}, ctx),
+			sources: (_args, ctx) =>
+				self.tx(async (tx) => [...new Set((await all(tx, query(Rows))).flatMap(({ sources }) => sources))], ctx),
+			shared: ({ terms }, ctx) =>
+				self.tx(async (tx) => {
+					const lent = await access(tx);
+					const which = sharedNow(lent, termsOf(terms));
+					return lent.rows.filter((row) => which.includes(row.idea)).map(idea);
+				}, ctx),
+			answerOther: ({ terms, run, asked }, ctx) =>
+				self.tx(async (tx) => answer(await access(tx), termsOf(terms), run, asked), ctx),
+			askMain: ({ terms, skip }, ctx) => self.tx(async (tx) => ask(await access(tx), termsOf(terms), skip), ctx),
+			takeAnswer: ({ terms, answered, told }, ctx) =>
+				self.tx(async (tx) => {
+					await take(await access(tx), termsOf(terms), answered, told);
+					return null;
+				}, ctx),
+			lend: ({ terms, starting, ...asked }, ctx) =>
+				self.tx(async (tx) => lend(await access(tx), termsOf(terms), asked, starting), ctx),
+			conflicts: self.queries(
+				synced,
+				{ map: ({ idea: id, theirs }): Conflict => ({ idea: id, theirs: theirs[0]! }), reads: ["idea", "theirs"] },
+				{ waiting: (_args: Record<never, never>) => query(Synced).where((row) => eq(row.conflict, true)) },
+			),
+			conflicted: ({ idea: id }, ctx) =>
+				self.tx(async (tx) => (await tx.get(synced, { idea: id }))?.conflict === true, ctx),
+			settle: ({ side, idea: id, revision, draft, theirs }, ctx) =>
+				self.tx(async (tx) => {
+					const row = await rowOf(tx, id);
+					if (row.revision !== revision || !settle(await access(tx), side, id, theirs)) {
+						throw refused("One of the versions changed since you opened them. Read them again.");
+					}
+					const made = checked(draft);
+					await change(tx, row, { ...made, edited: true });
 					return null;
 				}, ctx),
 		};
