@@ -21,19 +21,21 @@ import {
 	withTicks,
 } from "@earendil-works/pi-roam/v1";
 import { conversationKey } from "@earendil-works/pi-roam/v1/harness";
+import { ModelProvider } from "@earendil-works/pi-roam/v1/providers";
 import { AgentKind } from "@earendil-works/pi-roam/v1/sessions";
 import { chord } from "@earendil-works/pi-roam/v1/worker";
 import {
 	answered,
 	defineTool,
+	type InterfaceHeld,
 	inEffectAt,
-	type OpenHarness,
 	SessionHarness,
 	type SessionObjects,
 	thingHarness,
 	thingTools,
 } from "@earendil-works/pi-roam/v1/worker/harness";
 import { AutocompactDefaultsKind } from "./contract.ts";
+import { LastRequests, type PromptCache } from "./last-requests.ts";
 import { autocompactPlugin } from "./plugin.ts";
 import {
 	type AutocompactDefaults,
@@ -93,55 +95,72 @@ const SetOutput = obj({
 	source: str(),
 });
 
+/** What is assumed of a provider the session no longer holds. */
+const NO_CACHE: PromptCache = { retention: "short", warm: false };
+
 export default defineFacet((host, self) => {
-	let harness: OpenHarness | undefined;
-	contribute(host, autocompactPlugin.id("harness"), (part) => {
-		part.on(part.registry(SessionHarness), (snap) => {
-			harness = snap.kind === "value" ? snap.value : undefined;
-		});
-	});
-	const summaries = summaryHooks({ harness: () => (harness?.closing === false ? harness.durable : undefined) });
 	let sessionObjs: { readonly here: Here; readonly agent: AgentObj } | undefined;
 
-	// Sync workspace/global defaults onto a conversation if it has no explicit compaction setting yet,
-	// and write the summaries of its compactions.
-	thingHarness(self, AutocompactDefaultsKind, () => {
-		const seeded = new Set<string>();
-		const generationHandlers: Partial<GenerationHooks> = {
-			beforeRequest: async (_request, api, context) => {
-				if (sessionObjs === undefined) return undefined;
-				const { here, agent: agentObj } = sessionObjs;
-				const convKey = conversationKey(api.conversationId);
-				if (seeded.has(convKey)) return undefined;
-				seeded.add(convKey);
-				await chord(async (ctx) => {
-					const rows = (await until(agentObj.settings, () => true, ctx)).rows;
-					const own = rows.find((row) => row.conversation === convKey);
-					if (own?.compaction !== undefined) return;
-					const defaults = await readDefaults(here, ctx).catch(() => undefined);
-					if (defaults === undefined || Object.keys(defaults).length === 0) return;
-					const agent = await api.agent(context);
-					const activeKey =
-						agent.model === undefined ? undefined : `${agent.model.provider}/${agent.model.modelId}`;
-					const compaction = defaultsToCompactionSettings(
-						defaults,
-						(key) => {
-							const slash = key.indexOf("/");
-							if (slash === -1) return undefined;
-							return api.models.getModel(key.slice(0, slash), key.slice(slash + 1))?.contextWindow;
-						},
-						activeKey,
-					);
-					if (Object.keys(compaction).length === 0) return;
-					const agentThing = await sessionAgent(here, ctx).catch(() => undefined);
-					await agentThing?.setCompaction({ conversation: convKey, compaction }, ctx).catch(() => undefined);
-				}, context).catch(() => undefined);
-				return undefined;
-			},
-		};
-		return {
-			hooks: [{ task: "pi.generation", handlers: generationHandlers }, ...summaries],
-		};
+	contribute(host, autocompactPlugin.id("worker"), (part) => {
+		const open = part.registry(SessionHarness);
+		const harness = () => (open.value?.closing === false ? open.value.durable : undefined);
+		let providers: readonly InterfaceHeld<typeof ModelProvider>[] = [];
+		thingHarness(part, ModelProvider, (things) => {
+			providers = things;
+			return {};
+		});
+		const requests = new LastRequests({
+			harness,
+			promptCache: (provider) =>
+				providers.find(({ thing }) => thing === provider)?.ref.promptCache.value ?? NO_CACHE,
+			now: Date.now,
+		});
+		part.open(
+			async () => requests,
+			() => requests.close(),
+		);
+		const compactions = [...requests.hooks, ...summaryHooks({ harness, requests })];
+
+		// Sync workspace/global defaults onto a conversation if it has no explicit compaction setting yet,
+		// and write the summaries of its compactions.
+		thingHarness(part, AutocompactDefaultsKind, () => {
+			const seeded = new Set<string>();
+			const generationHandlers: Partial<GenerationHooks> = {
+				beforeRequest: async (_request, api, context) => {
+					if (sessionObjs === undefined) return undefined;
+					const { here, agent: agentObj } = sessionObjs;
+					const convKey = conversationKey(api.conversationId);
+					if (seeded.has(convKey)) return undefined;
+					seeded.add(convKey);
+					await chord(async (ctx) => {
+						const rows = (await until(agentObj.settings, () => true, ctx)).rows;
+						const own = rows.find((row) => row.conversation === convKey);
+						if (own?.compaction !== undefined) return;
+						const defaults = await readDefaults(here, ctx).catch(() => undefined);
+						if (defaults === undefined || Object.keys(defaults).length === 0) return;
+						const agent = await api.agent(context);
+						const activeKey =
+							agent.model === undefined ? undefined : `${agent.model.provider}/${agent.model.modelId}`;
+						const compaction = defaultsToCompactionSettings(
+							defaults,
+							(key) => {
+								const slash = key.indexOf("/");
+								if (slash === -1) return undefined;
+								return api.models.getModel(key.slice(0, slash), key.slice(slash + 1))?.contextWindow;
+							},
+							activeKey,
+						);
+						if (Object.keys(compaction).length === 0) return;
+						const agentThing = await sessionAgent(here, ctx).catch(() => undefined);
+						await agentThing?.setCompaction({ conversation: convKey, compaction }, ctx).catch(() => undefined);
+					}, context).catch(() => undefined);
+					return undefined;
+				},
+			};
+			return {
+				hooks: [{ task: "pi.generation", handlers: generationHandlers }, ...compactions],
+			};
+		});
 	});
 
 	thingTools(self, AutocompactDefaultsKind, {

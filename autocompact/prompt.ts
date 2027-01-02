@@ -79,11 +79,25 @@ Your output should be structured as:
 
 /** Builds the user message passed to the summarizer model. */
 export function buildClaudeCodeCompactPrompt(messages: readonly Message[], instructions?: string): string {
-	const focus =
-		instructions === undefined || instructions.trim() === ""
-			? ""
-			: `\n\n## Compact Instructions\n${instructions.trim()}`;
-	return `<conversation>\n${serializeMessages(messages)}\n</conversation>\n\n${CLAUDE_CODE_COMPACT_INSTRUCTIONS}${focus}`;
+	return `<conversation>\n${serializeMessages(messages)}\n</conversation>\n\n${CLAUDE_CODE_COMPACT_INSTRUCTIONS}${focusOn(instructions)}`;
+}
+
+/** Builds the message that asks for the summary as the next turn of the conversation itself. */
+export function buildNextTurnCompactPrompt(instructions?: string): string {
+	return `${STOP_WORKING}\n\n${CLAUDE_CODE_COMPACT_INSTRUCTIONS}${focusOn(instructions)}`;
+}
+
+/** The model still has its tools and its task, so this comes first. */
+const STOP_WORKING =
+	"Stop working on the task now: do not call any tools, and do not answer anything in the conversation. " +
+	"The conversation is about to be compacted: the summary you write now replaces everything above. " +
+	"If the conversation starts with an earlier summary, keep what it says. " +
+	"ONLY output the <analysis> scratchpad followed by the <summary> block.";
+
+function focusOn(instructions: string | undefined): string {
+	return instructions === undefined || instructions.trim() === ""
+		? ""
+		: `\n\n## Compact Instructions\n${instructions.trim()}`;
 }
 
 /** Strips the `<analysis>` scratchpad and extracts `<summary>...</summary>` from the model's output. */
