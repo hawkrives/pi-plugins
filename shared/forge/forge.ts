@@ -5,8 +5,8 @@ import type { ForgeKind } from "./refs.ts";
 
 export type Output = { stdout: string; stderr: string; exitCode: number };
 
-/** Runs `gh` or `glab`; throws when it couldn't run at all. */
-export type Run = (argv: readonly string[]) => Promise<Output>;
+/** Runs `gh` or `glab`; throws when it couldn't run at all. `keep`: only that many of stdout's last characters. */
+export type Run = (argv: readonly string[], keep?: number) => Promise<Output>;
 
 /** An answer for one of several things asked about, or why there is none. */
 export type Answer<T> = { value: T } | { error: string };

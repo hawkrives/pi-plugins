@@ -1,0 +1,452 @@
+{
+	"data": {
+		"me": null,
+		"m0": {
+			"webUrl": "https://gitlab.com/gitlab-org/cli",
+			"item": {
+				"title": "fix(mr): resolve diff positions from raw_diffs when MR diff is truncated",
+				"description": "## Description\n\nResolves diff comment positions from `raw_diffs` when a merge request diff exceeds GitLab's diff storage limits and `GetSingleMergeRequestDiffVersion` omits the target file.\n\n### Root Cause\nOn large MRs, GitLab truncates stored structured diffs (`version.State == \"overflow\"`, `version.RealSize` with `\"+\"` suffix, or `mr.ChangesCount` with `\"+\"` suffix). Previously, `mrutils.DiffPosition` looked up the file only in `version.Diffs` via `findFileDiff`, failing with `file \"<path>\" not found in MR diff` for any file omitted from the truncated structured diff even though `GET /projects/:id/merge_requests/:iid/raw_diffs` still includes it.\n\n### Fix\n- Updated `mrutils.DiffPosition` in `internal/commands/mr/mrutils/position.go` to accept `changesCount` and, when `findFileDiff` misses on a truncated diff (`isDiffTruncated`), fall back to `ShowMergeRequestRawDiffs` and extract the matching file section via `findFileDiffInRaw`.\n- If the file is also missing from `raw_diffs`, surface `file \"<path>\" not found in MR diff (MR diff is truncated)` instead of a generic missing-file error.\n- Passed `o.mr.ChangesCount` from both `internal/commands/mr/note/mr_note_create.go` and `internal/commands/mr/note/draft/create/create.go`.\n- Added regression tests in `internal/commands/mr/mrutils/position_test.go`, `internal/commands/mr/note/mr_note_create_test.go`, and `internal/commands/mr/note/draft/create/create_test.go`.\n\n## Related Issues\n\nCloses https://gitlab.com/gitlab-org/cli/-/issues/8592\n\n## How has this been tested?\n\n- `go vet ./internal/commands/mr/... ./internal/diff/...`: passed\n- `go build ./cmd/glab`: passed\n- `go run ./scripts/comment-overlap ./internal/commands/mr/mrutils ./internal/commands/mr/note/...`: passed with 0 findings on edited files\n- `go test -v ./internal/commands/mr/mrutils/ -run \"Test_ParseLine|Test_FindFileDiff|Test_FindFileDiffInRaw|Test_DiffPosition_TruncatedDiff|Test_BuildDiffPosition|Test_lineCode\"`: all subtests passed\n- `go test -v ./internal/commands/mr/note/ -run Test_cmdCreate_diffComment`: passed (`17.784s`, all 9 subtests passed)\n- `go test -v ./internal/commands/mr/note/draft/create/ -run \"TestDraftCreate/(diff_comment|file_missing|file_in_truncated)\"`: passed (`0.364s`, all 5 matching subtests passed)\n\n## Checklist\n\n- [ ] This merge request meets the [merge request expectations](https://gitlab.com/gitlab-org/cli/-/blob/main/CONTRIBUTING.md#merge-request-expectations): I am the author, it links an agreed issue I am assigned to (unless it is a trivial fix), it is small and focused, it adds tests for new behavior, it shows that it works, I ran `make check`, and I disclosed any AI-generated content.",
+				"state": "opened",
+				"createdAt": "2027-01-01T16:28:58Z",
+				"webUrl": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898",
+				"author": {
+					"username": "june"
+				},
+				"labels": {
+					"nodes": [
+						{
+							"title": "1st contribution"
+						},
+						{
+							"title": "Community contribution"
+						},
+						{
+							"title": "devops::ai clients"
+						},
+						{
+							"title": "group::developer clients"
+						},
+						{
+							"title": "linked-issue"
+						},
+						{
+							"title": "section::ai"
+						},
+						{
+							"title": "type::bug"
+						},
+						{
+							"title": "workflow::ready for review"
+						}
+					]
+				},
+				"draft": false,
+				"sourceBranch": "fix/8592-mr-note-truncated-diff",
+				"targetBranch": "main",
+				"conflicts": false,
+				"approved": false,
+				"approvedBy": {
+					"nodes": []
+				},
+				"reviewers": {
+					"nodes": [
+						{
+							"mergeRequestInteraction": {
+								"reviewState": "REQUESTED_CHANGES"
+							}
+						},
+						{
+							"mergeRequestInteraction": {
+								"reviewState": "UNREVIEWED"
+							}
+						}
+					]
+				},
+				"diffStatsSummary": {
+					"additions": 488,
+					"deletions": 5,
+					"fileCount": 6
+				},
+				"discussions": {
+					"pageInfo": {
+						"hasPreviousPage": false
+					},
+					"nodes": [
+						{
+							"id": "gid://gitlab/Discussion/ac048893d1858acea3a04a5a5437acd68fb09c13",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "@GitLabDuo please review the changes in `internal/commands/mr/mrutils/position.go`, `internal/commands/mr/note/mr_note_create.go`, `internal/commands/mr/note/draft/create/create.go`, and their regression tests for resolving diff positions via `raw_diffs` when an MR diff is truncated.\n\n@gitlab-bot ready",
+										"system": false,
+										"createdAt": "2027-01-01T16:29:01Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696199",
+										"author": {
+											"username": "june"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/a5f2d6a965648ea58445fd389657165ec5db33e6",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "assigned to @june",
+										"system": true,
+										"createdAt": "2027-01-01T16:29:03Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696230",
+										"author": {
+											"username": "gitlab-bot"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/f5d2ced4ad2866ac692476f9a08efd8d17499295",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "<!-- triage-serverless ThankContribution -->\nThanks for your contribution to GitLab @june! :tada:\n\nThis merge request closes #8592, which is assigned to someone else. Please check with them first.\nMerge requests for issues assigned to someone else may be closed, and during a hackathon can get you disqualified.\n\nDid you know about our [community forks](https://gitlab.com/gitlab-community/meta)?\nWorking from there will make your contribution process easier. Please check it out!\n\n* Request a review, help or apply labels by [clicking here](https://contributors.gitlab.com/manage-merge-request?projectId=34675721&mergeRequestIid=4898) or come say hi on [Discord](https://discord.gg/gitlab).\n* We welcome AI-generated contributions and offer [complimentary access to GitLab Duo](https://gitlab.com/gitlab-community/meta#gitlab-duo)!\n\n*This message was [generated automatically](https://handbook.gitlab.com/handbook/engineering/infrastructure/engineering-productivity/triage-operations).\n[Improve it](https://gitlab.com/gitlab-org/quality/triage-ops/-/blob/master/triage/processor/community/thank_contribution.rb)\nor [delete it](https://handbook.gitlab.com/handbook/engineering/infrastructure/engineering-productivity/triage-operations/#reactive-delete_bot_comment-command).*",
+										"system": false,
+										"createdAt": "2027-01-01T16:29:03Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696247",
+										"author": {
+											"username": "gitlab-bot"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/38ef5543d0f2b24e562ab119017696b7cac6ae1d",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "started session [14232727](https://gitlab.com/gitlab-org/cli/-/automate/agent-sessions/14232727) triggered by @gitlab-bot",
+										"system": true,
+										"createdAt": "2027-01-01T16:29:04Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696292",
+										"author": {
+											"username": "ai-mr-risk-labeler-gitlab-org"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/22f0a13e617dc87cacdc697b8965440da18e1415",
+							"resolvable": true,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "Hey `@june`, thanks for requesting a review!\n\nPlease review all feedback from `@GitLabDuo`: apply the suggestions you're confident about, and leave a note on any you are unsure or disagree with. Then, come back to the [merge request management page](https://contributors.gitlab.com/manage-merge-request?projectId=34675721&mergeRequestIid=4898) to request a human review.\n\n\n\n<!--\n@gitlab-bot ready @GitLabDuo\n-->\n\n\n\n_Posted via [contributors.gitlab.com](https://contributors.gitlab.com)._",
+										"system": false,
+										"createdAt": "2027-01-01T16:29:07Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696387",
+										"author": {
+											"username": "contributors.gitlab.com"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/fd3effe717ebdcf06d6219c2ac6619d683c9dd48",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "requested review from @GitLabDuo",
+										"system": true,
+										"createdAt": "2027-01-01T16:29:11Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616696700",
+										"author": {
+											"username": "gitlab-bot"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/a86ee83bcd0cab7cb2cbd03a29d3649b7b4c5e76",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "completed session [14232727](https://gitlab.com/gitlab-org/cli/-/automate/agent-sessions/14232727)",
+										"system": true,
+										"createdAt": "2027-01-01T16:30:09Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616701126",
+										"author": {
+											"username": "ai-mr-risk-labeler-gitlab-org"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/ed666608bad0b99f91e3e5744bba09ed42eb50e8",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "My comments cover the new `raw_diffs` fallback in `position.go`: how it reads file paths from the diff headers, when it runs on truncated diffs, and one redundant hunk check.",
+										"system": false,
+										"createdAt": "2027-01-01T16:33:39Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616714191",
+										"author": {
+											"username": "GitLabDuo"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/6dae5e2cf44335afc1431ac1ac0675531d008a6f",
+							"resolvable": true,
+							"resolved": true,
+							"notes": {
+								"nodes": [
+									{
+										"body": "The fallback misses any file whose path contains a space. Git adds a trailing tab to the `---` and `+++` lines when the path has a space (`diff.c` prints `\"\\t\"` when `strchr(line, ' ')`). This parser keeps that tab, so it reads the path as `\"a b/c.go\\t\"`. That value overrides the correct path from the `diff --git` header, and neither side then matches `filePath`. Quoted paths break the same way: the tab comes after the closing quote, so `unquoteGitPath` leaves the string quoted. The `a b/c.go` fixture in `Test_FindFileDiffInRaw` has no trailing tab, so the test passes without covering real git output. I assumed `raw_diffs` returns git's output (through Gitaly). Can you confirm against a real response?\n```suggestion:-0+3\n\t\tcase strings.HasPrefix(line, \"--- \"):\n\t\t\toldPath = strings.TrimPrefix(unquoteGitPath(strings.TrimSuffix(strings.TrimPrefix(line, \"--- \"), \"\\t\")), \"a/\")\n\t\tcase strings.HasPrefix(line, \"+++ \"):\n\t\t\tnewPath = strings.TrimPrefix(unquoteGitPath(strings.TrimSuffix(strings.TrimPrefix(line, \"+++ \"), \"\\t\")), \"b/\")\n```",
+										"system": false,
+										"createdAt": "2027-01-01T16:33:39Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616714130",
+										"author": {
+											"username": "GitLabDuo"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 165,
+											"oldLine": null
+										}
+									},
+									{
+										"body": "Good catch — git appends a trailing `\\t` on `--- ` and `+++ ` header lines when the path contains spaces or control characters (`diff.c`). In `aaee423e9`, I updated `matchRawFileSection` to strip the trailing `\\t` before `unquoteGitPath` and updated the `a b/c.go` and `a/dir/tab\\tname.go` test fixtures in `Test_FindFileDiffInRaw` to include the trailing `\\t`.",
+										"system": false,
+										"createdAt": "2027-01-01T16:41:08Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616740982",
+										"author": {
+											"username": "june"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 165,
+											"oldLine": null
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/3c2795d83ab8e2937a912f1010b8126855d0c204",
+							"resolvable": true,
+							"resolved": true,
+							"notes": {
+								"nodes": [
+									{
+										"body": "The fallback only runs when `findFileDiff` can't find the file at all. On large MRs, GitLab also keeps some files in `version.Diffs` but with an empty `diff` (collapsed or too large). For those files `findFileDiff` succeeds, so `raw_diffs` is never fetched. `buildDiffPosition` then fails with `diff for X is empty` or `line N not found`. That is the same user-facing problem this MR is meant to fix. Should the fallback also run when the matched entry has an empty `Diff` on a truncated diff?",
+										"system": false,
+										"createdAt": "2027-01-01T16:33:40Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616714146",
+										"author": {
+											"username": "GitLabDuo"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 59,
+											"oldLine": null
+										}
+									},
+									{
+										"body": "Updated `DiffPosition` in `aaee423e9` to also fall back to `raw_diffs` when a matched `fileDiff` has an empty `Diff` on a truncated MR and a line or old-line comment is requested (`lines.Start != 0 || oldLine != 0`), with a new `Test_DiffPosition_TruncatedDiff` subtest (`resolves empty diff entry via raw_diffs when diff is truncated`).",
+										"system": false,
+										"createdAt": "2027-01-01T16:41:12Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616741341",
+										"author": {
+											"username": "june"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 59,
+											"oldLine": null
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/035b2ce4bf3de128d9ea02c0cda24a5755200181",
+							"resolvable": true,
+							"resolved": true,
+							"notes": {
+								"nodes": [
+									{
+										"body": "The second check can never change the result. Any line that starts with `@@ -` also starts with `@@ `, so `strings.HasPrefix(line, \"@@ -\")` is dead code.\n```suggestion:-0+0\n\t\tif strings.HasPrefix(line, \"@@ \") {\n```",
+										"system": false,
+										"createdAt": "2027-01-01T16:33:40Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616714167",
+										"author": {
+											"username": "GitLabDuo"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 140,
+											"oldLine": null
+										}
+									},
+									{
+										"body": "changed this line in [version 2 of the diff](/gitlab-org/cli/-/merge_requests/4898/diffs?diff_id=2313848935&start_sha=8a22c802bf9c3a0305445aacd6a5eccc853db747#7184e1dd6e91486493fb77a6ae53075bfc934732_140_148)",
+										"system": true,
+										"createdAt": "2027-01-01T16:40:58Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616740403",
+										"author": {
+											"username": "june"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 140,
+											"oldLine": null
+										}
+									},
+									{
+										"body": "Removed the redundant `strings.HasPrefix(line, \"@@ -\")` check in `aaee423e9`.",
+										"system": false,
+										"createdAt": "2027-01-01T16:41:27Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616742407",
+										"author": {
+											"username": "june"
+										},
+										"position": {
+											"filePath": "internal/commands/mr/mrutils/position.go",
+											"newLine": 140,
+											"oldLine": null
+										}
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/157c905743e2dee6c4f15b7df25e89781ab953fa",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "requested changes",
+										"system": true,
+										"createdAt": "2027-01-01T16:33:40Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616714209",
+										"author": {
+											"username": "GitLabDuo"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/d6e0e76c70b0a2e9e27935537ed562d73483c01d",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "added 1 commit\n\n<ul><li>aaee423e991dcb3eb57845266a89dee158162a3e - fix(mr): handle trailing tabs and empty diffs in raw_diffs fallback</li></ul>\n\n[Compare with previous version](/gitlab-org/cli/-/merge_requests/4898/diffs?diff_id=2313848935&start_sha=8a22c802bf9c3a0305445aacd6a5eccc853db747)",
+										"system": true,
+										"createdAt": "2027-01-01T16:40:58Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616740418",
+										"author": {
+											"username": "june"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/08fe7cda3a2a5983018ad1da900aedf17e7c402d",
+							"resolvable": true,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "Addressed `@GitLabDuo`'s review feedback in `aaee423e9`:\n\n- Stripped trailing `\\t` from `--- ` and `+++ ` paths before `unquoteGitPath` in `matchRawFileSection` and updated `Test_FindFileDiffInRaw` fixtures accordingly.\n- Updated `DiffPosition` to also fall back to `raw_diffs` when a matched entry has an empty `Diff` on a truncated MR (`lines.Start != 0 || oldLine != 0`), with regression coverage in `Test_DiffPosition_TruncatedDiff`.\n- Removed the redundant `@@ -` prefix check in `matchRawFileSection`.\n\nLocally, `go test -v -run Test_FindFileDiffInRaw|Test_DiffPosition ./internal/commands/mr/mrutils` (15 passed) and `go vet ./internal/commands/mr/...` passed.\n\n@gitlab-bot ready",
+										"system": false,
+										"createdAt": "2027-01-01T16:41:19Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616741913",
+										"author": {
+											"username": "june"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/08b9273ed4dddb85453ee8fc79b1339d1834661b",
+							"resolvable": true,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "Hey `@june`, thanks for requesting a review!\n\nHey `@lena` :wave:\n\n- Do you have capacity and domain expertise to review this? If not, find one or more [reviewers](https://gitlab-org.gitlab.io/gitlab-roulette/) and assign to them.\n- If you have already completed your review, please use the review feature to approve, request changes, or leave a comment.\n- Please ensure the group's Product Manager has validated the linked issue.\n\n\n\n\n_Posted via [contributors.gitlab.com](https://contributors.gitlab.com)._",
+										"system": false,
+										"createdAt": "2027-01-01T16:41:24Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616742259",
+										"author": {
+											"username": "contributors.gitlab.com"
+										},
+										"position": null
+									}
+								]
+							}
+						},
+						{
+							"id": "gid://gitlab/Discussion/812f2f7fe3bf8f5c8823634bdb74cd2ced40b2fd",
+							"resolvable": false,
+							"resolved": false,
+							"notes": {
+								"nodes": [
+									{
+										"body": "requested review from @lena",
+										"system": true,
+										"createdAt": "2027-01-01T16:41:24Z",
+										"url": "https://gitlab.com/gitlab-org/cli/-/merge_requests/4898#note_4616742273",
+										"author": {
+											"username": "contributors.gitlab.com"
+										},
+										"position": null
+									}
+								]
+							}
+						}
+					]
+				}
+			}
+		}
+	}
+}

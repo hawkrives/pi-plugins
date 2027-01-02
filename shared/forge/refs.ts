@@ -45,6 +45,22 @@ export function parseIssueUrl(url: string): MrRef | undefined {
 	};
 }
 
+/** The GitLab issue a link names, by its older form of two; `undefined` for anything else. */
+export function parseGitLabIssueUrl(url: string): MrRef | undefined {
+	const found = /^https:\/\/([^/]+)\/(.+?)\/-\/(?:issues|work_items)\/(\d+)\/?(?:[?#].*)?$/.exec(url.trim());
+	if (found === null) return undefined;
+	const [, name, project, number] = found as unknown as [string, string, string, string];
+	const host = name.toLowerCase();
+	if (!plain(host) || !plain(project) || !project.includes("/")) return undefined;
+	return {
+		forge: "gitlab",
+		host,
+		project,
+		number: Number(number),
+		url: `https://${host}/${project}/-/issues/${number}`,
+	};
+}
+
 /** Whether this links a GitLab issue, which can't be watched. */
 export const isGitLabIssue = (url: string) => /\/-\/(issues|work_items)\/\d+/.test(url);
 

@@ -14,6 +14,7 @@ async function exec(
 	variables: Record<string, string>,
 	context: Context,
 	seconds: number,
+	keep = Number.POSITIVE_INFINITY,
 ) {
 	let stdout = "";
 	let stderr = "";
@@ -24,8 +25,11 @@ async function exec(
 			timeout: seconds,
 			env: { LC_ALL: "C.UTF-8", GIT_TERMINAL_PROMPT: "0", ...variables },
 			onOutput: (text, _context, info) => {
-				if (info.stream === "stdout") stdout += text;
-				else if (stderr.length < 8192) stderr += text;
+				if (info.stream === "stdout") {
+					stdout += text;
+					// Now and then, as each cut copies what is kept.
+					if (stdout.length > 2 * keep) stdout = stdout.slice(-keep);
+				} else if (stderr.length < 8192) stderr += text;
 			},
 		},
 		context,
@@ -36,14 +40,14 @@ async function exec(
 			result.error.code === "spawn_error" ? `couldn't start; is ${argv[0]} installed?` : result.error.message;
 		throw new Error(`${argv[0]}: ${why}`);
 	}
-	return { stdout, stderr, exitCode: result.value.exitCode };
+	return { stdout: stdout.slice(-keep), stderr, exitCode: result.value.exitCode };
 }
 
 /** Runs `gh` or `glab` about `host`, without a token meant for another. */
 export const runner =
 	(env: ExecutionEnv, kind: ForgeKind, host: string, context: Context): Run =>
-	(argv) =>
-		exec(env, "/", argv, environmentFor(kind, host), context, 30);
+	(argv, keep) =>
+		exec(env, "/", argv, environmentFor(kind, host), context, 30, keep);
 
 /** The stdout of `jj <args>` in `cwd`. */
 export async function jj(env: ExecutionEnv, cwd: string, args: readonly string[], context: Context): Promise<string> {
@@ -53,12 +57,23 @@ export async function jj(env: ExecutionEnv, cwd: string, args: readonly string[]
 	return out.stdout;
 }
 
-/** The project the clone at `source` pushes to; `undefined` when its remote names none. */
-export async function projectOf(env: ExecutionEnv, source: string, context: Context): Promise<Project | undefined> {
-	const remotes = await jj(env, source, ["--ignore-working-copy", "git", "remote", "list"], context);
+/** The project that the remotes name, one to a line: a name, then its URL. */
+function projectIn(remotes: string): Project | undefined {
 	const all = remotes.split("\n").map((line) => line.trim().split(/\s+/));
 	const url = (all.find(([name]) => name === "origin") ?? all[0])?.[1];
 	return url === undefined ? undefined : parseRemote(url);
+}
+
+/** The project the clone at `source` pushes to; `undefined` when its remote names none. */
+export async function projectOf(env: ExecutionEnv, source: string, context: Context): Promise<Project | undefined> {
+	return projectIn(await jj(env, source, ["--ignore-working-copy", "git", "remote", "list"], context));
+}
+
+/** As `projectOf`, for a clone that only Git knows. */
+export async function gitProjectOf(env: ExecutionEnv, source: string, context: Context): Promise<Project | undefined> {
+	const out = await exec(env, source, ["git", "remote", "-v"], {}, context, 60);
+	if (out.exitCode !== 0) throw new Error(`git remote in ${source}: ${out.stderr.trim().slice(0, 500)}`);
+	return projectIn(out.stdout);
 }
 
 /** How long an answer holds, so that not every search starts a program. */

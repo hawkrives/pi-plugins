@@ -1,0 +1,167 @@
+{
+	"data": {
+		"me": null,
+		"m0": {
+			"webUrl": "https://gitlab.com/gitlab-org/cli",
+			"item": {
+				"headPipeline": {
+					"status": "FAILED",
+					"path": "/june/cli/-/pipelines/3271663891",
+					"jobs": {
+						"pageInfo": {
+							"hasNextPage": false
+						},
+						"nodes": [
+							{
+								"id": "gid://gitlab/Ci::Build/19460043653",
+								"name": "tests:coverage",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043653",
+								"stage": {
+									"name": "test"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043652",
+								"name": "tests:integration",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043652",
+								"stage": {
+									"name": "test"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043651",
+								"name": "tests:unit",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043651",
+								"stage": {
+									"name": "test"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043650",
+								"name": "lint",
+								"status": "FAILED",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043650",
+								"stage": {
+									"name": "test"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043649",
+								"name": "lint:comments",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043649",
+								"stage": {
+									"name": "test"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043648",
+								"name": "docs hugo_build",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043648",
+								"stage": {
+									"name": "documentation"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043647",
+								"name": "check_docs_markdown",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043647",
+								"stage": {
+									"name": "documentation"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043646",
+								"name": "check_docs_update",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043646",
+								"stage": {
+									"name": "documentation"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043645",
+								"name": "check_args",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043645",
+								"stage": {
+									"name": "checks"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043644",
+								"name": "check_embed",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043644",
+								"stage": {
+									"name": "checks"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043643",
+								"name": "lint_commit",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043643",
+								"stage": {
+									"name": "checks"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043642",
+								"name": "check_go_generated_code",
+								"status": "SUCCESS",
+								"allowFailure": false,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043642",
+								"stage": {
+									"name": "checks"
+								}
+							},
+							{
+								"id": "gid://gitlab/Ci::Build/19460043641",
+								"name": "govulncheck",
+								"status": "MANUAL",
+								"allowFailure": true,
+								"retried": false,
+								"webPath": "/june/cli/-/jobs/19460043641",
+								"stage": {
+									"name": "application-security-testing"
+								}
+							}
+						]
+					},
+					"downstream": {
+						"nodes": []
+					}
+				}
+			}
+		}
+	}
+}
