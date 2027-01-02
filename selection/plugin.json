@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "tung.selection",
-	"version": "0.1.0",
+	"version": "0.1.1",
 	"title": "Selection",
 	"description": "A small menu on selected chat text: reply, quote, discuss, copy or link.",
 	"requires": ["pi.mentions", "pi.sessions", "pi.transcript"]

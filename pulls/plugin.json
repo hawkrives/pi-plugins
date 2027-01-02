@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.pulls",
-	"version": "0.1.0",
+	"version": "0.2.0",
 	"title": "Pull requests",
 	"description": "Read a pull request, merge request or issue beside a session: its comments, diff, checks, and failed jobs' logs.",
 	"icon": "call_split",

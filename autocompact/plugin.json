@@ -1,7 +1,7 @@
 {
 	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
 	"name": "natsume.autocompact",
-	"version": "0.1.1",
+	"version": "0.2.0",
 	"title": "Autocompact",
 	"description": "Configure auto-compaction window, thresholds, and global or workspace defaults via /autocompact, settings, and an agent tool.",
 	"icon": "compress",

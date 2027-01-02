@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.11.0
+
+### Minor Changes
+
+- 598ce45: A task can start from a pull or merge request, or from a branch, to carry it on or only to review it. Finishing never
+  deletes such a branch. MR watch watches the request a task was started from.
+
 ## 0.10.0
 
 ### Minor Changes

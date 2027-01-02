@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.1
+
+### Patch Changes
+
+- a8f80fa: The menu goes as soon as you press elsewhere. After three quick clicks it could offer the one word of the second click for a moment, and then stay open after Copy.
+
 ## [0.1.0]
 
 - A menu at the text selected in a conversation: quote, discuss in a new session, copy, copy as plain text, copy a link.
