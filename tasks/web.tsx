@@ -66,6 +66,7 @@ import { TasksIcon } from "./icon.tsx";
 import { Details, Left } from "./left.tsx";
 import { messages } from "./messages.ts";
 import { tasksPlugin } from "./plugin.ts";
+import { TasksRail } from "./rail.tsx";
 import { STATES, type TaskState, TaskStateLabel, useTaskStates } from "./status.tsx";
 
 const READ = ["tasks", "settings"] as const;
@@ -90,6 +91,8 @@ export default defineFacet((host, self) => {
 	homePart(self, { slot: "tile", part: tasksPlugin.id("tile"), component: TasksTile });
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: tasksPlugin.id("rail"), order: 3, component: RailButton },
+		// Just above the rail's own tree of places.
+		{ slot: "body", part: tasksPlugin.id("project"), order: 49, component: TasksRail },
 	]);
 	self.contribute(CodingRailActions, [finishAction]);
 	pageHold(self, FinishHold);

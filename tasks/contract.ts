@@ -214,7 +214,12 @@ export const TasksApp = tasksPlugin.view("app");
 
 export const TasksKind = tasksPlugin.thing("tasks", {
 	version: 1,
-	state: { tasks: arr(Task), settings: Settings },
+	state: {
+		tasks: arr(Task),
+		settings: Settings,
+		/** The workspace of the project the tasks' sessions live in; `""`: not made yet. */
+		project: str(),
+	},
 	methods: {
 		/** The clones on this device, under the settings' roots. */
 		repos: method(obj({}), arr(FoundRepo)),
@@ -282,7 +287,18 @@ export const TasksKind = tasksPlugin.thing("tasks", {
 		manage: {
 			label: messages.message("tickManage"),
 			for: "people",
-			gives: ["tasks", "settings", "repos", "create", "report", "finish", "configure", "place", "ownUsers"],
+			gives: [
+				"tasks",
+				"settings",
+				"project",
+				"repos",
+				"create",
+				"report",
+				"finish",
+				"configure",
+				"place",
+				"ownUsers",
+			],
 			atLeast: admin,
 		},
 		work: {
