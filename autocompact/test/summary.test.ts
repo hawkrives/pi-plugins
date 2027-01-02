@@ -16,7 +16,7 @@ describe("a compaction's summary", () => {
 		w = await world((harness) => [
 			defineExtension({
 				name: "test.summary",
-				hooks: summaryHooks({ harness, requests: { take: () => undefined } }),
+				hooks: summaryHooks({ harness, requests: { take: () => undefined }, onlyFromCache: () => false }),
 			}),
 		]);
 		await w.ask(`Fix the parser. ${LONG}`);

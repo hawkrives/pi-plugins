@@ -32,6 +32,8 @@ export type SummaryHost = {
 	harness(): Harness | undefined;
 	/** The conversations' last requests; their hooks are installed beside these. */
 	readonly requests: Pick<LastRequests, "take">;
+	/** Whether the compaction of `conversation` that starts now is only worth it with a summary from the cache. */
+	onlyFromCache(conversation: ConversationId): boolean;
 };
 
 /** What a compaction is about, as `beforeCompact` gets it. */
@@ -43,12 +45,13 @@ export function summaryHooks(host: SummaryHost): NonNullable<Extension["hooks"]>
 		hook(CompactionTask, {
 			beforeCompact: async (compaction, api, context) => {
 				const last = host.requests.take(api.conversationId);
+				const onlyFromCache = host.onlyFromCache(api.conversationId);
 				const ways = [
 					// The request that didn't fit the model's context doesn't fit it with a question added either.
 					...(last === undefined || compaction.reason === "overflow"
 						? []
 						: [() => summarizeFromCache(host, last, compaction, api, context)]),
-					() => summarize(host, compaction, api, context),
+					...(onlyFromCache ? [] : [() => summarize(host, compaction, api, context)]),
 				];
 				for (const way of ways) {
 					try {
@@ -60,7 +63,7 @@ export function summaryHooks(host: SummaryHost): NonNullable<Extension["hooks"]>
 						reportError("autocompact: writing a summary", error, BACKGROUND_CONTEXT);
 					}
 				}
-				return undefined;
+				return onlyFromCache ? { kind: "decline" } : undefined;
 			},
 		}),
 	];

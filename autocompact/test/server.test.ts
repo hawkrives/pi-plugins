@@ -48,6 +48,10 @@ test("global defaults thing persists updates", { timeout: 60_000 }, async () => 
 				keepRecentTokens: 15_000,
 				backgroundTokens: 0,
 			});
+			assert.deepEqual(granted.idle.value, { compact: false });
+			await granted.setIdle({ compact: true }, ctx);
+			await until(granted.idle, ({ compact }) => compact, within("the idle setting", ctx));
+			assert.equal(granted.defaults.value.window, 200_000);
 		}, context);
 	} finally {
 		await k.stop(context);
