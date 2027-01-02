@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.10.0
+
+### Minor Changes
+
+- d3c3fe0: With Pull requests on, a request or issue in MR watch's view beside a session opens there too, in place of its page on
+  the forge.
+
 ## [0.9.0]
 
 - With Replies on, a task's session gets buttons above the message box: **Open PR** or **Open MR** while work has no
