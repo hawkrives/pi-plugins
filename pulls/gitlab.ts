@@ -2,7 +2,7 @@
 
 import { type Json, list, textOf, timeOf } from "../shared/forge/forge.ts";
 import { isIssue, type MrRef } from "../shared/forge/refs.ts";
-import { inOrder } from "./checks.ts";
+import { hasRun, inOrder } from "./checks.ts";
 import type { ChangedFile, Check, CheckState, Entry, Item, Note } from "./contract.ts";
 import { parseHunks } from "./diff.ts";
 import { labelOf } from "./target.ts";
@@ -127,7 +127,7 @@ export function checksOf(host: string, project: Json): { checks: Check[]; moreCh
 			state: stateOf(job.status, job.allowFailure === true || allowed === true),
 			url: link(job.webPath),
 			// Jobs that start another pipeline have no page of their own, and no log.
-			log: textOf(job.webPath).includes("/-/jobs/"),
+			log: hasRun(stateOf(job.status, false)) && textOf(job.webPath).includes("/-/jobs/"),
 		}));
 	};
 	const children = list(pipeline.downstream).filter((child) => child.sourceJob?.retried !== true);

@@ -37,7 +37,9 @@ test("jobs: the failed one first, from the fork whose pipeline it is", () => {
 	assert.equal(checks.length, 13);
 	assert.deepEqual([checks[0]!.name, checks[0]!.state, checks[0]!.log], ["lint", "failed", true]);
 	assert.match(checks[0]!.url, /^https:\/\/gitlab\.com\/[\w-]+\/cli\/-\/jobs\/\d+$/);
-	assert.equal(checks.find((check) => check.name === "govulncheck")!.state, "manual");
+	// Nobody has started it, so it has no log.
+	const waiting = checks.find((check) => check.name === "govulncheck")!;
+	assert.deepEqual([waiting.state, waiting.log], ["manual", false]);
 	assert.equal(moreChecks, false);
 });
 

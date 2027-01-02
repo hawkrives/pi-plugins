@@ -64,7 +64,8 @@ test("its checks: failed ones first, each with its workflow, and a log for a job
 	);
 	assert.notEqual(checks[2]!.state, "failed");
 	assert.match(checks[0]!.url, /\/actions\/runs\/\d+\/job\/\d+$/);
-	assert.ok(checks.some((check) => check.state === "skipped"));
+	const skipped = checks.filter((check) => check.state === "skipped");
+	assert.ok(skipped.length > 0 && skipped.every((check) => !check.log));
 });
 
 test("reviews with a verdict are told apart, and a draft from an open one", () => {

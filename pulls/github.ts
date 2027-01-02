@@ -3,7 +3,7 @@
 import { checkFailed, checkOutcome, replaced } from "../shared/forge/checks.ts";
 import { type Json, list, textOf, timeOf } from "../shared/forge/forge.ts";
 import type { MrRef } from "../shared/forge/refs.ts";
-import { inOrder } from "./checks.ts";
+import { hasRun, inOrder } from "./checks.ts";
 import type { ChangedFile, Check, CheckState, Entry, Item, Note } from "./contract.ts";
 import { jobOf } from "./log.ts";
 
@@ -64,7 +64,7 @@ function checkOf(check: Json): Check {
 		group: textOf(check.checkSuite?.workflowRun?.workflow?.name),
 		state,
 		url,
-		log: jobOf(url) !== undefined,
+		log: hasRun(state) && jobOf(url) !== undefined,
 	};
 }
 
