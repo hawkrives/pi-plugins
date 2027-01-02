@@ -20,6 +20,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`titles/`](titles/README.md): a small model names a new session from its first message, or one you ask it to.
 - [`tailscale-sign-in/`](tailscale-sign-in/README.md): signs the owner in on chosen devices by their tailnet login, behind tsnsrv.
 - [`studio/`](studio/README.md): simpler navigation, a calmer look, a Home that shows what needs you, and a creature for every session. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
+- [`selection/`](selection/README.md): select words in a chat to quote, discuss, or copy them. By [Tung](https://github.com/dinhtungdu/pi-roam-plugins).
 
 ## Install
 

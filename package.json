@@ -27,7 +27,8 @@
 			"titles",
 			"session-reader",
 			"replies",
-			"studio"
+			"studio",
+			"selection"
 		]
 	},
 	"engines": {
