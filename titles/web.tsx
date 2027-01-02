@@ -1,6 +1,13 @@
 // "Rename automatically" on a session's menu in the coding rail.
 
-import { type Context, contribute, defineFacet, type Reference, Translations } from "@earendil-works/pi-roam/v1";
+import {
+	type Context,
+	contribute,
+	defineFacet,
+	type Reference,
+	Translations,
+	untilAborted,
+} from "@earendil-works/pi-roam/v1";
 import { SessionWorkspace } from "@earendil-works/pi-roam/v1/sessions";
 import { CodingRailActions } from "@earendil-works/pi-roam/v1/web/coding";
 import { Titles } from "./contract.ts";
@@ -14,6 +21,8 @@ export default defineFacet((host, self) => {
 		let titles: Reference<typeof Titles> | undefined;
 		part.onLive(async (ctx) => {
 			titles = await ctx.get(Titles, {});
+			// The hold lasts as long as this routine.
+			await untilAborted(ctx);
 		});
 		part.contribute(CodingRailActions, [
 			{
