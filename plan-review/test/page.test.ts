@@ -110,8 +110,22 @@ test(
 			await says("[data-plan-preview]", "Keep only the hash");
 			await browser.click("[data-plan-exact] summary");
 			await says("[data-plan-exact]", '<plan-review document="');
+			// The verdict and the button stand under what they send, and stay in view however long that is.
+			await browser.wait(`(() => {
+				const at = (selector) => document.querySelector(selector).getBoundingClientRect();
+				const { left, top, width, height } = at("[data-plan-send]");
+				const seen = document.elementFromPoint(left + width / 2, top + height / 2);
+				return (
+					seen?.closest("[data-plan-send]") != null &&
+					at("[data-plan-whole]").bottom < at("[data-plan-verdict]").top &&
+					at("[data-plan-verdict]").bottom < top
+				);
+			})()`);
+			await says("[data-plan-send]", "Submit");
 			// No `looks` here: a change of width draws the session's area anew, which shuts the sheet.
 			await browser.screenshot(`${SHOTS}/finish.png`);
+			await browser.colorScheme("dark");
+			await browser.screenshot(`${SHOTS}/finish-dark.png`);
 			const exact = await browser.evaluate<string>('document.querySelector("[data-plan-exact] pre").textContent');
 			assert.match(
 				exact,
@@ -136,6 +150,14 @@ test(
 				await browser.wait(`document.activeElement.closest('${at}') !== null`);
 			}
 			await looks(page, SHOTS, "changed", VIEW);
+
+			// On a phone. Going back to the wider page shuts it.
+			await browser.size({ width: 390, height: 844, phone: true });
+			await browser.click("[data-plan-finish]");
+			await has("[data-plan-send]");
+			await browser.screenshot(`${SHOTS}/finish-narrow.png`);
+			await browser.size(VIEW);
+			await lacks("[data-plan-send]");
 
 			await browser.click("[data-plan-finish]");
 			await has("[data-plan-send]");

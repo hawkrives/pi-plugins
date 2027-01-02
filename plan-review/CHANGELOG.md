@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.2.0]
+
+- Finish review asks for the verdict last, right above **Submit** (was **Send to agent**), and both stay in view however
+  many comments go. The chosen verdict has a check mark and the colour of a button: in some themes it looked like the one
+  that was not chosen.
+
 ## [0.1.0]
 
 - An agent hands over a document as a plan to review. It opens beside the session, drawn, with its diagrams.

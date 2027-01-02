@@ -48,7 +48,7 @@ export const messages = planReviewPlugin.messages({
 		sends: "What the agent gets",
 		exact: "The exact message",
 		unadded: "The comment you are still writing isn't in it. It stays here, for the next version.",
-		send: "Send to agent",
+		submit: "Submit",
 		verdictApproved: "Approved",
 		verdictApprovedNotes: "Approved with comments",
 		verdictChanges: "Changes requested",
