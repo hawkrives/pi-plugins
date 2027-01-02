@@ -1,0 +1,9 @@
+{
+	"$schema": "https://pi.dev/schemas/pi-roam-plugin.schema.json",
+	"name": "natsume.autoresearch",
+	"version": "0.1.0",
+	"title": "Autoresearch",
+	"description": "The agent tries changes one after another, measures each, keeps what is better and undoes the rest.",
+	"icon": "experiment",
+	"requires": ["pi.coding", "pi.environments", "pi.harness", "pi.sessions", "pi.tools", "pi.transcript"]
+}
