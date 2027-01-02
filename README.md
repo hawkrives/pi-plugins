@@ -8,6 +8,7 @@ Plugins for [Pi Roam](https://github.com/earendil-works/pi).
 - [`backgrounding/`](backgrounding/README.md): a shell command that takes long goes on in the background, and the agent is told when it ends.
 - [`dictation/`](dictation/README.md): a microphone button in the composer, using Claude's speech to text.
 - [`dreaming/`](dreaming/README.md): at night, reads the sessions you allow and proposes what is worth remembering to Memento.
+- [`folder-tint/`](folder-tint/README.md): tints Pi in a colour of the folder a session works in; a task's repositories mix theirs.
 - [`guardian/`](guardian/README.md): holds back risky tool calls: blocks them, asks you, or has models check them against what you asked for.
 - [`ideas/`](ideas/README.md): a list of proposed work that agents add to and only you start, as tasks.
 - [`ios-keyboard/`](ios-keyboard/README.md): keeps the page above the on-screen keyboard on iOS Safari (experimental).
