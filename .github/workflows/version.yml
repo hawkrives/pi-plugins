@@ -1,5 +1,6 @@
-# Keeps one pull request, "Version packages", that moves each plugin to the version main's changesets ask for. Merge it
-# to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on main once it is merged.
+# Keeps one pull request, "Version packages", that moves each plugin to the version main's changesets ask for and shows
+# its new changelog entries. Merge it to release. GitHub runs no CI on a pull request that a workflow opens; CI runs on
+# main once it is merged.
 name: Version
 
 on:
@@ -40,6 +41,9 @@ jobs:
         run: |
           # No changesets: nothing to release.
           if [ -z "$(git status --porcelain)" ]; then exit 0; fi
+          notes="$RUNNER_TEMP/release-notes.md"
+          # Before the commit: it compares with the versions main has.
+          nix develop -c node scripts/release-notes.ts > "$notes"
           branch=changeset-release/main
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
@@ -48,7 +52,9 @@ jobs:
           git commit --message 'Version packages'
           gh auth setup-git
           git push --force origin "$branch"
-          if [ -z "$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')" ]; then
-            gh pr create --head "$branch" --base main --title 'Version packages' \
-              --body 'Each plugin that has a changeset on main moves to its next version. Merge to release.'
+          number="$(gh pr list --head "$branch" --base main --state open --json number --jq '.[].number')"
+          if [ -z "$number" ]; then
+            gh pr create --head "$branch" --base main --title 'Version packages' --body-file "$notes"
+          else
+            gh api --silent --method PATCH "repos/$GITHUB_REPOSITORY/pulls/$number" --field body=@"$notes"
           fi
