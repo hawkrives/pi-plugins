@@ -42,7 +42,6 @@ export function ReviewSettings({
 	return (
 		<Stack align="stretch" data-dreaming-review-settings gap="small">
 			<Heading level={2}>{t("ideas")}</Heading>
-			<Secondary>{t("ideasHint")}</Secondary>
 			<RowList>
 				<SwitchRow
 					checked={review.on}
@@ -127,7 +126,7 @@ export function Reviews({ held }: { readonly held: Held }) {
 	const disabled = settings.model === null || now !== "";
 	return (
 		<Stack align="stretch" data-dreaming-reviews gap="medium">
-			<Heading level={2}>{t("ideasRuns")}</Heading>
+			<Secondary>{t("ideasHint")}</Secondary>
 			<Stack direction="row" gap="small" wrap="wrap">
 				<Button data-dreaming-review disabled={disabled} hierarchy="secondary" onClick={() => run(false)}>
 					{t("review")}
@@ -138,7 +137,13 @@ export function Reviews({ held }: { readonly held: Held }) {
 			</Stack>
 			<output>
 				<Secondary>
-					{now === "review" ? t("reviewing") : now === "review-preview" ? t("previewing") : t("reviewHint")}
+					{now === "review"
+						? t("reviewing")
+						: now === "review-preview"
+							? t("previewing")
+							: settings.model === null
+								? t("notReadyIdeas")
+								: t("reviewHint")}
 				</Secondary>
 			</output>
 			<ErrorLine text={running.error} />

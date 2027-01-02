@@ -1,7 +1,7 @@
 // The Dreaming page: its settings, a run or a preview by hand, and what the last nights did and cost. And the morning's
 // line in the Inbox.
 
-import { Button, ButtonLink, Field, Heading, Input, Link, Stack } from "@earendil-works/elanor-react";
+import { Button, ButtonLink, Field, Fieldset, Heading, Input, Link, Stack, Tabs } from "@earendil-works/elanor-react";
 import {
 	compareNames,
 	defineFacet,
@@ -11,6 +11,7 @@ import {
 	type WorkspaceId,
 } from "@earendil-works/pi-roam/v1";
 import {
+	type AppProps,
 	appView,
 	CheckRow,
 	ErrorLine,
@@ -32,9 +33,9 @@ import {
 import { CodingRailSections } from "@earendil-works/pi-roam/v1/web/coding";
 import { type HomeTileProps, homePart, type PixelGlyph } from "@earendil-works/pi-roam/v1/web/home";
 import { ModelPicker, useSessionModels } from "@earendil-works/pi-roam/v1/web/providers";
-import { useLayoutEffect, useState } from "react";
+import { type CSSProperties, type ReactNode, useLayoutEffect, useState } from "react";
 import { IdeasApp } from "../ideas/contract.ts";
-import { NotReady, PageColumn, READING, SELECTABLE, Secondary } from "../shared/page.tsx";
+import { LIST, NotReady, PageColumn, READING, SELECTABLE, Secondary } from "../shared/page.tsx";
 import {
 	type Board,
 	DreamingApp,
@@ -51,10 +52,16 @@ import { messages } from "./messages.ts";
 import { Dropped, Spent, when } from "./parts.tsx";
 import { dreamingPlugin } from "./plugin.ts";
 import { ReviewSettings, Reviews } from "./reviews.tsx";
+import { TABS, type Tab, tabRoute } from "./tabs.ts";
 
 const READ = ["settings", "board"] as const;
 const HOME_READ = ["thing"] as const;
 const NOTHING = [] as const;
+const FOLD: CSSProperties = {
+	font: "var(--semantic-typography-ui-primary)",
+	fontWeight: "var(--semantic-font-weight-ui-emphasis)",
+};
+const FOLDED: CSSProperties = { paddingBlockStart: "var(--semantic-dimension-space-gap-small)" };
 const CHILDREN = ["children"] as const;
 const INFO = ["info"] as const;
 /** A session is no place for sessions. */
@@ -67,7 +74,13 @@ export default defineFacet((_host, self) => {
 		views: [],
 		configuration: true,
 	});
-	appView(self, { id: DreamingApp, title: messages.message("title"), icon: DreamingIcon, component: DreamingPage });
+	appView(self, {
+		id: DreamingApp,
+		title: messages.message("title"),
+		icon: DreamingIcon,
+		component: DreamingPage,
+		route: tabRoute,
+	});
 	homePart(self, { slot: "tile", part: dreamingPlugin.id("tile"), component: DreamingTile });
 	self.contribute(CodingRailSections, [
 		{ slot: "header", part: dreamingPlugin.id("rail"), order: 5, component: RailButton },
@@ -159,16 +172,57 @@ function ReviewForm({ input, canAnswer, pending, answer }: RequestFormProps<Revi
 
 type Held = ThingViewProps<typeof DreamingKind, typeof READ>["held"];
 
-function DreamingPage() {
+function DreamingPage({ route }: AppProps<Tab | undefined>) {
 	const { t } = useMessages(messages);
 	const home = useHeld(DreamingHome, {}, HOME_READ);
 	const id = home.kind === "ready" ? home.held.data.thing : "";
 	const thing = useThing(DreamingKind, PI_WORKSPACE, id === "" ? undefined : (id as IdOf<typeof DreamingKind>), READ);
 	if (thing.kind !== "ready") return <NotReady holds={[home, thing]} loading={t("loading")} />;
-	return <Dreaming held={thing.held} />;
+	return <Dreaming held={thing.held} route={route} />;
 }
 
-function Dreaming({ held }: { readonly held: Held }) {
+type TabRoute = AppProps<Tab | undefined>["route"];
+
+function Dreaming({ held, route }: { readonly held: Held; readonly route: TabRoute }) {
+	const { t } = useMessages(messages);
+	const { settings, board } = held.data;
+	// Chosen once: saving the first model doesn't take the person away from the settings.
+	const [start] = useState<Tab>(settings.model === null ? "settings" : "memory");
+	const tabs = TABS.filter((tab) => tab !== "ideas" || board.hasIdeas);
+	const open = tabs.find((tab) => tab === route.value) ?? start;
+	return (
+		<PageColumn>
+			<TitleRow level={1} name={t("title")} />
+			<Tabs.Root onValueChange={(tab: Tab) => route.go(tab)} value={open}>
+				<Stack align="stretch" gap="large">
+					<Tabs.List aria-label={t("title")}>
+						{tabs.map((tab) => (
+							<Tabs.Tab data-dreaming-tab={tab} key={tab} value={tab}>
+								{t(tab)}
+							</Tabs.Tab>
+						))}
+						<Tabs.Indicator />
+					</Tabs.List>
+					<Tabs.Panel value="memory">
+						<MemoryRuns held={held} />
+					</Tabs.Panel>
+					{board.hasIdeas ? (
+						<Tabs.Panel value="ideas">
+							<Reviews held={held} />
+						</Tabs.Panel>
+					) : null}
+					{/* Kept while another tab is open, with what was typed. */}
+					<Tabs.Panel keepMounted value="settings">
+						<SettingsForm held={held} />
+					</Tabs.Panel>
+				</Stack>
+			</Tabs.Root>
+		</PageColumn>
+	);
+}
+
+/** A night or a preview by hand, and what the last ones found. */
+function MemoryRuns({ held }: { readonly held: Held }) {
 	const { t } = useMessages(messages);
 	const { settings, board } = held.data;
 	const running = useAction(held);
@@ -179,15 +233,9 @@ function Dreaming({ held }: { readonly held: Held }) {
 	const run = (preview: boolean) =>
 		manage === undefined ? undefined : void running.run((ctx) => manage.run({ preview }, ctx));
 	return (
-		<PageColumn>
-			<TitleRow level={1} name={t("title")} />
+		<Stack align="stretch" gap="xLarge">
 			<Secondary>{t("about")}</Secondary>
-			<SettingsForm held={held} />
-			<Stack align="stretch" gap="small">
-				<Heading level={2}>{t("leaves")}</Heading>
-				<Secondary>{t("leavesText")}</Secondary>
-			</Stack>
-			<Stack align="stretch" gap="small">
+			<Stack align="stretch" data-dreaming-runs gap="small">
 				<Stack direction="row" gap="small" wrap="wrap">
 					<Button data-dreaming-run disabled={!ready || busy} hierarchy="secondary" onClick={() => run(false)}>
 						{t("run")}
@@ -201,13 +249,12 @@ function Dreaming({ held }: { readonly held: Held }) {
 						{now === "night" ? t("running") : now === "preview" ? t("previewing") : t("queued", board.queued)}
 					</Secondary>
 				</output>
-				<Secondary>{t("runHint")}</Secondary>
+				<Secondary>{ready ? t("runHint") : t("notReady")}</Secondary>
 				<ErrorLine text={running.error} />
 			</Stack>
 			{board.preview === null ? null : <Previewed preview={board.preview} />}
 			<Nights editor={editorOf(settings)} nights={board.nights} />
-			{board.hasIdeas ? <Reviews held={held} /> : null}
-		</PageColumn>
+		</Stack>
 	);
 }
 
@@ -234,6 +281,8 @@ function SettingsForm({ held }: { readonly held: Held }) {
 	const [editing, setEditing] = useState<{ readonly from: Settings; readonly draft: Settings }>();
 	const draft = editing?.draft ?? saved;
 	const [typedLimit, setLimit] = useState<string>();
+	/** Not set up when the page opened. */
+	const [fresh] = useState(saved.model === null || saved.mementoUrl === "" || saved.tokenFile === "");
 	const limit = typedLimit ?? String(draft.limit);
 	const type = (change: Partial<Settings>) =>
 		setEditing({ from: editing?.from ?? plain(saved), draft: { ...plain(draft), ...change } });
@@ -256,78 +305,118 @@ function SettingsForm({ held }: { readonly held: Held }) {
 		</Field.Root>
 	);
 	return (
-		<Stack align="stretch" data-dreaming-settings gap="medium">
-			<RowList>
-				<SwitchRow
-					checked={draft.on}
-					data={{ "data-dreaming-on": "" }}
-					description={t("onHint")}
-					label={t("on")}
-					onChange={(on) => type({ on })}
-				/>
-				<ModelPicker
-					models={models.kind === "ready" ? models.rows : undefined}
-					onChange={(model) => type({ model })}
-					value={draft.model}
-					variant="rows"
-				/>
-			</RowList>
-			{draft.model === null ? <Secondary>{t("noModel")}</Secondary> : null}
-			{field("time", t("time"), t("timeHint"))}
-			{field("tellAt", t("tellAt"))}
-			<Field.Root>
-				<Field.Label>{t("limit")}</Field.Label>
-				<Input
-					data-dreaming-field="limit"
-					inputMode="numeric"
-					onValueChange={(value: string) => {
-						setLimit(value);
-						const next = Math.round(Number(value));
-						if (next >= 1 && next <= LIMIT_MAX) type({ limit: next });
-					}}
-					value={limit}
-				/>
-			</Field.Root>
-			<Stack align="stretch" gap="small">
-				<Heading level={2}>{t("places")}</Heading>
-				<Secondary>{t("placesHint")}</Secondary>
-				<Places onChange={(places) => type({ places })} picked={draft.places} />
+		<Stack align="stretch" data-dreaming-settings gap="xLarge">
+			<Stack align="stretch" gap="medium">
+				<RowList>
+					<ModelPicker
+						models={models.kind === "ready" ? models.rows : undefined}
+						onChange={(model) => type({ model })}
+						value={draft.model}
+						variant="rows"
+					/>
+				</RowList>
+				{draft.model === null ? <Secondary>{t("noModel")}</Secondary> : null}
+				{field("time", t("time"), t("timeHint"))}
+				{field("tellAt", t("tellAt"))}
 			</Stack>
-			<Heading level={2}>{t("memento")}</Heading>
-			{field("mementoUrl", t("mementoUrl"))}
-			{field("tokenFile", t("tokenFile"))}
-			{field("editorUrl", t("editorUrl"), t("editorHint"))}
+			<Stack align="stretch" gap="medium">
+				<Heading level={2}>{t("memory")}</Heading>
+				<RowList>
+					<SwitchRow
+						checked={draft.on}
+						data={{ "data-dreaming-on": "" }}
+						description={t("onHint")}
+						label={t("on")}
+						onChange={(on) => type({ on })}
+					/>
+				</RowList>
+				<Field.Root>
+					<Field.Label>{t("limit")}</Field.Label>
+					<Input
+						data-dreaming-field="limit"
+						inputMode="numeric"
+						onValueChange={(value: string) => {
+							setLimit(value);
+							const next = Math.round(Number(value));
+							if (next >= 1 && next <= LIMIT_MAX) type({ limit: next });
+						}}
+						value={limit}
+					/>
+				</Field.Root>
+				<Fieldset.Root>
+					<Fieldset.Legend>{t("places")}</Fieldset.Legend>
+					<Stack align="stretch" gap="small">
+						<Secondary>{t("placesHint")}</Secondary>
+						<div style={LIST}>
+							<Places onChange={(places) => type({ places })} picked={draft.places} />
+						</div>
+					</Stack>
+				</Fieldset.Root>
+				<Fold mark="memento" name={t("memento")} open={fresh}>
+					{field("mementoUrl", t("mementoUrl"))}
+					{field("tokenFile", t("tokenFile"))}
+					{field("editorUrl", t("editorUrl"), t("editorHint"))}
+				</Fold>
+			</Stack>
 			{held.data.board.hasIdeas ? (
 				<ReviewSettings onChange={(review) => type({ review })} review={draft.review} />
 			) : null}
-			{editing !== undefined && !same(editing.from, saved) ? (
-				<output>
-					<Secondary>{t("changed")}</Secondary>
-				</output>
-			) : null}
-			<ErrorLine text={saving.error} />
-			<Stack direction="row" gap="small" wrap="wrap">
-				<Button
-					data-dreaming-save
-					disabled={editing === undefined || same(editing.draft, saved)}
-					onClick={save}
-					pending={saving.pending}
-				>
-					{t("save")}
-				</Button>
-				{editing === undefined ? null : (
+			<Stack align="stretch" gap="small">
+				{editing !== undefined && !same(editing.from, saved) ? (
+					<output>
+						<Secondary>{t("changed")}</Secondary>
+					</output>
+				) : null}
+				<ErrorLine text={saving.error} />
+				<Stack direction="row" gap="small" wrap="wrap">
 					<Button
-						hierarchy="tertiary"
-						onClick={() => {
-							setEditing(undefined);
-							setLimit(undefined);
-						}}
+						data-dreaming-save
+						disabled={editing === undefined || same(editing.draft, saved)}
+						onClick={save}
+						pending={saving.pending}
 					>
-						{t("discard")}
+						{t("save")}
 					</Button>
-				)}
+					{editing === undefined ? null : (
+						<Button
+							hierarchy="tertiary"
+							onClick={() => {
+								setEditing(undefined);
+								setLimit(undefined);
+							}}
+						>
+							{t("discard")}
+						</Button>
+					)}
+				</Stack>
 			</Stack>
+			<Fold mark="leaves" name={t("leaves")} open={fresh}>
+				<Secondary>{t("leavesText")}</Secondary>
+			</Fold>
 		</Stack>
+	);
+}
+
+/** What is read or set once, folded away after that. */
+function Fold({
+	name,
+	mark,
+	open,
+	children,
+}: {
+	readonly name: string;
+	readonly mark: string;
+	/** Whether it begins unfolded. */
+	readonly open: boolean;
+	readonly children: ReactNode;
+}) {
+	return (
+		<details data-dreaming-fold={mark} open={open}>
+			<summary style={FOLD}>{name}</summary>
+			<Stack align="stretch" gap="medium" style={FOLDED}>
+				{children}
+			</Stack>
+		</details>
 	);
 }
 

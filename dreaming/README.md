@@ -6,7 +6,8 @@ each proposal in Memento's editor.
 
 ## Set up
 
-Open **Dreaming** in the sidebar, or its tile on Home (owners only), and give it:
+Open **Dreaming** in the sidebar, or its tile on Home (owners only). It has a tab for each dream, **Memory** and
+**Ideas**, with its runs and previews, and one for **Settings**. Give it there:
 
 - **A model**, from your model providers.
 - **The places to read.** A session is read when it is right in a ticked place; places inside it, and new places, need

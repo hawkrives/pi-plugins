@@ -27,6 +27,10 @@ export const messages = dreamingPlugin.messages({
 		editorUrl: "Editor address",
 		editorHint: "Left empty, the MCP address's host.",
 		ideas: "Ideas",
+		memory: "Memory",
+		settings: "Settings",
+		notReady: "Choose a model, and give Memento's address and token file, in Settings first.",
+		notReadyIdeas: "Choose a model in Settings first.",
 		ideasHint:
 			"Compares the open ideas with each other and with the code on main, and suggests which are done, partly done, the same or no longer apply. You decide on the Ideas page. Runs at the same time as the memory's night, and needs no Memento.",
 		ideasOn: "Review the ideas every night",
@@ -42,7 +46,6 @@ export const messages = dreamingPlugin.messages({
 		clearFilter: "Clear the filter",
 		looking: "Looking for repositories…",
 		noRepos: "No repositories found.",
-		ideasRuns: "Reviews of the ideas",
 		review: "Review now",
 		reviewing: "Reviewing the ideas…",
 		reviewHint: "Both call the model, which costs money. A preview suggests nothing.",
